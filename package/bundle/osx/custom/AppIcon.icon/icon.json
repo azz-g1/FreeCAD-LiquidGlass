@@ -1,0 +1,16 @@
+{
+  "fill" : {
+    "linear-gradient" : [ "srgb:0.23000,0.25000,0.28500,1.00000", "srgb:0.06500,0.07500,0.09000,1.00000" ]
+  },
+  "groups" : [
+    {
+      "layers" : [
+        { "glass" : false, "image-name" : "object.png", "name" : "object",
+          "position" : { "scale" : 0.95, "translation-in-points" : [ 18, -18 ] } }
+      ],
+      "shadow" : { "kind" : "neutral", "opacity" : 0.6 },
+      "translucency" : { "enabled" : false, "value" : 0.5 }
+    }
+  ],
+  "supported-platforms" : { "squares" : [ "macOS" ] }
+}
