@@ -65,6 +65,11 @@ public:
     static void pressTitle(QWidget* window);
     /// True if the user has asked the system for less animation.
     static bool reduceMotion();
+    /// True if the user has asked the system for less transparency. All backdrops are opaque then,
+    /// from the next time they are placed.
+    static bool reduceTransparency();
+    /// Calls \a changed whenever the user changes one of these settings, as long as \a owner exists.
+    static void watchDisplayOptions(QObject* owner, std::function<void()> changed);
 
 private:
     struct Private;

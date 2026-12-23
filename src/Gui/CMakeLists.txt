@@ -1241,6 +1241,7 @@ SET(Workbench_CPP_SRCS
     MenuManager.cpp
     PythonWorkbenchPyImp.cpp
     RibbonBar.cpp
+    RibbonKeyboard.cpp
     SegmentedControl.cpp
     SideScroller.cpp
     ToolBarAreaWidget.cpp
@@ -1261,6 +1262,7 @@ SET(Workbench_SRCS
     OverlayWidgets.h
     MenuManager.h
     RibbonBar.h
+    RibbonKeyboard.h
     SegmentedControl.h
     SideScroller.h
     ToolBarAreaWidget.h
@@ -1342,6 +1344,7 @@ SET(FreeCADGui_CPP_SRCS
     Control.cpp
     SpaceballEvent.cpp
     StatusBarLabel.cpp
+    SvgIconEngine.cpp
     PreferencePackManager.cpp
     ProgramInformation.cpp
     Thumbnail.cpp
@@ -1401,6 +1404,7 @@ SET(FreeCADGui_SRCS
     ManualAlignment.h
     StartupProcess.h
     StatusBarLabel.h
+    SvgIconEngine.h
     TransactionObject.h
     ToolHandler.h
     StyleParameters/Value.h

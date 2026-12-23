@@ -28,6 +28,7 @@
 #include "Action.h"
 #include "Application.h"
 #include "MainWindow.h"
+#include "RibbonBar.h"
 #include "View.h"
 #include "Document.h"
 #include "Dialogs/DlgActivateWindowImp.h"
@@ -497,6 +498,37 @@ Action* StdCmdWindowsMenu::createAction()
 }
 
 //===========================================================================
+//===========================================================================
+// Std_FocusRibbon
+//===========================================================================
+
+DEF_STD_CMD_A(StdCmdFocusRibbon)
+
+StdCmdFocusRibbon::StdCmdFocusRibbon()
+    : Command("Std_FocusRibbon")
+{
+    sGroup = "View";
+    sMenuText = QT_TR_NOOP("Use Ribbon with Keyboard");
+    sToolTipText = QT_TR_NOOP("Moves the keyboard focus to the tabs of the ribbon and back");
+    sWhatsThis = "Std_FocusRibbon";
+    sStatusTip = sToolTipText;
+    sAccel = "F6";
+    eType = 0;
+}
+
+void StdCmdFocusRibbon::activated(int iMsg)
+{
+    Q_UNUSED(iMsg);
+    if (auto ribbon = getMainWindow()->ribbon()) {
+        ribbon->toggleFocus();
+    }
+}
+
+bool StdCmdFocusRibbon::isActive()
+{
+    return getMainWindow()->ribbon();
+}
+
 // Instantiation
 //===========================================================================
 
@@ -520,6 +552,7 @@ void CreateWindowStdCommands()
     rcCmdMgr.addCommand(new StdCmdToggleToolBarLock());
     rcCmdMgr.addCommand(new StdCmdWindowsMenu());
     rcCmdMgr.addCommand(new StdCmdStatusBar());
+    rcCmdMgr.addCommand(new StdCmdFocusRibbon());
     rcCmdMgr.addCommand(new StdCmdUserInterface());
 }
 

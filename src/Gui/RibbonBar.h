@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include <functional>
+
 #include <QHash>
 #include <QPointer>
 #include <QSet>
@@ -19,6 +21,7 @@ namespace Gui
 
 class MainWindow;
 class RibbonGroup;
+class RibbonKeyboard;
 class SegmentedControl;
 class SideScroller;
 
@@ -45,6 +48,9 @@ public:
     /// Tells whether \a toolBar is switched on, even though it is out of sight.
     static bool isSwitchedOn(const QToolBar* toolBar);
 
+    /// Moves the focus of the keyboard to the tabs, or back if it is in the ribbon already.
+    void toggleFocus();
+
     bool eventFilter(QObject* object, QEvent* event) override;
 
 private:
@@ -59,17 +65,20 @@ private:
     void collect();
     void createFixedParts();
     QToolBar* commandBar(const QString& title, const QStringList& commands);
-    void addQuickButtons(QHBoxLayout* row, const QStringList& commands);
+    void addQuickButtons(QHBoxLayout* row, const QStringList& commands, int area);
     void addFixedGroup(Tab tab, const QString& title, const QStringList& commands);
     void setWorkbench(const QString& name);
     void setTab(int tab);
     void schedule();
     void update();
+    void updateGroups();
     void fitGroups();
+    void keepFocus(const std::function<void()>& change);
     void fillStructureTools(QToolBar* bar);
     bool hasRoomForStructure() const;
 
     MainWindow* window;
+    RibbonKeyboard* keyboard;
     QWidget* hiddenBars;
     QWidget* content;
     QHBoxLayout* settingsRow = nullptr;

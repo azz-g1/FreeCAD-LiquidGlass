@@ -34,6 +34,7 @@
 #include "../App/ExamplesModel.h"
 #include "../App/CustomFolderModel.h"
 
+class QCheckBox;
 class QEvent;
 class QGridLayout;
 class QLabel;
@@ -97,6 +98,7 @@ protected:
     void postStart(PostStartBehavior behavior);
 
     void fileCardSelected(const QModelIndex& index);
+    void showOnStartupChanged(bool checked);
     void openFirstStartClicked();
     void firstStartWidgetDismissed();
 
@@ -124,6 +126,7 @@ private:
     QLabel* _recentFilesLabel;
     QLabel* _customFolderLabel;
     QPushButton* _openFirstStart;
+    QCheckBox* _showOnStartupCheckBox;
     fastsignals::scoped_connection _saveddoc;
 
     bool isInitialized = false;

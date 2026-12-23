@@ -3,10 +3,13 @@
 #include <algorithm>
 
 #include <QAction>
+#include <QApplication>
 #include <QDockWidget>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QMainWindow>
+#include <QPointer>
 #include <QSignalBlocker>
 #include <QToolButton>
 
@@ -22,6 +25,7 @@ SegmentedControl::SegmentedControl(QWidget* parent)
     row->setSpacing(2);
     buttons.setExclusive(true);
     connect(&buttons, &QButtonGroup::idClicked, this, &SegmentedControl::activated);
+    connect(&buttons, &QButtonGroup::idToggled, this, &SegmentedControl::updateFocusPolicies);
 }
 
 void SegmentedControl::setSegments(const QStringList& texts)
@@ -35,7 +39,7 @@ void SegmentedControl::setSegments(const QStringList& texts)
     while (count() < texts.size()) {
         auto button = new QToolButton(this);
         button->setCheckable(true);
-        button->setFocusPolicy(Qt::NoFocus);
+        button->installEventFilter(this);
         button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         button->setSizePolicy(QSizePolicy::MinimumExpanding, QSizePolicy::Fixed);
         buttons.addButton(button, count());
@@ -45,6 +49,7 @@ void SegmentedControl::setSegments(const QStringList& texts)
     for (int i = 0; i < texts.size(); ++i) {
         setText(i, texts[i]);
     }
+    updateFocusPolicies();
 }
 
 void SegmentedControl::setText(int index, const QString& text)
@@ -76,6 +81,86 @@ void SegmentedControl::setCurrentIndex(int index)
     if (auto button = buttons.button(index); button && !button->isChecked()) {
         button->setChecked(true);
     }
+}
+
+void SegmentedControl::setKeyboardReachable(bool on)
+{
+    if (reachable != on) {
+        reachable = on;
+        updateFocusPolicies();
+    }
+}
+
+void SegmentedControl::focusCurrent()
+{
+    if (auto button = buttons.checkedButton()) {
+        button->setFocus(Qt::TabFocusReason);
+    }
+}
+
+// Like the tabs of a tab bar, the segments are one stop for Tab. None of them gets the focus by a
+// click, so that it stays in the 3D view.
+void SegmentedControl::updateFocusPolicies()
+{
+    const auto all = buttons.buttons();
+    for (auto button : all) {
+        button->setFocusPolicy(reachable && button->isChecked() ? Qt::TabFocus : Qt::NoFocus);
+    }
+}
+
+bool SegmentedControl::eventFilter(QObject* object, QEvent* event)
+{
+    if (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) {
+        auto key = static_cast<QKeyEvent*>(event);
+        // The arrow keys of a Mac count as keys of the number pad.
+        if ((key->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier) {
+            switch (key->key()) {
+                case Qt::Key_Left:
+                case Qt::Key_Right:
+                case Qt::Key_Home:
+                case Qt::Key_End:
+                case Qt::Key_Space:
+                    // Space is the shortcut of a command otherwise.
+                    if (event->type() == QEvent::ShortcutOverride) {
+                        event->accept();
+                        return true;
+                    }
+                    return pressKey(key);
+                default:
+                    break;
+            }
+        }
+    }
+    return QFrame::eventFilter(object, event);
+}
+
+bool SegmentedControl::pressKey(QKeyEvent* event)
+{
+    const int last = count() - 1;
+    int index = currentIndex();
+    switch (event->key()) {
+        case Qt::Key_Left:
+            index += isRightToLeft() ? 1 : -1;
+            break;
+        case Qt::Key_Right:
+            index += isRightToLeft() ? -1 : 1;
+            break;
+        case Qt::Key_Home:
+            index = 0;
+            break;
+        case Qt::Key_End:
+            index = last;
+            break;
+        default:
+            // The segment that has the focus is selected already.
+            return true;
+    }
+    index = std::clamp(index, 0, std::max(last, 0));
+    if (auto button = buttons.button(index); button && index != currentIndex()) {
+        button->setFocus(Qt::TabFocusReason);
+        button->click();
+    }
+    return true;
 }
 
 // ----------------------------------------------------------------------------
@@ -148,7 +233,15 @@ PanelHeader::PanelHeader(QDockWidget* panel)
     connect(close, &QToolButton::clicked, panel, [panel]() { panel->toggleViewAction()->trigger(); });
     connect(segments, &SegmentedControl::activated, this, [this](int index) {
         if (index >= 0 && index < group.size() && group[index] != this->panel) {
-            group[index]->raise();
+            const QPointer<QDockWidget> other = group[index];
+            const bool focused = segments->isAncestorOf(QApplication::focusWidget());
+            other->raise();
+            auto header = other ? qobject_cast<PanelHeader*>(other->titleBarWidget()) : nullptr;
+            if (focused && header) {
+                // The other panel has a header of its own, so the focus has to go along.
+                header->refresh();
+                header->segments->focusCurrent();
+            }
         }
         // This header stays with its own panel.
         segments->setCurrentIndex(static_cast<int>(group.indexOf(this->panel)));
@@ -185,6 +278,8 @@ void PanelHeader::refresh()
     }
     title->setText(panel->windowTitle());
     segments->setVisible(shared);
+    // Panels behind others are not hidden, but parked outside of the window.
+    segments->setKeyboardReachable(panel->geometry().right() >= 0);
     title->setVisible(!shared);
     detach->setVisible(panel->features().testFlag(QDockWidget::DockWidgetFloatable));
     close->setVisible(panel->features().testFlag(QDockWidget::DockWidgetClosable));

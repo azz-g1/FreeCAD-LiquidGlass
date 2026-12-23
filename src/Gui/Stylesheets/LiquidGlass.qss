@@ -177,6 +177,29 @@ Gui--RibbonBar QToolBar QPushButton:checked {
   background-color: @GlassFillPressed;
 }
 
+/* The tool the keyboard is at. The border takes its space from the padding, so nothing moves. */
+Gui--TitleBar QToolButton[ribbonSize="small"]:focus,
+Gui--RibbonBar QToolButton[ribbonSize="small"]:focus {
+  border: 2px solid @AccentColor;
+  padding: 0;
+}
+
+Gui--TitleBar QToolButton[ribbonSize="small"][menuArrow="true"]:focus,
+Gui--RibbonBar QToolButton[ribbonSize="small"][menuArrow="true"]:focus {
+  padding-right: 15px;
+}
+
+Gui--RibbonBar QToolButton[ribbonSize="named"]:focus {
+  border: 2px solid @AccentColor;
+  padding: 0 3px 0 1px;
+}
+
+Gui--RibbonBar QToolButton#ribbonCaption:focus {
+  color: @TextForegroundColor;
+  border: 2px solid @AccentColor;
+  padding: 0 4px;
+}
+
 Gui--NotificationLabel {
   background-color: transparent;
   border: none;
@@ -230,6 +253,12 @@ QToolBar Gui--SegmentedControl QToolButton:hover {
 Gui--SegmentedControl QToolButton:checked,
 QToolBar Gui--SegmentedControl QToolButton:checked {
   background-color: @GlassFillPressed;
+}
+
+Gui--SegmentedControl QToolButton:focus,
+QToolBar Gui--SegmentedControl QToolButton:focus {
+  border: 2px solid @AccentColor;
+  padding: 1px 12px;
 }
 
 Gui--PanelHeader QLabel {
