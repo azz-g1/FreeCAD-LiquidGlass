@@ -47,6 +47,7 @@ _CAM = "CAMWorkbench"
 _SURFACE = "SurfaceWorkbench"
 _BIM = "BIMWorkbench"
 _POINTS = "PointsWorkbench"
+_REVERSE = "ReverseEngineeringWorkbench"
 _COMMANDS = {
     "create_body": (_PART_DESIGN, "PartDesign_Body"),
     "create_datum_plane": (_PART_DESIGN, "PartDesign_Plane"),
@@ -124,6 +125,11 @@ _COMMANDS = {
     "points_from_object": (_POINTS, "Points_Convert"),
     "points_edit": (_POINTS, "Points_PolyCut"),
     "points_merge": (_POINTS, "Points_Merge"),
+    "reverse_mesh": (_REVERSE, "Reen_PoissonReconstruction"),
+    "reverse_make_faces": (_REVERSE, "Reen_ApproxPlane"),
+    "reverse_solid": (_REVERSE, "Reen_ApproxCylinder"),
+    "reverse_fit_surface": (_REVERSE, "Reen_ApproxSurface"),
+    "reverse_fit_curve": (_REVERSE, "Reen_ApproxCurve"),
     "spreadsheet_write": ("SpreadsheetWorkbench", "Spreadsheet_CreateSheet"),
 }
 

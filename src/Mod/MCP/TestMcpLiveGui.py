@@ -637,6 +637,22 @@ class TestMcpShowPoints(_LiveTestCase):
         self.assertEqual(len(self.document.Objects), 0)
 
 
+class TestMcpShowReverse(_LiveTestCase):
+    def test_a_scan_becomes_a_solid(self):
+        self.document.addObject("Part::Box", "Box")
+        self.document.recompute()
+        scan = self.call("points_from_object", object="Box", distance=0.4)["object"]
+        made = self.call("reverse_solid", object=scan)
+        self.assertEqual(FreeCADGui.activeWorkbench().name(), "ReverseEngineeringWorkbench")
+        self.assertAlmostEqual(made["volume"], 1000, 1)
+        self.assertFalse(self.document.getObject(scan).Visibility)
+        self.call("reverse_mesh", object=scan)
+        self.call("reverse_make_faces", object=scan, shapes=[1])
+        self.assertFalse(FreeCADGui.Control.activeDialog())
+        while self.document.UndoCount:
+            self.document.undo()
+
+
 class TestMcpShowResult(_LiveTestCase):
     """``fem_show_result`` after real jobs. The other FEM tests need no window."""
 
