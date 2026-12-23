@@ -36,6 +36,11 @@ class SoDrawStyle;
 class SoSeparator;
 class SoCoordinate3;
 
+namespace App
+{
+class GeoFeature;
+}
+
 namespace Gui
 {
 class SoFCColorBar;
@@ -87,6 +92,7 @@ protected:
     QString inspectDistance(const SoPickedPoint* pp) const;
 
 private:
+    void setupTransform(const App::GeoFeature*);
     bool setupFaces(const Data::ComplexGeoData*);
     bool setupLines(const Data::ComplexGeoData*);
     bool setupPoints(const Data::ComplexGeoData*, App::PropertyContainer* container);

@@ -48,6 +48,7 @@ _SURFACE = "SurfaceWorkbench"
 _BIM = "BIMWorkbench"
 _POINTS = "PointsWorkbench"
 _REVERSE = "ReverseEngineeringWorkbench"
+_INSPECTION = "InspectionWorkbench"
 _COMMANDS = {
     "create_body": (_PART_DESIGN, "PartDesign_Body"),
     "create_datum_plane": (_PART_DESIGN, "PartDesign_Plane"),
@@ -130,6 +131,8 @@ _COMMANDS = {
     "reverse_solid": (_REVERSE, "Reen_ApproxCylinder"),
     "reverse_fit_surface": (_REVERSE, "Reen_ApproxSurface"),
     "reverse_fit_curve": (_REVERSE, "Reen_ApproxCurve"),
+    "inspection_compare": (_INSPECTION, "Inspection_VisualInspection"),
+    "inspection_export": (_INSPECTION, "Inspection_VisualInspection"),
     "spreadsheet_write": ("SpreadsheetWorkbench", "Spreadsheet_CreateSheet"),
 }
 

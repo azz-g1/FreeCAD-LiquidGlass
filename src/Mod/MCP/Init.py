@@ -33,6 +33,7 @@ _PROVIDER_MODULES: list[str] = [
     "mcpserver.tools_bim",
     "mcpserver.tools_points",
     "mcpserver.tools_reverse",
+    "mcpserver.tools_inspection",
     "mcpserver.prompts",
     "mcpserver.tools_view",
     "mcpserver.tools_view_overlay",
@@ -62,6 +63,7 @@ _TEST_MODULES: list[str] = [
     "TestMcpBim",
     "TestMcpPoints",
     "TestMcpReverse",
+    "TestMcpInspection",
 ]
 
 

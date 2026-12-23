@@ -21,6 +21,9 @@
 
 #pragma once
 
+#include <memory>
+#include <vector>
+
 #include <App/DocumentObject.h>
 #include <App/DocumentObjectGroup.h>
 
@@ -29,22 +32,15 @@
 
 
 class TopoDS_Shape;
-class BRepExtrema_DistShapeShape;
-class gp_Pnt;
 
 namespace MeshCore
 {
 class MeshKernel;
-class MeshGrid;
 }  // namespace MeshCore
 
 namespace Mesh
 {
 class MeshObject;
-}
-namespace Points
-{
-class PointsGrid;
 }
 namespace Part
 {
@@ -62,7 +58,7 @@ public:
     virtual ~InspectActualGeometry() = default;
     /// Number of points to be checked
     virtual unsigned long countPoints() const = 0;
-    virtual Base::Vector3f getPoint(unsigned long) const = 0;
+    virtual Base::Vector3d getPoint(unsigned long) const = 0;
 };
 
 class InspectionExport InspectActualMesh: public InspectActualGeometry
@@ -71,7 +67,7 @@ public:
     explicit InspectActualMesh(const Mesh::MeshObject& rMesh);
     ~InspectActualMesh() override;
     unsigned long countPoints() const override;
-    Base::Vector3f getPoint(unsigned long) const override;
+    Base::Vector3d getPoint(unsigned long) const override;
 
 private:
     const MeshCore::MeshKernel& _mesh;
@@ -84,7 +80,7 @@ class InspectionExport InspectActualPoints: public InspectActualGeometry
 public:
     explicit InspectActualPoints(const Points::PointKernel&);
     unsigned long countPoints() const override;
-    Base::Vector3f getPoint(unsigned long) const override;
+    Base::Vector3d getPoint(unsigned long) const override;
 
 private:
     const Points::PointKernel& _rKernel;
@@ -95,7 +91,7 @@ class InspectionExport InspectActualShape: public InspectActualGeometry
 public:
     explicit InspectActualShape(const Part::TopoShape&);
     unsigned long countPoints() const override;
-    Base::Vector3f getPoint(unsigned long) const override;
+    Base::Vector3d getPoint(unsigned long) const override;
 
 private:
     void fetchPoints(double deflection);
@@ -111,7 +107,7 @@ class InspectionExport InspectNominalGeometry
 public:
     InspectNominalGeometry() = default;
     virtual ~InspectNominalGeometry() = default;
-    virtual float getDistance(const Base::Vector3f&) const = 0;
+    virtual float getDistance(const Base::Vector3d&) const = 0;
 };
 
 class InspectionExport InspectNominalMesh: public InspectNominalGeometry
@@ -119,30 +115,11 @@ class InspectionExport InspectNominalMesh: public InspectNominalGeometry
 public:
     InspectNominalMesh(const Mesh::MeshObject& rMesh, float offset);
     ~InspectNominalMesh() override;
-    float getDistance(const Base::Vector3f&) const override;
+    float getDistance(const Base::Vector3d&) const override;
 
 private:
-    const MeshCore::MeshKernel& _mesh;
-    MeshCore::MeshGrid* _pGrid;
-    Base::BoundBox3f _box;
-    bool _bApply;
-    Base::Matrix4D _clTrf;
-};
-
-class InspectionExport InspectNominalFastMesh: public InspectNominalGeometry
-{
-public:
-    InspectNominalFastMesh(const Mesh::MeshObject& rMesh, float offset);
-    ~InspectNominalFastMesh() override;
-    float getDistance(const Base::Vector3f&) const override;
-
-protected:
-    const MeshCore::MeshKernel& _mesh;
-    MeshCore::MeshGrid* _pGrid;
-    Base::BoundBox3f _box;
-    unsigned long max_level;
-    bool _bApply;
-    Base::Matrix4D _clTrf;
+    class Private;
+    std::unique_ptr<Private> d;
 };
 
 class InspectionExport InspectNominalPoints: public InspectNominalGeometry
@@ -150,11 +127,11 @@ class InspectionExport InspectNominalPoints: public InspectNominalGeometry
 public:
     InspectNominalPoints(const Points::PointKernel&, float offset);
     ~InspectNominalPoints() override;
-    float getDistance(const Base::Vector3f&) const override;
+    float getDistance(const Base::Vector3d&) const override;
 
 private:
-    const Points::PointKernel& _rKernel;
-    Points::PointsGrid* _pGrid;
+    class Private;
+    std::unique_ptr<Private> d;
 };
 
 class InspectionExport InspectNominalShape: public InspectNominalGeometry
@@ -162,16 +139,11 @@ class InspectionExport InspectNominalShape: public InspectNominalGeometry
 public:
     InspectNominalShape(const TopoDS_Shape&, float offset);
     ~InspectNominalShape() override;
-    float getDistance(const Base::Vector3f&) const override;
+    float getDistance(const Base::Vector3d&) const override;
 
 private:
-    bool isInsideSolid(const gp_Pnt&) const;
-    bool isBelowFace(const gp_Pnt&) const;
-
-private:
-    BRepExtrema_DistShapeShape* distss;
-    const TopoDS_Shape& _rShape;
-    bool isSolid {false};
+    class Private;
+    std::unique_ptr<Private> d;
 };
 
 class InspectionExport PropertyDistanceList: public App::PropertyLists
@@ -288,5 +260,13 @@ public:
         return "InspectionGui::ViewProviderInspectionGroup";
     }
 };
+
+/** Returns how far each point, given in global coordinates, is from the nearest of the objects:
+ * outside positive and inside negative. It is FLT_MAX if there is nothing to measure to.
+ */
+InspectionExport std::vector<float> distances(
+    const std::vector<Base::Vector3d>& points,
+    const std::vector<App::DocumentObject*>& nominals
+);
 
 }  // namespace Inspection

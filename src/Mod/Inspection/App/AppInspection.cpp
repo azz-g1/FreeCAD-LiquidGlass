@@ -20,7 +20,13 @@
  ******************************************************************************/
 
 
+#include <Standard_Failure.hxx>
+
+#include <App/DocumentObjectPy.h>
 #include <Base/Console.h>
+#include <Base/Exception.h>
+#include <Base/GeometryPyCXX.h>
+#include <Base/Interpreter.h>
 #include <Base/PyObjectBase.h>
 
 #include "InspectionFeature.h"
@@ -34,10 +40,54 @@ public:
     Module()
         : Py::ExtensionModule<Module>("Inspection")
     {
+        add_varargs_method(
+            "distances",
+            &Module::distances,
+            "distances(points, objects) -> list of float\n"
+            "\n"
+            "How far each point is from the nearest of the parts, meshes and point clouds:\n"
+            "outside positive, inside negative. Points are in global coordinates."
+        );
         initialize("This module is the Inspection module.");  // register with Python
     }
 
 private:
+    Py::Object distances(const Py::Tuple& args)
+    {
+        PyObject* pyPoints {};
+        PyObject* pyObjects {};
+        if (!PyArg_ParseTuple(args.ptr(), "OO", &pyPoints, &pyObjects)) {
+            throw Py::Exception();
+        }
+        std::vector<Base::Vector3d> points;
+        for (const auto& item : Py::Sequence(pyPoints)) {
+            points.push_back(Base::getVectorFromTuple<double>(Py::Object(item).ptr()));
+        }
+        std::vector<App::DocumentObject*> objects;
+        for (const auto& item : Py::Sequence(pyObjects)) {
+            const Py::Object object(item);
+            if (!PyObject_TypeCheck(object.ptr(), &App::DocumentObjectPy::Type)) {
+                throw Py::TypeError("Expected a list of document objects");
+            }
+            objects.push_back(
+                static_cast<App::DocumentObjectPy*>(object.ptr())->getDocumentObjectPtr()
+            );
+        }
+        try {
+            Py::List list;
+            for (float value : Inspection::distances(points, objects)) {
+                list.append(Py::Float(value));
+            }
+            return list;
+        }
+        catch (const Standard_Failure& e) {
+            throw Py::Exception(Base::PyExc_FC_CADKernelError, e.what());
+        }
+        catch (const Base::Exception& e) {
+            e.setPyException();
+            throw Py::Exception();
+        }
+    }
 };
 
 PyObject* initModule()

@@ -19,6 +19,7 @@ from unittest import mock
 
 import FreeCAD
 import FreeCADGui
+from pivy import coin
 from PySide6 import QtCore, QtWidgets
 
 import TestMcpIntegrationGui
@@ -651,6 +652,34 @@ class TestMcpShowReverse(_LiveTestCase):
         self.assertFalse(FreeCADGui.Control.activeDialog())
         while self.document.UndoCount:
             self.document.undo()
+
+
+class TestMcpShowInspection(_LiveTestCase):
+    def test_a_comparison_shows_its_colors(self):
+        design = self.document.addObject("Part::Box", "Design")
+        made = self.document.addObject("Part::Box", "Made")
+        made.Height = 10.3
+        self.document.recompute()
+        found = self.call("inspection_compare", actual="Made", nominal="Design", tolerance=0.1)
+        self.assertEqual(FreeCADGui.activeWorkbench().name(), "InspectionWorkbench")
+        self.assertFalse(FreeCADGui.Control.activeDialog())
+        shown = [obj.Name for obj in self.document.Objects if obj.ViewObject.Visibility]
+        self.assertIn(found["object"], shown)
+        self.assertFalse({design.Name, made.Name, found["actual"]} & set(shown))
+        colors = set()
+        root = self.document.getObject(found["object"]).ViewObject.RootNode
+        search = coin.SoSearchAction()
+        search.setType(coin.SoMaterial.getClassTypeId())
+        search.setInterest(coin.SoSearchAction.ALL)
+        search.setSearchingAll(True)
+        search.apply(root)
+        for path in search.getPaths():
+            for color in path.getTail().diffuseColor.getValues():
+                colors.add(tuple(round(value, 1) for value in color.getValue()))
+        self.assertGreater(len(colors), 2)
+        while self.document.UndoCount:
+            self.document.undo()
+        self.assertEqual({obj.Name for obj in self.document.Objects}, {"Design", "Made"})
 
 
 class TestMcpShowResult(_LiveTestCase):

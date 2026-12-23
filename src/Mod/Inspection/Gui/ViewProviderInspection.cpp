@@ -39,8 +39,10 @@
 #include <Inventor/nodes/SoNormal.h>
 #include <Inventor/nodes/SoPointSet.h>
 #include <Inventor/nodes/SoShapeHints.h>
+#include <Inventor/nodes/SoTransform.h>
 
 #include <App/GeoFeature.h>
+#include <App/GeoFeatureGroupExtension.h>
 #include <Gui/Application.h>
 #include <Gui/Document.h>
 #include <Gui/MainWindow.h>
@@ -48,6 +50,7 @@
 #include <Gui/SoFCColorBarNotifier.h>
 #include <Gui/View3DInventorViewer.h>
 #include <Gui/ViewProviderAnnotation.h>
+#include <Gui/ViewProviderDragger.h>
 #include <Gui/Widgets.h>
 #include <Mod/Inspection/App/InspectionFeature.h>
 #include <Mod/Points/App/Properties.h>
@@ -210,6 +213,21 @@ void ViewProviderInspection::attach(App::DocumentObject* pcFeat)
     pcColorRoot->addChild(pcColorBar);
 }
 
+void ViewProviderInspection::setupTransform(const App::GeoFeature* object)
+{
+    // The geometry knows its own placement but not that of the containers it is in
+    Base::Placement placement = object->globalPlacement()
+        * object->Placement.getValue().inverse();
+    if (auto* group = App::GeoFeatureGroupExtension::getGroupOfObject(pcObject)) {
+        if (auto* container = freecad_cast<App::GeoFeature*>(group)) {
+            placement = container->globalPlacement().inverse() * placement;
+        }
+    }
+    auto* transform = new SoTransform();
+    Gui::ViewProviderDragger::updateTransform(placement, transform);
+    this->pcLinkRoot->addChild(transform);
+}
+
 bool ViewProviderInspection::setupFaces(const Data::ComplexGeoData* data)
 {
     std::vector<Base::Vector3d> points;
@@ -355,6 +373,7 @@ void ViewProviderInspection::updateData(const App::Property* prop)
                                                              : nullptr;
         if (propData) {
             Gui::coinRemoveAllChildren(this->pcLinkRoot);
+            setupTransform(object);
 
             const Data::ComplexGeoData* data = propData->getComplexData();
             if (!setupFaces(data)) {

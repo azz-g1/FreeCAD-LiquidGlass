@@ -21,40 +21,50 @@
 
 #include <boost/core/ignore_unused.hpp>
 #include <numeric>
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <limits>
+#include <memory>
+#include <mutex>
 
+#include <BRep_Builder.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepGProp_Face.hxx>
+#include <Precision.hxx>
 #include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
 #include <TopTools_IndexedMapOfShape.hxx>
 #include <gp_Pnt.hxx>
 
+#include <QCoreApplication>
 #include <QEventLoop>
 #include <QFuture>
 #include <QFutureWatcher>
+#include <QThread>
+#include <QThreadPool>
 #include <QtConcurrentMap>
 
+#include <App/GeoFeature.h>
 #include <Base/Console.h>
+#include <Base/Exception.h>
+#include <Base/Placement.h>
 #include <Base/Sequencer.h>
 #include <Base/Stream.h>
 
-#include <Mod/Mesh/App/Core/Algorithm.h>
-#include <Mod/Mesh/App/Core/Grid.h>
-#include <Mod/Mesh/App/Core/Iterator.h>
 #include <Mod/Mesh/App/Core/MeshKernel.h>
 #include <Mod/Mesh/App/MeshFeature.h>
 #include <Mod/Part/App/PartFeature.h>
 #include <Mod/Points/App/PointsFeature.h>
-#include <Mod/Points/App/PointsGrid.h>
 
 #include "InspectionFeature.h"
 
 
 using namespace Inspection;
-namespace sp = std::placeholders;
 
 InspectActualMesh::InspectActualMesh(const Mesh::MeshObject& rMesh)
     : _mesh(rMesh.getKernel())
@@ -71,9 +81,9 @@ unsigned long InspectActualMesh::countPoints() const
     return _mesh.CountPoints();
 }
 
-Base::Vector3f InspectActualMesh::getPoint(unsigned long index) const
+Base::Vector3d InspectActualMesh::getPoint(unsigned long index) const
 {
-    Base::Vector3f point = _mesh.GetPoint(index);
+    auto point = Base::toVector<double>(Base::Vector3f(_mesh.GetPoint(index)));
     if (_bApply) {
         _clTrf.multVec(point, point);
     }
@@ -91,10 +101,9 @@ unsigned long InspectActualPoints::countPoints() const
     return _rKernel.size();
 }
 
-Base::Vector3f InspectActualPoints::getPoint(unsigned long index) const
+Base::Vector3d InspectActualPoints::getPoint(unsigned long index) const
 {
-    Base::Vector3d pnt = _rKernel.getPoint(index);
-    return Base::Vector3f(float(pnt.x), float(pnt.y), float(pnt.z));
+    return _rKernel.getPoint(index);
 }
 
 // ----------------------------------------------------------------
@@ -133,424 +142,427 @@ unsigned long InspectActualShape::countPoints() const
     return points.size();
 }
 
-Base::Vector3f InspectActualShape::getPoint(unsigned long index) const
+Base::Vector3d InspectActualShape::getPoint(unsigned long index) const
 {
-    return Base::toVector<float>(points[index]);
+    return points[index];
 }
 
 // ----------------------------------------------------------------
 
-namespace Inspection
+namespace
 {
-class MeshInspectGrid: public MeshCore::MeshGrid
+
+/** Finds the nearest of many items with a tree of bounding boxes.
+ * An item has \a box() and \a distance(point), a value that can be compared with operator <.
+ */
+template<typename Item>
+class NearestSearch
 {
 public:
-    MeshInspectGrid(const MeshCore::MeshKernel& mesh, float fGridLen, const Base::Matrix4D& mat)
-        : MeshCore::MeshGrid(mesh)
-        , _transform(mat)
+    explicit NearestSearch(std::vector<Item>&& list)
+        : items(std::move(list))
     {
-        Base::BoundBox3f clBBMesh = _pclMesh->GetBoundBox().Transformed(mat);
-        Rebuild(
-            std::max<unsigned long>((unsigned long)(clBBMesh.LengthX() / fGridLen), 1),
-            std::max<unsigned long>((unsigned long)(clBBMesh.LengthY() / fGridLen), 1),
-            std::max<unsigned long>((unsigned long)(clBBMesh.LengthZ() / fGridLen), 1)
-        );
-    }
-
-    void Validate(const MeshCore::MeshKernel& kernel) override
-    {
-        // do nothing
-        boost::ignore_unused(kernel);
-    }
-
-    void Validate()
-    {
-        // do nothing
-    }
-
-    bool Verify() const override
-    {
-        // do nothing
-        return true;
-    }
-
-protected:
-    void CalculateGridLength(int /*iCtGridPerAxis*/) override
-    {
-        // do nothing
-    }
-
-    unsigned long HasElements() const override
-    {
-        return _pclMesh->CountFacets();
-    }
-
-    void Pos(
-        const Base::Vector3f& rclPoint,
-        unsigned long& rulX,
-        unsigned long& rulY,
-        unsigned long& rulZ
-    ) const
-    {
-        rulX = (unsigned long)((rclPoint.x - _fMinX) / _fGridLenX);
-        rulY = (unsigned long)((rclPoint.y - _fMinY) / _fGridLenY);
-        rulZ = (unsigned long)((rclPoint.z - _fMinZ) / _fGridLenZ);
-
-        assert((rulX < _ulCtGridsX) && (rulY < _ulCtGridsY) && (rulZ < _ulCtGridsZ));
-    }
-
-    void AddFacet(const MeshCore::MeshGeomFacet& rclFacet, unsigned long ulFacetIndex)
-    {
-        unsigned long ulX1;
-        unsigned long ulY1;
-        unsigned long ulZ1;
-        unsigned long ulX2;
-        unsigned long ulY2;
-        unsigned long ulZ2;
-
-        Base::BoundBox3f clBB;
-        clBB.Add(rclFacet._aclPoints[0]);
-        clBB.Add(rclFacet._aclPoints[1]);
-        clBB.Add(rclFacet._aclPoints[2]);
-
-        Pos(Base::Vector3f(clBB.MinX, clBB.MinY, clBB.MinZ), ulX1, ulY1, ulZ1);
-        Pos(Base::Vector3f(clBB.MaxX, clBB.MaxY, clBB.MaxZ), ulX2, ulY2, ulZ2);
-
-
-        if ((ulX1 < ulX2) || (ulY1 < ulY2) || (ulZ1 < ulZ2)) {
-            for (unsigned long ulX = ulX1; ulX <= ulX2; ulX++) {
-                for (unsigned long ulY = ulY1; ulY <= ulY2; ulY++) {
-                    for (unsigned long ulZ = ulZ1; ulZ <= ulZ2; ulZ++) {
-                        if (rclFacet.IntersectBoundingBox(GetBoundBox(ulX, ulY, ulZ))) {
-                            _aulGrid[ulX][ulY][ulZ].insert(ulFacetIndex);
-                        }
-                    }
-                }
-            }
-        }
-        else {
-            _aulGrid[ulX1][ulY1][ulZ1].insert(ulFacetIndex);
+        if (!items.empty()) {
+            nodes.reserve(2 * items.size() / leafSize + 2);
+            build(0, items.size());
         }
     }
 
-    void InitGrid() override
+    typename Item::Distance search(const Base::Vector3d& point) const
     {
-        unsigned long i, j;
-
-        Base::BoundBox3f clBBMesh = _pclMesh->GetBoundBox().Transformed(_transform);
-
-        float fLengthX = clBBMesh.LengthX();
-        float fLengthY = clBBMesh.LengthY();
-        float fLengthZ = clBBMesh.LengthZ();
-
-        _fGridLenX = (1.0f + fLengthX) / float(_ulCtGridsX);
-        _fMinX = clBBMesh.MinX - 0.5f;
-
-        _fGridLenY = (1.0f + fLengthY) / float(_ulCtGridsY);
-        _fMinY = clBBMesh.MinY - 0.5f;
-
-        _fGridLenZ = (1.0f + fLengthZ) / float(_ulCtGridsZ);
-        _fMinZ = clBBMesh.MinZ - 0.5f;
-
-        _aulGrid.clear();
-        _aulGrid.resize(_ulCtGridsX);
-        for (i = 0; i < _ulCtGridsX; i++) {
-            _aulGrid[i].resize(_ulCtGridsY);
-            for (j = 0; j < _ulCtGridsY; j++) {
-                _aulGrid[i][j].resize(_ulCtGridsZ);
-            }
+        typename Item::Distance best;
+        if (!nodes.empty()) {
+            search(0, point, best);
         }
-    }
-
-    void RebuildGrid() override
-    {
-        _ulCtElements = _pclMesh->CountFacets();
-        InitGrid();
-
-        unsigned long i = 0;
-        MeshCore::MeshFacetIterator clFIter(*_pclMesh);
-        clFIter.Transform(_transform);
-        for (clFIter.Init(); clFIter.More(); clFIter.Next()) {
-            AddFacet(*clFIter, i++);
-        }
+        return best;
     }
 
 private:
-    Base::Matrix4D _transform;
+    struct Node
+    {
+        Base::BoundBox3d box;
+        std::size_t first;
+        std::size_t last;
+        std::size_t right;  // the left child follows its parent; 0 for a leaf
+    };
+
+    static double squareDistance(const Base::BoundBox3d& box, const Base::Vector3d& point)
+    {
+        const double x = std::max({box.MinX - point.x, 0.0, point.x - box.MaxX});
+        const double y = std::max({box.MinY - point.y, 0.0, point.y - box.MaxY});
+        const double z = std::max({box.MinZ - point.z, 0.0, point.z - box.MaxZ});
+        return x * x + y * y + z * z;
+    }
+
+    std::size_t build(std::size_t first, std::size_t last)
+    {
+        Base::BoundBox3d box;
+        for (std::size_t i = first; i < last; i++) {
+            box.Add(items[i].box());
+        }
+        const std::size_t index = nodes.size();
+        nodes.push_back({box, first, last, 0});
+        if (last - first > leafSize) {
+            const double x = box.LengthX();
+            const double y = box.LengthY();
+            const double z = box.LengthZ();
+            const unsigned short axis = (x >= y && x >= z) ? 0 : (y >= z ? 1 : 2);
+            const std::size_t middle = first + (last - first) / 2;
+            std::nth_element(
+                items.begin() + first,
+                items.begin() + middle,
+                items.begin() + last,
+                [axis](const Item& a, const Item& b) {
+                    return a.box().GetCenter()[axis] < b.box().GetCenter()[axis];
+                }
+            );
+            build(first, middle);
+            const std::size_t right = build(middle, last);
+            nodes[index].right = right;
+        }
+        return index;
+    }
+
+    void search(std::size_t index, const Base::Vector3d& point, typename Item::Distance& best) const
+    {
+        const Node& node = nodes[index];
+        if (squareDistance(node.box, point) > best.limit()) {
+            return;
+        }
+        if (node.right == 0) {
+            for (std::size_t i = node.first; i < node.last; i++) {
+                best = std::min(best, items[i].distance(point));
+            }
+            return;
+        }
+        std::size_t near = index + 1;
+        std::size_t far = node.right;
+        if (squareDistance(nodes[far].box, point) < squareDistance(nodes[near].box, point)) {
+            std::swap(near, far);
+        }
+        search(near, point, best);
+        search(far, point, best);
+    }
+
+    static constexpr std::size_t leafSize = 8;
+    std::vector<Item> items;
+    std::vector<Node> nodes;
 };
-}  // namespace Inspection
 
-InspectNominalMesh::InspectNominalMesh(const Mesh::MeshObject& rMesh, float offset)
-    : _mesh(rMesh.getKernel())
+struct PointItem
 {
-    Base::Matrix4D tmp;
-    _clTrf = rMesh.getTransform();
-    _bApply = _clTrf != tmp;
+    struct Distance
+    {
+        double square {std::numeric_limits<double>::max()};
 
-    // Max. limit of grid elements
-    float fMaxGridElements = 8000000.0f;
-    Base::BoundBox3f box = _mesh.GetBoundBox().Transformed(rMesh.getTransform());
+        double limit() const
+        {
+            return square;
+        }
+        bool operator<(const Distance& other) const
+        {
+            return square < other.square;
+        }
+    };
 
-    // estimate the minimum allowed grid length
-    float fMinGridLen
-        = (float)pow((box.LengthX() * box.LengthY() * box.LengthZ() / fMaxGridElements), 0.3333f);
-    float fGridLen = 5.0f * MeshCore::MeshAlgorithm(_mesh).GetAverageEdgeLength();
+    Base::BoundBox3d box() const
+    {
+        return Base::BoundBox3d(point.x, point.y, point.z, point.x, point.y, point.z);
+    }
+    Distance distance(const Base::Vector3d& other) const
+    {
+        return {Base::DistanceP2(Base::toVector<double>(point), other)};
+    }
 
-    // We want to avoid to get too small grid elements otherwise building up the grid structure
-    // would take too much time and memory. Having quite a dense grid speeds up more the following
-    // algorithms extremely. Due to the issue above it's always a compromise between speed and
-    // memory usage.
-    fGridLen = std::max<float>(fMinGridLen, fGridLen);
+    Base::Vector3f point;
+};
 
-    // build up grid structure to speed up algorithms
-    _pGrid = new MeshInspectGrid(_mesh, fGridLen, rMesh.getTransform());
-    _box = box;
-    _box.Enlarge(offset);
+struct FacetItem
+{
+    struct Distance
+    {
+        double square {std::numeric_limits<double>::max()};
+        double height {0.0};  // above the plane of the facet, negative below it
+
+        // At an edge or a corner several facets are equally near, but not all of them tell on
+        // which side the point is. The one that the point is highest above does.
+        static constexpr double equal = 1.0e-9;
+
+        double limit() const
+        {
+            return square * (1.0 + equal);
+        }
+        bool operator<(const Distance& other) const
+        {
+            if (std::fabs(square - other.square) <= equal * std::min(square, other.square)) {
+                return std::fabs(height) > std::fabs(other.height);
+            }
+            return square < other.square;
+        }
+    };
+
+    Base::BoundBox3d box() const
+    {
+        Base::BoundBox3d result;
+        for (const auto& corner : corners) {
+            result.Add(Base::toVector<double>(corner));
+        }
+        return result;
+    }
+
+    Distance distance(const Base::Vector3d& point) const
+    {
+        const auto a = Base::toVector<double>(corners[0]);
+        const auto ab = Base::toVector<double>(corners[1]) - a;
+        const auto ac = Base::toVector<double>(corners[2]) - a;
+        const Base::Vector3d ap = point - a;
+        const Base::Vector3d normal = ab % ac;
+        const double area = normal.Length();
+        if (area > 0.0) {
+            const double height = (normal * ap) / area;
+            const double v = ((ap % ac) * normal) / (area * area);
+            const double w = ((ab % ap) * normal) / (area * area);
+            if (v >= 0.0 && w >= 0.0 && v + w <= 1.0) {
+                return {height * height, height};
+            }
+            return {borderDistance(ap, ab, ac), height};
+        }
+        return {borderDistance(ap, ab, ac), 0.0};
+    }
+
+    std::array<Base::Vector3f, 3> corners;
+
+private:
+    static double edgeDistance(const Base::Vector3d& point, const Base::Vector3d& edge)
+    {
+        const double length = edge.Sqr();
+        const double share = length > 0.0 ? std::clamp((point * edge) / length, 0.0, 1.0) : 0.0;
+        return (point - edge * share).Sqr();
+    }
+    static double borderDistance(
+        const Base::Vector3d& ap,
+        const Base::Vector3d& ab,
+        const Base::Vector3d& ac
+    )
+    {
+        return std::min({edgeDistance(ap, ab), edgeDistance(ap, ac), edgeDistance(ap - ab, ac - ab)});
+    }
+};
+
+std::vector<FacetItem> facetsOf(const MeshCore::MeshKernel& kernel)
+{
+    std::vector<FacetItem> facets;
+    facets.reserve(kernel.CountFacets());
+    for (MeshCore::FacetIndex index = 0; index < kernel.CountFacets(); index++) {
+        const MeshCore::MeshGeomFacet facet = kernel.GetFacet(index);
+        facets.push_back({{facet._aclPoints[0], facet._aclPoints[1], facet._aclPoints[2]}});
+    }
+    return facets;
 }
 
-InspectNominalMesh::~InspectNominalMesh()
+std::vector<PointItem> pointsOf(const Points::PointKernel& kernel)
 {
-    delete this->_pGrid;
+    std::vector<PointItem> points;
+    points.reserve(kernel.size());
+    for (const auto& point : kernel.getBasicPoints()) {
+        if (std::isfinite(point.x) && std::isfinite(point.y) && std::isfinite(point.z)) {
+            points.push_back({point});
+        }
+    }
+    return points;
 }
 
-float InspectNominalMesh::getDistance(const Base::Vector3f& point) const
+/// The search takes place in the coordinates of the geometry itself, where float is exact enough.
+Base::Matrix4D inverseOf(Base::Matrix4D matrix)
 {
-    if (!_box.IsInBox(point)) {
-        return std::numeric_limits<float>::max();  // must be inside bbox
-    }
+    matrix.inverseGauss();
+    return matrix;
+}
 
-    std::vector<unsigned long> indices;
-    //_pGrid->GetElements(point, indices);
-    if (indices.empty()) {
-        std::set<unsigned long> inds;
-        _pGrid->MeshGrid::SearchNearestFromPoint(point, inds);
-        indices.insert(indices.begin(), inds.begin(), inds.end());
-    }
+}  // namespace
 
-    float fMinDist = std::numeric_limits<float>::max();
-    bool positive = true;
-    for (unsigned long it : indices) {
-        MeshCore::MeshGeomFacet geomFace = _mesh.GetFacet(it);
-        if (_bApply) {
-            geomFace.Transform(_clTrf);
-        }
+class InspectNominalMesh::Private
+{
+public:
+    explicit Private(const Mesh::MeshObject& mesh)
+        : facets(facetsOf(mesh.getKernel()))
+        , toLocal(inverseOf(mesh.getTransform()))
+    {}
+    NearestSearch<FacetItem> facets;
+    Base::Matrix4D toLocal;
+};
 
-        float fDist = geomFace.DistanceToPoint(point);
-        if (fabs(fDist) < fabs(fMinDist)) {
-            fMinDist = fDist;
-            positive = point.DistanceToPlane(geomFace._aclPoints[0], geomFace.GetNormal()) > 0;
-        }
-    }
+InspectNominalMesh::InspectNominalMesh(const Mesh::MeshObject& rMesh, float /*offset*/)
+    : d(std::make_unique<Private>(rMesh))
+{}
 
-    if (!positive) {
-        fMinDist = -fMinDist;
+InspectNominalMesh::~InspectNominalMesh() = default;
+
+float InspectNominalMesh::getDistance(const Base::Vector3d& point) const
+{
+    const FacetItem::Distance nearest = d->facets.search(d->toLocal * point);
+    if (nearest.square == std::numeric_limits<double>::max()) {
+        return std::numeric_limits<float>::max();
     }
-    return fMinDist;
+    return static_cast<float>(std::copysign(std::sqrt(nearest.square), nearest.height));
 }
 
 // ----------------------------------------------------------------
 
-InspectNominalFastMesh::InspectNominalFastMesh(const Mesh::MeshObject& rMesh, float offset)
-    : _mesh(rMesh.getKernel())
+class InspectNominalPoints::Private
 {
-    const MeshCore::MeshKernel& kernel = rMesh.getKernel();
-
-    Base::Matrix4D tmp;
-    _clTrf = rMesh.getTransform();
-    _bApply = _clTrf != tmp;
-
-    // Max. limit of grid elements
-    float fMaxGridElements = 8000000.0f;
-    Base::BoundBox3f box = kernel.GetBoundBox().Transformed(rMesh.getTransform());
-
-    // estimate the minimum allowed grid length
-    float fMinGridLen
-        = (float)pow((box.LengthX() * box.LengthY() * box.LengthZ() / fMaxGridElements), 0.3333f);
-    float fGridLen = 5.0f * MeshCore::MeshAlgorithm(kernel).GetAverageEdgeLength();
-
-    // We want to avoid to get too small grid elements otherwise building up the grid structure
-    // would take too much time and memory. Having quite a dense grid speeds up more the following
-    // algorithms extremely. Due to the issue above it's always a compromise between speed and
-    // memory usage.
-    fGridLen = std::max<float>(fMinGridLen, fGridLen);
-
-    // build up grid structure to speed up algorithms
-    _pGrid = new MeshInspectGrid(kernel, fGridLen, rMesh.getTransform());
-    _box = box;
-    _box.Enlarge(offset);
-    max_level = (unsigned long)(offset / fGridLen);
-}
-
-InspectNominalFastMesh::~InspectNominalFastMesh()
-{
-    delete this->_pGrid;
-}
-
-/**
- * This algorithm is not that exact as that from InspectNominalMesh but is by
- * factors faster and sufficient for many cases.
- */
-float InspectNominalFastMesh::getDistance(const Base::Vector3f& point) const
-{
-    if (!_box.IsInBox(point)) {
-        return std::numeric_limits<float>::max();  // must be inside bbox
-    }
-
-    std::set<unsigned long> indices;
-#if 0  // a point in a neighbour grid can be nearer
-    std::vector<unsigned long> elements;
-    _pGrid->GetElements(point, elements);
-    indices.insert(elements.begin(), elements.end());
-#else
-    unsigned long ulX, ulY, ulZ;
-    _pGrid->Position(point, ulX, ulY, ulZ);
-    unsigned long ulLevel = 0;
-    while (indices.empty() && ulLevel <= max_level) {
-        _pGrid->GetHull(ulX, ulY, ulZ, ulLevel++, indices);
-    }
-    if (indices.empty() || ulLevel == 1) {
-        _pGrid->GetHull(ulX, ulY, ulZ, ulLevel, indices);
-    }
-#endif
-
-    float fMinDist = std::numeric_limits<float>::max();
-    bool positive = true;
-    for (unsigned long it : indices) {
-        MeshCore::MeshGeomFacet geomFace = _mesh.GetFacet(it);
-        if (_bApply) {
-            geomFace.Transform(_clTrf);
-        }
-
-        float fDist = geomFace.DistanceToPoint(point);
-        if (fabs(fDist) < fabs(fMinDist)) {
-            fMinDist = fDist;
-            positive = point.DistanceToPlane(geomFace._aclPoints[0], geomFace.GetNormal()) > 0;
-        }
-    }
-
-    if (!positive) {
-        fMinDist = -fMinDist;
-    }
-    return fMinDist;
-}
-
-// ----------------------------------------------------------------
+public:
+    explicit Private(const Points::PointKernel& kernel)
+        : points(pointsOf(kernel))
+        , toLocal(inverseOf(kernel.getTransform()))
+    {}
+    NearestSearch<PointItem> points;
+    Base::Matrix4D toLocal;
+};
 
 InspectNominalPoints::InspectNominalPoints(const Points::PointKernel& Kernel, float /*offset*/)
-    : _rKernel(Kernel)
-{
-    int uGridPerAxis = 50;  // totally 125.000 grid elements
-    this->_pGrid = new Points::PointsGrid(Kernel, uGridPerAxis);
-}
+    : d(std::make_unique<Private>(Kernel))
+{}
 
-InspectNominalPoints::~InspectNominalPoints()
-{
-    delete this->_pGrid;
-}
+InspectNominalPoints::~InspectNominalPoints() = default;
 
-float InspectNominalPoints::getDistance(const Base::Vector3f& point) const
+float InspectNominalPoints::getDistance(const Base::Vector3d& point) const
 {
-    // TODO: Make faster
-    std::set<unsigned long> indices;
-    unsigned long x, y, z;
-    Base::Vector3d pointd(point.x, point.y, point.z);
-    _pGrid->Position(pointd, x, y, z);
-    _pGrid->GetElements(x, y, z, indices);
-
-    double fMinDist = std::numeric_limits<double>::max();
-    for (unsigned long it : indices) {
-        Base::Vector3d pt = _rKernel.getPoint(it);
-        double fDist = Base::Distance(pointd, pt);
-        if (fDist < fMinDist) {
-            fMinDist = fDist;
-        }
+    const PointItem::Distance nearest = d->points.search(d->toLocal * point);
+    if (nearest.square == std::numeric_limits<double>::max()) {
+        return std::numeric_limits<float>::max();
     }
-
-    return (float)fMinDist;
+    return static_cast<float>(std::sqrt(nearest.square));
 }
 
 // ----------------------------------------------------------------
 
+class InspectNominalShape::Private
+{
+public:
+    /// Measures one point after the other. Each thread needs its own.
+    class Gauge
+    {
+    public:
+        Gauge(const TopoDS_Shape& surface, const std::vector<TopoDS_Shape>& solids)
+        {
+            distss.LoadS1(surface);
+            for (const auto& solid : solids) {
+                classifiers.push_back(std::make_unique<BRepClass3d_SolidClassifier>(solid));
+            }
+        }
+
+        float measure(const gp_Pnt& point)
+        {
+            distss.LoadS2(BRepBuilderAPI_MakeVertex(point).Vertex());
+            if (!distss.Perform() || distss.NbSolution() < 1) {
+                return std::numeric_limits<float>::max();
+            }
+            const auto distance = static_cast<float>(distss.Value());
+            // check if the vertex is inside a solid, or else below the face that the distance
+            // was computed from
+            const bool isInside = distance > 0
+                && (classifiers.empty() ? isBelowFace(point) : isInsideSolid(point));
+            return isInside ? -distance : distance;
+        }
+
+    private:
+        bool isInsideSolid(const gp_Pnt& point)
+        {
+            return std::any_of(classifiers.begin(), classifiers.end(), [&](const auto& it) {
+                it->Perform(point, Precision::Confusion());
+                return it->State() == TopAbs_IN;
+            });
+        }
+
+        bool isBelowFace(const gp_Pnt& point) const
+        {
+            for (int index = 1; index <= distss.NbSolution(); index++) {
+                if (distss.SupportTypeShape1(index) == BRepExtrema_IsInFace) {
+                    double u {};
+                    double v {};
+                    distss.ParOnFaceS1(index, u, v);
+                    BRepGProp_Face props(TopoDS::Face(distss.SupportOnShape1(index)));
+                    gp_Vec normal;
+                    gp_Pnt center;
+                    props.Normal(u, v, center, normal);
+                    return normal.Dot(gp_Vec(center, point)) < 0;
+                }
+            }
+            return false;
+        }
+
+        BRepExtrema_DistShapeShape distss;
+        std::vector<std::unique_ptr<BRepClass3d_SolidClassifier>> classifiers;
+    };
+
+    explicit Private(const TopoDS_Shape& shape)
+        : surface(shape)
+    {
+        // Of solids use the shells, also those of the hollows, because otherwise the distance
+        // for inner points can be zero
+        TopoDS_Compound shells;
+        BRep_Builder builder;
+        builder.MakeCompound(shells);
+        for (TopExp_Explorer xp(shape, TopAbs_SOLID); xp.More(); xp.Next()) {
+            for (TopExp_Explorer it(xp.Current(), TopAbs_SHELL); it.More(); it.Next()) {
+                builder.Add(shells, it.Current());
+            }
+            solids.push_back(xp.Current());
+        }
+
+        const bool hasLooseFace = TopExp_Explorer(shape, TopAbs_FACE, TopAbs_SOLID).More();
+        const bool hasLooseEdge = TopExp_Explorer(shape, TopAbs_EDGE, TopAbs_FACE).More();
+        if (solids.empty() || hasLooseFace || hasLooseEdge) {
+            solids.clear();
+        }
+        else {
+            surface = shells;
+        }
+    }
+
+    std::unique_ptr<Gauge> take()
+    {
+        {
+            const std::lock_guard<std::mutex> lock(mutex);
+            if (!idle.empty()) {
+                auto gauge = std::move(idle.back());
+                idle.pop_back();
+                return gauge;
+            }
+        }
+        return std::make_unique<Gauge>(surface, solids);
+    }
+
+    void giveBack(std::unique_ptr<Gauge> gauge)
+    {
+        const std::lock_guard<std::mutex> lock(mutex);
+        idle.push_back(std::move(gauge));
+    }
+
+private:
+    TopoDS_Shape surface;
+    std::vector<TopoDS_Shape> solids;  // empty if the shape has more than solids
+    std::mutex mutex;
+    std::vector<std::unique_ptr<Gauge>> idle;
+};
+
 InspectNominalShape::InspectNominalShape(const TopoDS_Shape& shape, float /*radius*/)
-    : _rShape(shape)
 {
-    distss = new BRepExtrema_DistShapeShape();
-    distss->LoadS1(_rShape);
-
-    // When having a solid then use its shell because otherwise the distance
-    // for inner points will always be zero
-    if (!_rShape.IsNull() && _rShape.ShapeType() == TopAbs_SOLID) {
-        TopExp_Explorer xp;
-        xp.Init(_rShape, TopAbs_SHELL);
-        if (xp.More()) {
-            distss->LoadS1(xp.Current());
-            isSolid = true;
-        }
+    if (shape.IsNull()) {
+        throw Base::ValueError("Nominal shape is empty");
     }
-    // distss->SetDeflection(radius);
+    d = std::make_unique<Private>(shape);
 }
 
-InspectNominalShape::~InspectNominalShape()
+InspectNominalShape::~InspectNominalShape() = default;
+
+float InspectNominalShape::getDistance(const Base::Vector3d& point) const
 {
-    delete distss;
-}
-
-float InspectNominalShape::getDistance(const Base::Vector3f& point) const
-{
-    gp_Pnt pnt3d(point.x, point.y, point.z);
-    BRepBuilderAPI_MakeVertex mkVert(pnt3d);
-    distss->LoadS2(mkVert.Vertex());
-
-    float fMinDist = std::numeric_limits<float>::max();
-    if (distss->Perform() && distss->NbSolution() > 0) {
-        fMinDist = (float)distss->Value();
-        // the shape is a solid, check if the vertex is inside
-        if (isSolid) {
-            if (isInsideSolid(pnt3d)) {
-                fMinDist = -fMinDist;
-            }
-        }
-        else if (fMinDist > 0) {
-            // check if the distance was computed from a face
-            if (isBelowFace(pnt3d)) {
-                fMinDist = -fMinDist;
-            }
-        }
-    }
-    return fMinDist;
-}
-
-bool InspectNominalShape::isInsideSolid(const gp_Pnt& pnt3d) const
-{
-    const Standard_Real tol = 0.001;
-    BRepClass3d_SolidClassifier classifier(_rShape);
-    classifier.Perform(pnt3d, tol);
-    return (classifier.State() == TopAbs_IN);
-}
-
-bool InspectNominalShape::isBelowFace(const gp_Pnt& pnt3d) const
-{
-    // check if the distance was computed from a face
-    for (Standard_Integer index = 1; index <= distss->NbSolution(); index++) {
-        if (distss->SupportTypeShape1(index) == BRepExtrema_IsInFace) {
-            TopoDS_Shape face = distss->SupportOnShape1(index);
-            Standard_Real u, v;
-            distss->ParOnFaceS1(index, u, v);
-            // gp_Pnt pnt = distss->PointOnShape1(index);
-            BRepGProp_Face props(TopoDS::Face(face));
-            gp_Vec normal;
-            gp_Pnt center;
-            props.Normal(u, v, center, normal);
-            gp_Vec dir(center, pnt3d);
-            Standard_Real scalar = normal.Dot(dir);
-            if (scalar < 0) {
-                return true;
-            }
-            break;
-        }
-    }
-
-    return false;
+    auto gauge = d->take();
+    const float distance = gauge->measure(gp_Pnt(point.x, point.y, point.z));
+    d->giveBack(std::move(gauge));
+    return distance;
 }
 
 // ----------------------------------------------------------------
@@ -645,11 +657,20 @@ void PropertyDistanceList::Save(Base::Writer& writer) const
 void PropertyDistanceList::Restore(Base::XMLReader& reader)
 {
     reader.readElement("FloatList");
-    std::string file(reader.getAttribute<const char*>("file"));
+    std::string file(reader.getAttribute<const char*>("file", ""));
 
     if (!file.empty()) {
         // initiate a file read
         reader.addFile(file.c_str(), this);
+    }
+    else if (reader.hasAttribute("count")) {
+        std::vector<float> values(reader.getAttribute<unsigned long>("count"));
+        for (auto& value : values) {
+            reader.readElement("F");
+            value = static_cast<float>(reader.getAttribute<double>("v"));
+        }
+        reader.readEndElement("FloatList");
+        setValues(values);
     }
 }
 
@@ -698,42 +719,6 @@ unsigned int PropertyDistanceList::getMemSize() const
 
 namespace Inspection
 {
-// helper class to use Qt's concurrent framework
-struct DistanceInspection
-{
-
-    DistanceInspection(float radius, InspectActualGeometry* a, std::vector<InspectNominalGeometry*> n)
-        : radius(radius)
-        , actual(a)
-        , nominal(n)
-    {}
-    float mapped(unsigned long index) const
-    {
-        Base::Vector3f pnt = actual->getPoint(index);
-
-        float fMinDist = std::numeric_limits<float>::max();
-        for (auto it : nominal) {
-            float fDist = it->getDistance(pnt);
-            if (fabs(fDist) < fabs(fMinDist)) {
-                fMinDist = fDist;
-            }
-        }
-
-        if (fMinDist > this->radius) {
-            fMinDist = std::numeric_limits<float>::max();
-        }
-        else if (-fMinDist > this->radius) {
-            fMinDist = -std::numeric_limits<float>::max();
-        }
-
-        return fMinDist;
-    }
-
-    float radius;
-    InspectActualGeometry* actual;
-    std::vector<InspectNominalGeometry*> nominal;
-};
-
 // Helper internal class for QtConcurrent map operation. Holds sums-of-squares and counts for RMS
 // calculation
 class DistanceInspectionRMS
@@ -757,6 +742,98 @@ public:
     double m_sumsq {0.0};
 };
 }  // namespace Inspection
+
+namespace
+{
+/// The placement of the containers of an object, which its geometry does not know about.
+Base::Placement parentPlacement(const App::DocumentObject* object)
+{
+    const auto* feature = freecad_cast<App::GeoFeature*>(object);
+    if (!feature) {
+        return {};
+    }
+    return feature->globalPlacement() * feature->Placement.getValue().inverse();
+}
+
+struct Nominal
+{
+    std::unique_ptr<InspectNominalGeometry> geometry;
+    Base::Matrix4D toNominal;
+};
+
+/// \a parent is the placement of the containers of the points to be checked.
+std::vector<Nominal> makeNominals(
+    const std::vector<App::DocumentObject*>& objects,
+    const Base::Placement& parent
+)
+{
+    std::vector<Nominal> nominals;
+    for (auto it : objects) {
+        std::unique_ptr<InspectNominalGeometry> nominal;
+        if (auto* mesh = freecad_cast<Mesh::Feature*>(it)) {
+            nominal = std::make_unique<InspectNominalMesh>(mesh->Mesh.getValue(), 0.0F);
+        }
+        else if (auto* points = freecad_cast<Points::Feature*>(it)) {
+            nominal = std::make_unique<InspectNominalPoints>(points->Points.getValue(), 0.0F);
+        }
+        else if (auto* part = freecad_cast<Part::Feature*>(it)) {
+            nominal = std::make_unique<InspectNominalShape>(part->Shape.getValue(), 0.0F);
+        }
+
+        if (nominal) {
+            nominals.push_back(
+                {std::move(nominal), (parentPlacement(it).inverse() * parent).toMatrix()}
+            );
+        }
+    }
+    return nominals;
+}
+
+/// The threads that measure to \a objects.
+void setupThreads(QThreadPool& threads, const std::vector<App::DocumentObject*>& objects)
+{
+    const bool hasShape = std::any_of(objects.begin(), objects.end(), [](const auto* object) {
+        return object->template isDerivedFrom<Part::Feature>();
+    });
+    if (hasShape) {
+        // With a thread for every core, measuring to many simple faces takes longer than with
+        // one thread: the threads wait for each other inside of OCCT
+        threads.setMaxThreadCount(std::max(1, QThread::idealThreadCount() / 2));
+    }
+}
+
+float nearestDistance(const std::vector<Nominal>& nominals, const Base::Vector3d& point)
+{
+    float nearest = std::numeric_limits<float>::max();
+    if (!std::isfinite(point.x) || !std::isfinite(point.y) || !std::isfinite(point.z)) {
+        return nearest;  // scanners write such points where they saw nothing
+    }
+    for (const auto& it : nominals) {
+        float distance = it.geometry->getDistance(it.toNominal * point);
+        if (std::fabs(distance) < std::fabs(nearest)) {
+            nearest = distance;
+        }
+    }
+    return nearest;
+}
+}  // namespace
+
+std::vector<float> Inspection::distances(
+    const std::vector<Base::Vector3d>& points,
+    const std::vector<App::DocumentObject*>& nominals
+)
+{
+    const std::vector<Nominal> geometries = makeNominals(nominals, Base::Placement());
+    std::vector<float> result(points.size());
+    std::vector<std::size_t> index(points.size());
+    std::iota(index.begin(), index.end(), 0);
+    QThreadPool threads;
+    setupThreads(threads, nominals);
+    QtConcurrent::blockingMap(&threads, index, [&](std::size_t i) {
+        result[i] = nearestDistance(geometries, points[i]);
+    });
+    return result;
+}
 
 PROPERTY_SOURCE(Inspection::Feature, App::DocumentObject)
 
@@ -790,126 +867,39 @@ short Feature::mustExecute() const
 
 App::DocumentObjectExecReturn* Feature::execute()
 {
-    bool useMultithreading = true;
-
     App::DocumentObject* pcActual = Actual.getValue();
     if (!pcActual) {
         throw Base::ValueError("No actual geometry to inspect specified");
     }
 
-    InspectActualGeometry* actual = nullptr;
+    std::unique_ptr<InspectActualGeometry> actual;
     if (pcActual->isDerivedFrom<Mesh::Feature>()) {
         Mesh::Feature* mesh = static_cast<Mesh::Feature*>(pcActual);
-        actual = new InspectActualMesh(mesh->Mesh.getValue());
+        actual = std::make_unique<InspectActualMesh>(mesh->Mesh.getValue());
     }
     else if (pcActual->isDerivedFrom<Points::Feature>()) {
         Points::Feature* pts = static_cast<Points::Feature*>(pcActual);
-        actual = new InspectActualPoints(pts->Points.getValue());
+        actual = std::make_unique<InspectActualPoints>(pts->Points.getValue());
     }
     else if (pcActual->isDerivedFrom<Part::Feature>()) {
-        useMultithreading = false;
         Part::Feature* part = static_cast<Part::Feature*>(pcActual);
-        actual = new InspectActualShape(part->Shape.getShape());
+        actual = std::make_unique<InspectActualShape>(part->Shape.getShape());
     }
     else {
         throw Base::TypeError("Unknown geometric type");
     }
 
-    // clang-format off
     // get a list of nominals
-    std::vector<InspectNominalGeometry*> inspectNominal;
-    const std::vector<App::DocumentObject*>& nominals = Nominals.getValues();
-    for (auto it : nominals) {
-        InspectNominalGeometry* nominal = nullptr;
-        if (it->isDerivedFrom<Mesh::Feature>()) {
-            Mesh::Feature* mesh = static_cast<Mesh::Feature*>(it);
-            nominal = new InspectNominalMesh(mesh->Mesh.getValue(), this->SearchRadius.getValue());
-        }
-        else if (it->isDerivedFrom<Points::Feature>()) {
-            Points::Feature* pts = static_cast<Points::Feature*>(it);
-            nominal = new InspectNominalPoints(pts->Points.getValue(), this->SearchRadius.getValue());
-        }
-        else if (it->isDerivedFrom<Part::Feature>()) {
-            useMultithreading = false;
-            Part::Feature* part = static_cast<Part::Feature*>(it);
-            nominal = new InspectNominalShape(part->Shape.getValue(), this->SearchRadius.getValue());
-        }
+    const std::vector<Nominal> inspectNominal
+        = makeNominals(Nominals.getValues(), parentPlacement(pcActual));
 
-        if (nominal) {
-            inspectNominal.push_back(nominal);
-        }
-    }
-    // clang-format on
-
-#if 0
-# if 1  // test with some huge data sets
-    std::vector<unsigned long> index(actual->countPoints());
-    std::generate(index.begin(), index.end(), Base::iotaGen<unsigned long>(0));
-    DistanceInspection check(this->SearchRadius.getValue(), actual, inspectNominal);
-    QFuture<float> future = QtConcurrent::mapped
-        (index, std::bind(&DistanceInspection::mapped, &check, sp::_1));
-    //future.waitForFinished(); // blocks the GUI
-    Base::FutureWatcherProgress progress("Inspecting...", actual->countPoints());
-    QFutureWatcher<float> watcher;
-    QObject::connect(&watcher, &QFutureWatcher<float>::progressValueChanged,
-                     &progress, &Base::FutureWatcherProgress::progressValueChanged);
-
-    // keep it responsive during computation
-    QEventLoop loop;
-    QObject::connect(&watcher, &QFutureWatcher::finished, &loop, &QEventLoop::quit);
-    watcher.setFuture(future);
-    loop.exec();
-
-    std::vector<float> vals;
-    vals.insert(vals.end(), future.begin(), future.end());
-# else
-    DistanceInspection insp(this->SearchRadius.getValue(), actual, inspectNominal);
-    unsigned long count = actual->countPoints();
-    std::stringstream str;
-    str << "Inspecting " << this->Label.getValue() << "…";
-    Base::SequencerLauncher seq(str.str().c_str(), count);
-
-    std::vector<float> vals(count);
-    for (unsigned long index = 0; index < count; index++) {
-        float fMinDist = insp.mapped(index);
-        vals[index] = fMinDist;
-        seq.next();
-    }
-# endif
-
-    Distances.setValues(vals);
-
-    float fRMS = 0;
-    int countRMS = 0;
-    for (std::vector<float>::iterator it = vals.begin(); it != vals.end(); ++it) {
-        if (fabs(*it) < std::numeric_limits<float>::max()) {
-            fRMS += (*it) * (*it);
-            countRMS++;
-        }
-    }
-
-    if (countRMS > 0) {
-        fRMS = fRMS / countRMS;
-        fRMS = sqrt(fRMS);
-    }
-
-    Base::Console().message("RMS value for '{}' with search radius [{:.4f},{:.4f}] is: {:.4f}\n",
-        this->Label.getValue(), -this->SearchRadius.getValue(), this->SearchRadius.getValue(), fRMS);
-#else
     unsigned long count = actual->countPoints();
     std::vector<float> vals(count);
     std::function<DistanceInspectionRMS(int)> fMap = [&](unsigned int index) {
         DistanceInspectionRMS res;
-        Base::Vector3f pnt = actual->getPoint(index);
+        const Base::Vector3d pnt = actual->getPoint(index);
 
-        float fMinDist = std::numeric_limits<float>::max();
-        for (auto it : inspectNominal) {
-            float fDist = it->getDistance(pnt);
-            if (fabs(fDist) < fabs(fMinDist)) {
-                fMinDist = fDist;
-            }
-        }
-
+        float fMinDist = nearestDistance(inspectNominal, pnt);
         if (fMinDist > this->SearchRadius.getValue()) {
             fMinDist = std::numeric_limits<float>::max();
         }
@@ -927,33 +917,35 @@ App::DocumentObjectExecReturn* Feature::execute()
 
     DistanceInspectionRMS res;
 
-    if (useMultithreading) {
-        // Build vector of increasing indices
-        std::vector<unsigned long> index(count);
-        std::iota(index.begin(), index.end(), 0);
-        // Perform map-reduce operation : compute distances and update sum of squares for RMS
-        // computation
-        QFuture<DistanceInspectionRMS> future
-            = QtConcurrent::mappedReduced(index, fMap, &DistanceInspectionRMS::operator+=);
-        // Setup progress bar
-        Base::SequencerLauncher seq("Inspecting...", 100);
-        unsigned int currentStep = 0;
-        const unsigned int steps = static_cast<unsigned int>(actual->countPoints());
-        QFutureWatcher<DistanceInspectionRMS> watcher;
-        QObject::connect(
-            &watcher,
-            &QFutureWatcher<DistanceInspectionRMS>::progressValueChanged,
-            [&](int value) {
-                if (steps == 0) {
-                    return;
-                }
-                const unsigned int step = (100U * static_cast<unsigned int>(value)) / steps;
-                if (step > currentStep) {
-                    currentStep = step;
-                    seq.next();
-                }
+    // Build vector of increasing indices
+    std::vector<unsigned long> index(count);
+    std::iota(index.begin(), index.end(), 0);
+    // Perform map-reduce operation : compute distances and update sum of squares for RMS
+    // computation
+    QThreadPool threads;
+    setupThreads(threads, Nominals.getValues());
+    QFuture<DistanceInspectionRMS> future
+        = QtConcurrent::mappedReduced(&threads, index, fMap, &DistanceInspectionRMS::operator+=);
+    // Setup progress bar
+    Base::SequencerLauncher seq("Inspecting...", 100);
+    unsigned int currentStep = 0;
+    const unsigned int steps = static_cast<unsigned int>(actual->countPoints());
+    QFutureWatcher<DistanceInspectionRMS> watcher;
+    QObject::connect(
+        &watcher,
+        &QFutureWatcher<DistanceInspectionRMS>::progressValueChanged,
+        [&](int value) {
+            if (steps == 0) {
+                return;
             }
-        );
+            const unsigned int step = (100U * static_cast<unsigned int>(value)) / steps;
+            if (step > currentStep) {
+                currentStep = step;
+                seq.next();
+            }
+        }
+    );
+    if (QCoreApplication::instance()) {
         // Keep UI responsive during computation
         QEventLoop loop;
         QObject::connect(
@@ -964,18 +956,12 @@ App::DocumentObjectExecReturn* Feature::execute()
         );
         watcher.setFuture(future);
         loop.exec();
-        res = future.result();
     }
     else {
-        // Single-threaded operation
-        std::stringstream str;
-        str << "Inspecting " << this->Label.getValue() << "…";
-        Base::SequencerLauncher seq(str.str().c_str(), count);
-
-        for (unsigned int i = 0; i < count; i++) {
-            res += fMap(i);
-        }
+        // The console application has no event loop
+        future.waitForFinished();
     }
+    res = future.result();
 
     Base::Console().message(
         "RMS value for '{}' with search radius [{:.4f},{:.4f}] is: {:.4f}\n",
@@ -985,12 +971,6 @@ App::DocumentObjectExecReturn* Feature::execute()
         res.getRMS()
     );
     Distances.setValues(vals);
-#endif
-
-    delete actual;
-    for (auto it : inspectNominal) {
-        delete it;
-    }
 
     return nullptr;
 }

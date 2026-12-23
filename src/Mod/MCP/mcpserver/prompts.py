@@ -81,6 +81,12 @@ easy to change, reverse_find_shapes and build it new in PartDesign from its numb
 round a measured size to a likely one. A free form: reverse_mesh, or reverse_fit_surface for one
 side. Compare the distances in the answer with the noise and name the sides that were not scanned.
 
+Checking a made part: align its scan to the design with points_align, then inspection_compare with
+the tolerance of the drawing; ask for it, never invent it. Positive is too much material, negative
+too little. Judge a deviation against the noise of the scan, correct the alignment first when the
+report asks for it, and name what was not measured. inspection_measure_points takes probed points,
+and inspection_wall_thickness finds walls that are too thin to print or cast.
+
 Milling: cam_create_job with the size of the real block, cam_add_tool with speeds the user gave or
 agreed to, then cam_add_operation in the order of the work: facing, roughing, finishing, holes, and
 the outline last, with tabs if nothing else holds the part. Ask for the control of the machine and
