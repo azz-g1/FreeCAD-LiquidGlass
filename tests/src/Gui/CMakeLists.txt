@@ -36,7 +36,6 @@ add_executable(Gui_tests_run
 setup_qt_test(ObjectSelection)
 setup_qt_test(TranslatorLocale)
 setup_qt_test(InputField)
-setup_qt_test(GlassIconEngine)
 setup_qt_test(QuantitySpinBox)
 setup_qt_test(NumericLocaleConsumers)
 

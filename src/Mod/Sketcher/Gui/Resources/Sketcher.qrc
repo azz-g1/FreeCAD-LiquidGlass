@@ -306,10 +306,4 @@
     <qresource>
         <file>icons/dialogs/Sketcher_Settings.svg</file>
     </qresource>
-    <qresource>
-        <file>icons/liquid-glass/Sketcher_EditSketch.svg</file>
-        <file>icons/liquid-glass/Sketcher_MapSketch.svg</file>
-        <file>icons/liquid-glass/Sketcher_NewSketch.svg</file>
-        <file>icons/liquid-glass/Sketcher_ValidateSketch.svg</file>
-    </qresource>
 </RCC>

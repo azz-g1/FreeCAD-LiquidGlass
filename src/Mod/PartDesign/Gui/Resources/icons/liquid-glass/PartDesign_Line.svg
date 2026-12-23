@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-  <!-- SPDX-License-Identifier: LGPL-2.1-or-later -->
-  <path d="M13,51 L51,13" fill="none" stroke="#0068d6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M6,51 A7,7 0 1 1 20,51 A7,7 0 1 1 6,51 Z" fill="#0068d6"/>
-  <path d="M44,13 A7,7 0 1 1 58,13 A7,7 0 1 1 44,13 Z" fill="#0068d6"/>
-</svg>

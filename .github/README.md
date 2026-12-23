@@ -124,7 +124,6 @@ package/bundle/osx/custom/create_dmg.sh
 | `src/Gui/View3DInventorViewer.*`, `SoCoverageBlendElement.*` | Translucent background of the 3D view |
 | `src/Gui/Navigation/AppleMouseNavigationStyle.cpp` | Navigation style for the Apple mouse |
 | `src/Gui/Stylesheets/LiquidGlass.qss`, `parameters/Liquid Glass *.yaml` | Colors and shapes |
-| `src/Gui/GlassIconEngine.*`, `icons/liquid-glass` of the modules | Command icons ([style](../src/Gui/Icons/liquid-glass.md)) |
 | `package/bundle/osx/custom` | App icon and `.dmg` script |
 | `src/Mod/AddonManager` | A submodule upstream; plain files here because they are modified |
 
