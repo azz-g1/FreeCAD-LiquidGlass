@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- SPDX-License-Identifier: LGPL-2.1-or-later -->
+  <defs>
+    <linearGradient id="add" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0068d6" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#0068d6" stop-opacity="0.4"/>
+    </linearGradient>
+  </defs>
+  <path d="M24,6 L40,14 L40,27 L57,36 L57,48 L38,58 L8,43 L8,14 Z" fill="url(#add)"/>
+  <path d="M24,6 L40,14 L24,22 L8,14 Z" fill="#0068d6" fill-opacity="0.45"/>
+  <path d="M24,6 L40,14 L40,27 L57,36 L57,48 L38,58 L8,43 L8,14 Z" fill="none" stroke="#0068d6" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M8,14 L24,22 L40,14" fill="none" stroke="#0068d6" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M24,22 L24,36 L38,45 L57,36" fill="none" stroke="#0068d6" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M38,45 L38,58" fill="none" stroke="#0068d6" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M24,36 L40,27" fill="none" stroke="#0068d6" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M40,27 L57,36 L38,45 L24,36 Z" fill="#0068d6" fill-opacity="0.45"/>
+</svg>

@@ -89,4 +89,7 @@
         <file>icons/Part_LinearPattern_extent.svg</file>
         <file>icons/Part_LinearPattern_spacing.svg</file>
     </qresource>
+    <qresource>
+        <file>icons/liquid-glass/Part_CheckGeometry.svg</file>
+    </qresource>
 </RCC>

@@ -43,6 +43,7 @@
 #include <Base/ConsoleObserver.h>
 
 #include "BitmapFactory.h"
+#include "GlassIconEngine.h"
 
 using namespace Gui;
 
@@ -265,11 +266,19 @@ QIcon BitmapFactoryInst::iconFromTheme(const char* name, const QIcon& fallback)
         }
     }
 
+    const QString glassFile = GlassIconEngine::findFile(iconName);
     if (!d->useIconTheme) {
-        return iconFromDefaultTheme(name, fallback);
+        return glassFile.isEmpty() ? iconFromDefaultTheme(name, fallback)
+                                   : QIcon(new GlassIconEngine(glassFile));
     }
 
-    QIcon icon = QIcon::fromTheme(iconName, fallback);
+    QIcon icon = QIcon::fromTheme(iconName);
+    if (icon.isNull() && !glassFile.isEmpty()) {
+        return QIcon(new GlassIconEngine(glassFile));
+    }
+    if (icon.isNull()) {
+        icon = fallback;
+    }
     if (icon.isNull()) {
         const QPixmap px = findPixmapNoFallback(name);
         if (!px.isNull()) {

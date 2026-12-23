@@ -74,4 +74,54 @@
         <file>images/hole_none_flat.svg</file>
         <file>images/ThreadOverlay.png</file>
     </qresource>
+    <qresource>
+        <file>icons/liquid-glass/PartDesign_AdditiveBox.svg</file>
+        <file>icons/liquid-glass/PartDesign_AdditiveCone.svg</file>
+        <file>icons/liquid-glass/PartDesign_AdditiveCylinder.svg</file>
+        <file>icons/liquid-glass/PartDesign_AdditiveEllipsoid.svg</file>
+        <file>icons/liquid-glass/PartDesign_AdditiveHelix.svg</file>
+        <file>icons/liquid-glass/PartDesign_AdditiveLoft.svg</file>
+        <file>icons/liquid-glass/PartDesign_AdditivePipe.svg</file>
+        <file>icons/liquid-glass/PartDesign_AdditivePrism.svg</file>
+        <file>icons/liquid-glass/PartDesign_AdditiveSphere.svg</file>
+        <file>icons/liquid-glass/PartDesign_AdditiveTorus.svg</file>
+        <file>icons/liquid-glass/PartDesign_AdditiveWedge.svg</file>
+        <file>icons/liquid-glass/PartDesign_Body.svg</file>
+        <file>icons/liquid-glass/PartDesign_Boolean.svg</file>
+        <file>icons/liquid-glass/PartDesign_Chamfer.svg</file>
+        <file>icons/liquid-glass/PartDesign_CircularPattern.svg</file>
+        <file>icons/liquid-glass/PartDesign_Clone.svg</file>
+        <file>icons/liquid-glass/PartDesign_CoordinateSystem.svg</file>
+        <file>icons/liquid-glass/PartDesign_Defeaturing.svg</file>
+        <file>icons/liquid-glass/PartDesign_Draft.svg</file>
+        <file>icons/liquid-glass/PartDesign_Fillet.svg</file>
+        <file>icons/liquid-glass/PartDesign_Groove.svg</file>
+        <file>icons/liquid-glass/PartDesign_Hole.svg</file>
+        <file>icons/liquid-glass/PartDesign_Line.svg</file>
+        <file>icons/liquid-glass/PartDesign_LinearPattern.svg</file>
+        <file>icons/liquid-glass/PartDesign_Mirrored.svg</file>
+        <file>icons/liquid-glass/PartDesign_MultiTransform.svg</file>
+        <file>icons/liquid-glass/PartDesign_Pad.svg</file>
+        <file>icons/liquid-glass/PartDesign_PathPattern.svg</file>
+        <file>icons/liquid-glass/PartDesign_Plane.svg</file>
+        <file>icons/liquid-glass/PartDesign_Pocket.svg</file>
+        <file>icons/liquid-glass/PartDesign_Point.svg</file>
+        <file>icons/liquid-glass/PartDesign_PointPattern.svg</file>
+        <file>icons/liquid-glass/PartDesign_PolarPattern.svg</file>
+        <file>icons/liquid-glass/PartDesign_Revolution.svg</file>
+        <file>icons/liquid-glass/PartDesign_ShapeBinder.svg</file>
+        <file>icons/liquid-glass/PartDesign_SubShapeBinder.svg</file>
+        <file>icons/liquid-glass/PartDesign_SubtractiveBox.svg</file>
+        <file>icons/liquid-glass/PartDesign_SubtractiveCone.svg</file>
+        <file>icons/liquid-glass/PartDesign_SubtractiveCylinder.svg</file>
+        <file>icons/liquid-glass/PartDesign_SubtractiveEllipsoid.svg</file>
+        <file>icons/liquid-glass/PartDesign_SubtractiveHelix.svg</file>
+        <file>icons/liquid-glass/PartDesign_SubtractiveLoft.svg</file>
+        <file>icons/liquid-glass/PartDesign_SubtractivePipe.svg</file>
+        <file>icons/liquid-glass/PartDesign_SubtractivePrism.svg</file>
+        <file>icons/liquid-glass/PartDesign_SubtractiveSphere.svg</file>
+        <file>icons/liquid-glass/PartDesign_SubtractiveTorus.svg</file>
+        <file>icons/liquid-glass/PartDesign_SubtractiveWedge.svg</file>
+        <file>icons/liquid-glass/PartDesign_Thickness.svg</file>
+    </qresource>
 </RCC>

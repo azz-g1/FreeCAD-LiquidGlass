@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- SPDX-License-Identifier: LGPL-2.1-or-later -->
+  <defs>
+    <linearGradient id="ink" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1d1d1f" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#1d1d1f" stop-opacity="0.1"/>
+    </linearGradient>
+    <linearGradient id="cut" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d1242f" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#d1242f" stop-opacity="0.06"/>
+    </linearGradient>
+  </defs>
+  <path d="M10,32 H54 A3,3 0 0 1 57,35 V53 A3,3 0 0 1 54,56 H10 A3,3 0 0 1 7,53 V35 A3,3 0 0 1 10,32 Z" fill="url(#ink)"/>
+  <path d="M16,32 H10 A3,3 0 0 0 7,35 V53 A3,3 0 0 0 10,56 H54 A3,3 0 0 0 57,53 V35 A3,3 0 0 0 54,32 H48" fill="none" stroke="#1d1d1f" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M17,25 V14 A5,5 0 0 1 22,9 H42 A5,5 0 0 1 47,14 V25 Z" fill="url(#cut)"/>
+  <path d="M17,24 V14 A5,5 0 0 1 22,9 H42 A5,5 0 0 1 47,14 V24" fill="none" stroke="#d1242f" stroke-width="4.5" stroke-linecap="butt" stroke-linejoin="round" stroke-dasharray="8 4"/>
+  <path d="M17,32 H47" fill="none" stroke="#0068d6" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
