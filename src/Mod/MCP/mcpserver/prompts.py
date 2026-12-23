@@ -58,6 +58,13 @@ Meshes, such as an STL file: mesh_inspect first, then mesh_repair until it is on
 then mesh_modify or mesh_boolean. mesh_to_solid gives a Part solid for exact work; use it for
 meshes with few facets. Before printing a part, check it with mesh_from_object and mesh_inspect.
 
+Milling: cam_create_job with the size of the real block, cam_add_tool with speeds the user gave or
+agreed to, then cam_add_operation in the order of the work: facing, roughing, finishing, holes, and
+the outline last, with tabs if nothing else holds the part. Ask for the control of the machine and
+the zero point; never invent them. cam_simulate after each operation or two; correct every finding
+instead of accepting it. After cam_export_gcode name the zero point, the tools and what was not
+checked, and say that the program must be tried in the air first.
+
 Other agents can work in the same FreeCAD at the same time; get_server_status names them. Calls run
 one after the other, so nothing is lost, but the model can change between two of your calls:
 work_of_others in a result tells what the others changed since your last one. Share the work: give

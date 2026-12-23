@@ -43,6 +43,7 @@ _ASSEMBLY = "AssemblyWorkbench"
 _TECHDRAW = "TechDrawWorkbench"
 _DRAFT = "DraftWorkbench"
 _MESH = "MeshWorkbench"
+_CAM = "CAMWorkbench"
 _COMMANDS = {
     "create_body": (_PART_DESIGN, "PartDesign_Body"),
     "create_datum_plane": (_PART_DESIGN, "PartDesign_Plane"),
@@ -95,6 +96,11 @@ _COMMANDS = {
     "mesh_to_solid": ("PartWorkbench", "Part_ShapeFromMesh"),
     "material_assign": ("PartWorkbench", "Std_SetMaterial"),
     "measure_add": ("PartWorkbench", "Std_Measure"),
+    "cam_create_job": (_CAM, "CAM_Job"),
+    "cam_add_tool": (_CAM, "CAM_ToolBitDock"),
+    "cam_add_operation": (_CAM, "CAM_Profile"),
+    "cam_simulate": (_CAM, "CAM_Simulator"),
+    "cam_export_gcode": (_CAM, "CAM_Post"),
     "spreadsheet_write": ("SpreadsheetWorkbench", "Spreadsheet_CreateSheet"),
 }
 

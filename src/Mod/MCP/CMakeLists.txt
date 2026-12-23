@@ -6,6 +6,7 @@ SET(MCP_SRCS
     TestMcpAgents.py
     TestMcpAgentsGui.py
     TestMcpAssembly.py
+    TestMcpCam.py
     TestMcpCore.py
     TestMcpDispatch.py
     TestMcpDocument.py
@@ -37,6 +38,7 @@ SET(MCP_PKG_SRCS
     mcpserver/__init__.py
     mcpserver/agents.py
     mcpserver/arabic.py
+    mcpserver/cam_simulation.py
     mcpserver/client_snippets.py
     mcpserver/config.py
     mcpserver/dispatcher.py
@@ -49,6 +51,7 @@ SET(MCP_PKG_SRCS
     mcpserver/status_indicator.py
     mcpserver/stdio_bridge.py
     mcpserver/tools_assembly.py
+    mcpserver/tools_cam.py
     mcpserver/tools_document.py
     mcpserver/tools_draft.py
     mcpserver/tools_fem.py

@@ -8,11 +8,13 @@ what is not visible is not shown step by step.
 """
 
 import concurrent.futures
+import contextlib
 import json
 import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 import FreeCAD
 import FreeCADGui
@@ -180,13 +182,13 @@ class _LiveTestCase(unittest.TestCase):
             }
         )
 
-    def call(self, tool, **arguments):
+    def call(self, name, /, **arguments):
         response = self.engine.handle(
             {
                 "jsonrpc": "2.0",
                 "id": 1,
                 "method": "tools/call",
-                "params": {"name": tool, "arguments": arguments},
+                "params": {"name": name, "arguments": arguments},
             },
             _context(),
         )
@@ -474,6 +476,61 @@ class TestMcpShowMaterialAndMeasure(_LiveTestCase):
         self.assertEqual(group.Group, [measurement])
         self.document.undo()
         self.assertIsNone(self.document.getObject("Measurements"))
+
+
+class TestMcpShowCam(_LiveTestCase):
+    def test_a_job_looks_and_works_like_one_of_the_user(self):
+        plate = self.document.addObject("Part::Box", "Plate")
+        plate.Length, plate.Width, plate.Height = 60, 40, 10
+        self.document.recompute()
+        objects = len(self.document.Objects)
+        asked = []
+        from PathScripts import PathUtils, PathUtilsGui  # noqa: F401
+
+        interface = PathUtils.UserInput
+        names = ("chooseToolController", "chooseJob", "createJob")
+        with contextlib.ExitStack() as patches:
+            for name in names:
+                patches.enter_context(
+                    mock.patch.object(interface, name, lambda *_, name=name: asked.append(name))
+                )
+            job = self.document.getObject(self.call("cam_create_job", objects=["Plate"])["job"])
+            speeds = {"spindle_speed": 9000, "feed": 600, "plunge_feed": 200}
+            tools = [
+                self.call("cam_add_tool", type="endmill", diameter=size, **speeds)["tool"]
+                for size in (6, 8)
+            ]
+            facing = self.call("cam_add_operation", type="facing", tool=tools[1], step_down=1)
+            profile = self.call(
+                "cam_add_operation",
+                type="profile",
+                tool=tools[0],
+                step_down=4,
+                tabs={"count": 2, "width": 6, "height": 3},
+            )
+        self.assertEqual(asked, [])
+        self.assertIs(PathUtils.UserInput, interface)
+        self.assertEqual(FreeCADGui.activeWorkbench().name(), "CAMWorkbench")
+        self.assertFalse(FreeCADGui.Control.activeDialog())
+
+        group = job.Operations.Group
+        self.assertEqual([op.Name for op in group], [facing["operation"], profile["operation"]])
+        for obj in (job, *group):
+            self.assertEqual(type(obj.ViewObject.Proxy).__module__.split(".")[0], "Path")
+        self.assertTrue(all(op.ViewObject.Visibility for op in group))
+        # The user can open what the agent made.
+        view = FreeCADGui.getDocument(self.document.Name)
+        view.setEdit(group[0].ViewObject, 0)
+        self.assertTrue(FreeCADGui.Control.activeDialog())
+        view.resetEdit()
+        FreeCADGui.Control.closeDialog()
+
+        report = self.call("cam_simulate", show_result=True)
+        self.assertEqual(report["findings"], [])
+        self.assertTrue(self.document.getObject(report["object"]).ViewObject.Visibility)
+        while self.document.UndoCount:
+            self.document.undo()
+        self.assertLessEqual(len(self.document.Objects), objects)
 
 
 class TestMcpShowResult(_LiveTestCase):
