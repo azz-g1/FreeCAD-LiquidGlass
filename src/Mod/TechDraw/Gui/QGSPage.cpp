@@ -46,6 +46,7 @@
 #include <Mod/TechDraw/App/DrawPage.h>
 #include <Mod/TechDraw/App/DrawParametricTemplate.h>
 #include <Mod/TechDraw/App/DrawProjGroup.h>
+#include <Mod/TechDraw/App/DrawProjGroupItem.h>
 #include <Mod/TechDraw/App/DrawRichAnno.h>
 #include <Mod/TechDraw/App/DrawSVGTemplate.h>
 #include <Mod/TechDraw/App/DrawTemplate.h>
@@ -419,10 +420,31 @@ bool QGSPage::attachView(App::DocumentObject* obj)
     }
 
     if (qview) {
+        joinProjectionGroup(qview);
         qview->updatePositionFromFeatureXY();
     }
 
     return (qview != nullptr);
+}
+
+//! The place of a projection is relative to its group. If a script makes the group, nothing else
+//! puts the graphics of the projections into that of the group before the page is opened again.
+void QGSPage::joinProjectionGroup(QGIView* qview)
+{
+    auto* feature = qview->getViewObject();
+    if (auto* group = freecad_cast<TechDraw::DrawProjGroup*>(feature)) {
+        for (auto* child : group->getViews()) {
+            QGIView* childView = findQViewForDocObj(child);
+            if (childView && !childView->group()) {
+                addItemToParent(childView, qview);
+            }
+        }
+    }
+    else if (freecad_cast<TechDraw::DrawProjGroupItem*>(feature) && !qview->group()) {
+        if (QGIView* parent = findParent(qview)) {
+            addItemToParent(qview, parent);
+        }
+    }
 }
 
 

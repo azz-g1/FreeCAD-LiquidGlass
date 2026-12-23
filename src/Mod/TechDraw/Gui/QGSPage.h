@@ -118,6 +118,7 @@ public:
 
     void addItemToScene(QGIView* item);
     void addItemToParent(QGIView* item, QGIView* parent);
+    void joinProjectionGroup(QGIView* qview);
 
     std::vector<QGIView*> getViews() const;
 
