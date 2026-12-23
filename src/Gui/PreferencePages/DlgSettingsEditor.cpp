@@ -22,6 +22,9 @@
 
 #include <QFontDatabase>
 
+#ifdef Q_OS_MACOS
+# include <CoreText/CoreText.h>
+#endif
 
 #include <Base/Color.h>
 #include <Gui/PythonEditor.h>
@@ -236,6 +239,57 @@ void DlgSettingsEditor::saveSettings()
     setEditorTabWidth(ui->tabSize->value());
 }
 
+#ifdef Q_OS_MACOS
+/// Asks the system for the families that have a font with a fixed pitch.
+static QSet<QString> fixedPitchFamilies()
+{
+    static const QSet<QString> families = []() {
+        QSet<QString> names;
+        const int32_t monospace = kCTFontTraitMonoSpace;
+        CFNumberRef trait = CFNumberCreate(nullptr, kCFNumberSInt32Type, &monospace);
+        const void* traitKey = kCTFontSymbolicTrait;
+        const void* traitValue = trait;
+        CFDictionaryRef traits = CFDictionaryCreate(
+            nullptr,
+            &traitKey,
+            &traitValue,
+            1,
+            &kCFTypeDictionaryKeyCallBacks,
+            &kCFTypeDictionaryValueCallBacks
+        );
+        const void* key = kCTFontTraitsAttribute;
+        const void* value = traits;
+        CFDictionaryRef attributes = CFDictionaryCreate(
+            nullptr,
+            &key,
+            &value,
+            1,
+            &kCFTypeDictionaryKeyCallBacks,
+            &kCFTypeDictionaryValueCallBacks
+        );
+        CTFontDescriptorRef wanted = CTFontDescriptorCreateWithAttributes(attributes);
+        if (CFArrayRef found = CTFontDescriptorCreateMatchingFontDescriptors(wanted, nullptr)) {
+            for (CFIndex i = 0; i < CFArrayGetCount(found); ++i) {
+                auto font = static_cast<CTFontDescriptorRef>(CFArrayGetValueAtIndex(found, i));
+                if (auto name = static_cast<CFStringRef>(
+                        CTFontDescriptorCopyAttribute(font, kCTFontFamilyNameAttribute)
+                    )) {
+                    names.insert(QString::fromCFString(name));
+                    CFRelease(name);
+                }
+            }
+            CFRelease(found);
+        }
+        CFRelease(wanted);
+        CFRelease(attributes);
+        CFRelease(traits);
+        CFRelease(trait);
+        return names;
+    }();
+    return families;
+}
+#endif
+
 void DlgSettingsEditor::loadSettings()
 {
     ui->EnableLineNumber->onRestore();
@@ -279,9 +333,16 @@ void DlgSettingsEditor::loadSettings()
 
     QByteArray defaultMonospaceFont = getMonospaceFont().family().toLatin1();
     QStringList familyNames = QFontDatabase::families(QFontDatabase::Any);
+#ifdef Q_OS_MACOS
+    // Qt would load the details of every font for this, which takes several seconds.
+    const auto fixedPitch = fixedPitchFamilies();
+    auto isFixedPitch = [&fixedPitch](const QString& name) { return fixedPitch.contains(name); };
+#else
+    auto isFixedPitch = [](const QString& name) { return QFontDatabase::isFixedPitch(name); };
+#endif
     QStringList fixedFamilyNames;
     for (const auto& name : familyNames) {
-        if (QFontDatabase::isFixedPitch(name)) {
+        if (isFixedPitch(name)) {
             // cursor.pcf was removed to cope with a problem with the Qt Font Manager
             // See https://github.com/FreeCAD/FreeCAD/issues/10514 for details
             if (name.compare(QLatin1String("8514oem"), Qt::CaseInsensitive) != 0

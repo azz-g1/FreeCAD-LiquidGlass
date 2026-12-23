@@ -596,6 +596,7 @@ void DlgCAMSimulator::paintGL()
 
     updateWindowScale();
     updateCamera();
+    mMillSimulator->SetBackgroundOpacity(Gui::View3DInventorViewer::backgroundOpacity(this));
 
     const auto now = clock::now();
     const auto elapsed = mLastProcessSim != clock::time_point::min() ? now - mLastProcessSim : 0s;

@@ -91,8 +91,14 @@
 #include "ComboView.h"
 #include "Command.h"
 #include "DockWindowManager.h"
+#include "DocumentTabs.h"
 #include "DownloadManager.h"
 #include "FileDialog.h"
+#ifdef Q_OS_MACOS
+# include "GlassChrome.h"
+# include "RibbonBar.h"
+# include "TitleBar.h"
+#endif
 #include "InputHintWidget.h"
 #include "MenuManager.h"
 #include "ModuleIO.h"
@@ -194,7 +200,7 @@ public:
         , WindowParameter("Units")
     {
         setFlat(true);
-        setText(qApp->translate("Gui::MainWindow", "Dimension"));
+        size = qApp->translate("Gui::MainWindow", "Dimension");
         setMinimumWidth(120);
         //: A context menu action used to show or hide the unit system chooser in the status bar
         setWindowTitle(qApp->translate("Gui::MainWindow", "Unit System"));
@@ -228,6 +234,23 @@ public:
         retranslateUi();
         unitChanged();
         getWindowParameter()->Attach(this);
+    }
+
+    /// The size of the 3D view
+    void setSize(const QString& text)
+    {
+        size = text;
+        updateText();
+    }
+
+    /// Lets the button show the unit system instead while there is no size.
+    void showUnits(bool hasSize)
+    {
+        sizeOnly = false;
+        sizeUsed = hasSize;
+        setMinimumWidth(0);
+        // The active document may have changed.
+        unitChanged();
     }
 
     ~DimensionWidget() override
@@ -288,6 +311,21 @@ private:
             userSchema = 0;
         }
         actions[userSchema]->setChecked(true);
+        updateText();
+    }
+
+    void updateText()
+    {
+        if (sizeOnly || (sizeUsed && !size.isEmpty())) {
+            setText(size);
+            return;
+        }
+        const auto actions = menu()->actions();
+        for (auto action : actions) {
+            if (action->isChecked()) {
+                setText(action->text());
+            }
+        }
     }
 
     void retranslateUi()
@@ -299,7 +337,12 @@ private:
         auto descriptions = Base::UnitsApi::getDescriptions();
         assert(actions.size() <= static_cast<qsizetype>(descriptions.size()));
         std::for_each(descriptions.begin(), descriptions.end(), addAction);
+        updateText();
     }
+
+    QString size;
+    bool sizeOnly = true;
+    bool sizeUsed = false;
 };
 
 // -------------------------------------
@@ -334,6 +377,11 @@ struct MainWindowP
     QTimer saveStateTimer;
     QTimer restoreStateTimer;
     QMdiArea* mdiArea;
+#ifdef Q_OS_MACOS
+    GlassChrome* glass = nullptr;
+    RibbonBar* ribbon = nullptr;
+    TitleBar* titleBar = nullptr;
+#endif
     QPointer<MDIView> activeView;
     QSignalMapper* windowMapper;
     SplashScreen* splashscreen;
@@ -350,11 +398,22 @@ struct MainWindowP
     bool _restoring = false;
     QTime _showNormal;
     void restoreWindowState(const QByteArray&);
+    void updateSizeLabel();
 };
 
 }  // namespace Gui
 
 /* TRANSLATOR Gui::MainWindow */
+
+/// With glass, the unit system takes the place of the size while there is no 3D view.
+void MainWindowP::updateSizeLabel()
+{
+#ifdef Q_OS_MACOS
+    if (glass) {
+        sizeLabel->showUnits(qobject_cast<View3DInventor*>(activeView.data()));
+    }
+#endif
+}
 
 MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags f)
     : QMainWindow(parent, f /*WDestructiveClose*/)
@@ -441,7 +500,27 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags f)
     d->mdiArea->setActivationOrder(QMdiArea::ActivationHistoryOrder);
 #endif
     d->mdiArea->setBackground(QBrush(QColor(160, 160, 160)));
+#ifdef Q_OS_MACOS
+    if (GlassChrome::isSupported() && d->hGrp->GetASCII("Theme").starts_with("Liquid Glass")) {
+        d->glass = new GlassChrome(this, d->mdiArea);
+        d->glass->setDocumentStyle([](const QWidget* view) {
+            if (qobject_cast<const View3DInventor*>(view)) {
+                return GlassChrome::DocumentStyle::FullBleed;
+            }
+            return GlassChrome::DocumentStyle::Boxed;
+        });
+        setProperty("liquidGlass", true);
+        d->titleBar = new TitleBar(this);
+        d->glass->setTitleBar(d->titleBar);
+        d->ribbon = new RibbonBar(this);
+        addToolBar(d->ribbon);
+    }
+    else {
+        setCentralWidget(d->mdiArea);
+    }
+#else
     setCentralWidget(d->mdiArea);
+#endif
 
     statusBar()->setObjectName(QStringLiteral("statusBar"));
     connect(statusBar(), &QStatusBar::messageChanged, this, &MainWindow::statusMessageChanged);
@@ -480,6 +559,18 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags f)
          .stretch = 1}
     );
 
+#ifdef Q_OS_MACOS
+    if (d->glass) {
+        // The left end belongs to the documents. Messages have their place in the title bar.
+        removeStatusBarItem("actionLabel");
+        d->titleBar->setMessageLabel(d->actionLabel);
+        connect(statusBar(), &QStatusBar::messageChanged, d->titleBar, &TitleBar::setStatusMessage);
+        new DocumentTabs(d->mdiArea, statusBar());
+        // The edges of the window resize it as well, and the dots stick out of the glass.
+        statusBar()->setSizeGripEnabled(false);
+    }
+#endif
+
     d->hintLabel = new InputHintWidget(statusBar());
     // Tool hints have the highest priority: they must keep their full sizeHint
     // and never be clipped (issue #29632).
@@ -510,6 +601,7 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags f)
     );
 
     d->sizeLabel = new DimensionWidget(statusBar());
+    d->updateSizeLabel();
     addStatusBarItem(
         d->sizeLabel,
         {.id = "sizeLabel",
@@ -567,7 +659,10 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags f)
 
     if (notificationAreaEnabled) {
         NotificationArea* notificationArea = new NotificationArea(statusBar());
-        notificationArea->setStyleSheet(QStringLiteral("text-align:center;"));
+        if (!property("liquidGlass").toBool()) {
+            // With this the text does not make room for the arrow.
+            notificationArea->setStyleSheet(QStringLiteral("text-align:center;"));
+        }
         addStatusBarItem(
             notificationArea,
             {.id = "notificationArea",
@@ -586,7 +681,7 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags f)
     connect(statusBar(), &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
         const QPoint globalPos = statusBar()->mapToGlobal(pos);
         QTimer::singleShot(0, this, [this, globalPos]() {
-            QMenu menu(statusBar());
+            QMenu menu(this);
             buildStatusBarContextMenu(menu);
             menu.exec(globalPos);
         });
@@ -1580,6 +1675,7 @@ void MainWindow::setActiveWindow(MDIView* view)
     }
 
     d->activeView = view;
+    d->updateSizeLabel();
     Application::Instance->viewActivated(view);
 
     // activate/remember workbench by tab (if enabled)
@@ -2154,6 +2250,9 @@ void MainWindow::loadWindowSettings()
     if (auto wstate = d->hGrp->GetASCII("MainWindowState"); !wstate.empty()) {
         windowState = QByteArray::fromBase64(wstate.c_str());
     }
+    if (auto wstate = d->hGrp->GetASCII("MainWindowStateRibbon"); ribbon() && !wstate.empty()) {
+        windowState = QByteArray::fromBase64(wstate.c_str());
+    }
 
     winSize = winSize.expandedTo(minimumSize());
 
@@ -2263,7 +2362,11 @@ void MainWindow::saveWindowSettings(bool canDelay)
     fastsignals::shared_connection_block blocker(d->connParam);
     d->hGrp->SetBool("Maximized", this->isMaximized());
     d->hGrp->SetBool("StatusBar", this->statusBar()->isVisible());
-    d->hGrp->SetASCII("MainWindowState", this->saveState().toBase64().constData());
+    // With the ribbon the tool bars have no place that could be saved, so keep the old one.
+    d->hGrp->SetASCII(
+        ribbon() ? "MainWindowStateRibbon" : "MainWindowState",
+        this->saveState().toBase64().constData()
+    );
 
     std::ostringstream ss;
     QRect rect(this->pos(), this->size());
@@ -2648,7 +2751,7 @@ void MainWindow::loadUrls(App::Document* doc, const QList<QUrl>& urls)
 void MainWindow::changeEvent(QEvent* e)
 {
     if (e->type() == QEvent::LanguageChange) {
-        d->sizeLabel->setText(tr("Dimension"));
+        d->sizeLabel->setSize(tr("Dimension"));
 
         CommandManager& rclMan = Application::Instance->commandManager();
         std::vector<Command*> cmd = rclMan.getAllCommands();
@@ -2769,6 +2872,19 @@ void MainWindow::addStatusBarItem(QWidget* widget, const StatusBarItemSpec& spec
 
     StatusBarItem item;
     item.spec = spec;
+#ifdef Q_OS_MACOS
+    if (d->glass) {
+        // From the right: Python console, notifications, navigation style, size of the view.
+        // The size changes its width all the time, which moves nothing else at the left end.
+        static const QHash<QByteArray, int> order {
+            {"sizeLabel", 700},
+            {"NavigationIndicator", 800},
+            {"notificationArea", 900},
+            {"toggleBottomPanelsButton", 1000},
+        };
+        item.spec.order = order.value(spec.id, spec.order);
+    }
+#endif
     item.widget = widget;
     // Resolve the show/hide intent. Fresh installs default every item to visible,
     // and safe mode forces all items visible regardless of any persisted choice.
@@ -2915,7 +3031,9 @@ void MainWindow::showStatus(int type, const QString& message)
     d->statusTimer->start(timeout);
 
     QFontMetrics fm(statusBar()->font());
-    QString msg = fm.elidedText(message, Qt::ElideMiddle, this->d->actionLabel->width());
+    // The title bar has its message label resized to the text.
+    const int space = titleBar() ? width() / 2 : this->d->actionLabel->width();
+    QString msg = fm.elidedText(message, Qt::ElideMiddle, space);
     switch (type) {
         case MainWindow::Err:
             statusBar()->setStyleSheet(d->status->err);
@@ -2951,7 +3069,7 @@ void MainWindow::setPaneText(int i, QString text)
         showStatus(MainWindow::Pane, text);
     }
     else if (i == 2) {
-        d->sizeLabel->setText(text);
+        d->sizeLabel->setSize(text);
     }
 }
 
@@ -3012,6 +3130,64 @@ QMdiArea* MainWindow::getMdiArea() const
     return d->mdiArea;
 }
 
+TitleBar* MainWindow::titleBar() const
+{
+#ifdef Q_OS_MACOS
+    return d->titleBar;
+#else
+    return nullptr;
+#endif
+}
+
+RibbonBar* MainWindow::ribbon() const
+{
+#ifdef Q_OS_MACOS
+    return d->ribbon;
+#else
+    return nullptr;
+#endif
+}
+
+QRect MainWindow::documentRect() const
+{
+#ifdef Q_OS_MACOS
+    if (d->glass) {
+        return d->glass->contentRect();
+    }
+#endif
+    return d->mdiArea->geometry();
+}
+
+void MainWindow::prepareWindow(MDIView* view)
+{
+#ifdef Q_OS_MACOS
+    if (d->glass) {
+        d->glass->adoptWindow(view);
+    }
+#else
+    Q_UNUSED(view)
+#endif
+}
+
+QMargins MainWindow::coveredMargins(const QWidget* widget) const
+{
+#ifdef Q_OS_MACOS
+    if (d->glass && widget && widget->window() == this) {
+        const QRect area(widget->mapTo(this, QPoint(0, 0)), widget->size());
+        const QRect free = d->glass->contentRect();
+        return QMargins(
+            std::max(0, free.left() - area.left()),
+            std::max(0, free.top() - area.top()),
+            std::max(0, area.right() - free.right()),
+            std::max(0, area.bottom() - free.bottom())
+        );
+    }
+#else
+    Q_UNUSED(widget)
+#endif
+    return {};
+}
+
 void MainWindow::setWindowTitle(const QString& string)
 {
     QString title;
@@ -3039,7 +3215,8 @@ void MainWindow::setWindowTitle(const QString& string)
     }
 
     if (!string.isEmpty()) {
-        title = QStringLiteral("[*] %1 - %2").arg(string, title);
+        title = titleBar() ? QStringLiteral("%1 - %2[*]").arg(title, string)
+                           : QStringLiteral("[*] %1 - %2").arg(string, title);
     }
 
     QMainWindow::setWindowTitle(title);

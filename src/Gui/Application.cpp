@@ -46,6 +46,7 @@
 #include <QThread>
 #include <QWindow>
 #include <QStyleFactory>
+#include <QStyleHints>
 
 #include <QLoggingCategory>
 #include <format>
@@ -2842,6 +2843,24 @@ void Application::setStyleSheet(const QString& qssFile, bool tiledBackground)
             QTextStream str(&f);
 
             QString styleSheetContent = replaceVariablesInQss(str.readAll());
+
+            const std::string theme = App::GetApplication()
+                                          .GetParameterGroupByPath(
+                                              "User parameter:BaseApp/Preferences/MainWindow"
+                                          )
+                                          ->GetASCII("Theme");
+            if (mw->property("liquidGlass").toBool() && theme.starts_with("Liquid Glass")) {
+                // Native parts such as title bars follow the theme, not the system setting.
+                qApp->styleHints()->setColorScheme(
+                    theme.ends_with("Dark") ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light
+                );
+                // The glass only shows through if the widgets on top of it stay translucent.
+                QFile glass(QStringLiteral("qss:LiquidGlass.qss"));
+                if (glass.open(QFile::ReadOnly | QFile::Text)) {
+                    styleSheetContent += QLatin1Char('\n')
+                        + replaceVariablesInQss(QString::fromUtf8(glass.readAll()));
+                }
+            }
 
             qApp->setStyleSheet(defaultStyleSheet + QStringLiteral("\n") + styleSheetContent);
 

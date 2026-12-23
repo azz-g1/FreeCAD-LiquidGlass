@@ -38,6 +38,7 @@ class DocumentObject;
 
 namespace Gui
 {
+class SegmentedControl;
 namespace PropertyEditor
 {
 
@@ -113,6 +114,8 @@ private:
     Connection connectDelViewObject;
     Connection connectChangedDocument;
     QTabWidget* tabs;
+    /// Replaces the tabs in the glass interface.
+    SegmentedControl* segments = nullptr;
     QTimer* timer;
     bool updating = false;
 };

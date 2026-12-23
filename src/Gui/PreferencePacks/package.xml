@@ -35,5 +35,23 @@
       <tag>background</tag>
       <tag>dark</tag>
     </preferencepack>
+    <preferencepack>
+      <name>Liquid Glass Light</name>
+      <type>Theme</type>
+      <description>Light theme with floating Liquid Glass panels (macOS 26 or later, needs a restart).</description>
+      <version>1.0.0</version>
+      <tag>built-in</tag>
+      <tag>background</tag>
+      <tag>light</tag>
+    </preferencepack>
+    <preferencepack>
+      <name>Liquid Glass Dark</name>
+      <type>Theme</type>
+      <description>Dark theme with floating Liquid Glass panels (macOS 26 or later, needs a restart).</description>
+      <version>1.0.0</version>
+      <tag>built-in</tag>
+      <tag>background</tag>
+      <tag>dark</tag>
+    </preferencepack>
   </content>
 </package>

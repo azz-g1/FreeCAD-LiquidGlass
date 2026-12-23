@@ -241,6 +241,9 @@ fastsignals::connection DlgCustomKeyboardImp::initCommandList(
     commandTreeWidget->setHeaderLabels(labels);
     commandTreeWidget->setIconSize(QSize(32, 32));
     commandTreeWidget->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    // The names get the space that is left.
+    commandTreeWidget->header()->setStretchLastSection(false);
+    commandTreeWidget->header()->setSectionResizeMode(1, QHeaderView::Stretch);
     commandTreeWidget->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
     commandTreeWidget->header()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
 

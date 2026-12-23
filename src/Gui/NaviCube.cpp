@@ -51,6 +51,7 @@
 #include <QElapsedTimer>
 #include <QFontDatabase>
 #include <QImage>
+#include <QMargins>
 #include <QMenu>
 #include <QPainterPath>
 
@@ -188,6 +189,7 @@ private:
     SbVec2f relPos = SbVec2f(1.0f, 1.0f);
     SbVec2s posAreaBase = SbVec2s(0, 0);
     SbVec2s posAreaSize = SbVec2s(0, 0);
+    QMargins coveredMargins;
     qreal devicePixelRatio = 1.0;
 
     Gui::View3DInventorViewer* viewer;
@@ -359,7 +361,11 @@ void NaviCube::setInactiveOpacity(float opacity)
 
 qreal NaviCubeImplementation::getPhysicalCubeWidgetSize()
 {
-    return cubeWidgetSize * devicePixelRatio;
+    // The setting means the size of the cube, which must not shrink to make room for the buttons.
+    const qreal room = soNaviCube && soNaviCube->softStyle.getValue()
+        ? 1.0 / Gui::SoNaviCube::SoftCubeScale
+        : 1.0;
+    return cubeWidgetSize * room * devicePixelRatio;
 }
 
 void NaviCubeImplementation::setLabels(const std::vector<std::string>& labels)
@@ -381,6 +387,7 @@ NaviCubeImplementation::NaviCubeImplementation(Gui::View3DInventorViewer* viewer
 {
     soNaviCube = new Gui::SoNaviCube();
     soNaviCube->ref();
+    soNaviCube->softStyle = getMainWindow() && getMainWindow()->property("liquidGlass").toBool();
 
     coinRoot = new SoSeparator();
     coinRoot->ref();
@@ -829,6 +836,14 @@ bool NaviCubeImplementation::populateRenderParams(
 
     soNaviCube->size = static_cast<float>(cubeWidgetSize);
     soNaviCube->opacity = opacity;
+    if (soNaviCube->softStyle.getValue()) {
+        const QColor text = getMainWindow()->palette().color(QPalette::WindowText);
+        const auto gray = static_cast<float>(text.lightness() > 127 ? 0.92 : 0.30);
+        const SbColor color(gray, gray, gray);
+        if (soNaviCube->softButtonColor.getValue() != color) {
+            soNaviCube->softButtonColor = color;
+        }
+    }
     soNaviCube->borderWidth = static_cast<float>(borderWidth);
     soNaviCube->showCoordinateSystem = showCS;
     soNaviCube->hiliteId = static_cast<int>(hiliteId);
@@ -885,13 +900,23 @@ void NaviCubeImplementation::createContextMenu(const std::vector<std::string>& c
 void NaviCubeImplementation::handleResize(const SbVec2s& viewSize)
 {
     qreal currentDevicePixelRatio = viewer->devicePixelRatio();
-    if (viewSize != this->viewSize || currentDevicePixelRatio != devicePixelRatio) {
+    const auto mainWindow = getMainWindow();
+    const QMargins currentMargins = mainWindow ? mainWindow->coveredMargins(viewer) : QMargins();
+    if (viewSize != this->viewSize || currentDevicePixelRatio != devicePixelRatio
+        || currentMargins != coveredMargins) {
         devicePixelRatio = currentDevicePixelRatio;
+        coveredMargins = currentMargins;
+        // Coin counts pixels from the bottom left corner.
+        const QMargins covered = coveredMargins * devicePixelRatio;
         qreal physicalCubeWidgetSize = getPhysicalCubeWidgetSize();
-        posAreaBase[0] = std::min((int)(posOffset[0] + physicalCubeWidgetSize * 0.55), viewSize[0] / 2);
-        posAreaBase[1] = std::min((int)(posOffset[1] + physicalCubeWidgetSize * 0.55), viewSize[1] / 2);
-        posAreaSize[0] = viewSize[0] - 2 * posAreaBase[0];
-        posAreaSize[1] = viewSize[1] - 2 * posAreaBase[1];
+        const int freeWidth = std::max(0, viewSize[0] - covered.left() - covered.right());
+        const int freeHeight = std::max(0, viewSize[1] - covered.top() - covered.bottom());
+        const int insetX = std::min((int)(posOffset[0] + physicalCubeWidgetSize * 0.55), freeWidth / 2);
+        const int insetY = std::min((int)(posOffset[1] + physicalCubeWidgetSize * 0.55), freeHeight / 2);
+        posAreaBase[0] = covered.left() + insetX;
+        posAreaBase[1] = covered.bottom() + insetY;
+        posAreaSize[0] = freeWidth - 2 * insetX;
+        posAreaSize[1] = freeHeight - 2 * insetY;
         this->viewSize = viewSize;
     }
 }

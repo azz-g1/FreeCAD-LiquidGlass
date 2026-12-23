@@ -156,6 +156,8 @@ public:
         surfaceFormat.setRenderableType(QSurfaceFormat::OpenGL);
         surfaceFormat.setProfile(QSurfaceFormat::CompatibilityProfile);
         surfaceFormat.setOption(QSurfaceFormat::DeprecatedFunctions, true);
+        // Lets grabFramebuffer() return how transparent the background is.
+        surfaceFormat.setAlphaBufferSize(8);
 
 #if defined (_DEBUG) && 0
         surfaceFormat.setOption(QSurfaceFormat::DebugContext);

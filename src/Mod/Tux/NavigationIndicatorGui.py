@@ -64,8 +64,10 @@ class IndicatorButton(QtGui.QPushButton):
 
 
 def RePopulateIcons():
+    # Not every dark style sheet has that word in its name.
     curStyleSheet = pMWin.GetString("StyleSheet")
-    if "dark" in curStyleSheet.lower():
+    lightText = indicator.palette().color(QtGui.QPalette.WindowText).lightness() > 127
+    if "dark" in curStyleSheet.lower() or lightText:
         StyleSheetType = "light"
     else:
         StyleSheetType = "dark"
@@ -82,6 +84,7 @@ def RePopulateIcons():
     a10.setIcon(QtGui.QIcon(":/icons/NavigationSolidWorks_" + StyleSheetType + ".svg"))
     a11.setIcon(QtGui.QIcon(":/icons/NavigationTinkerCAD_" + StyleSheetType + ".svg"))
     a12.setIcon(QtGui.QIcon(":/icons/NavigationTouchpad_" + StyleSheetType + ".svg"))
+    a13.setIcon(QtGui.QIcon(":/icons/NavigationAppleMouse_" + StyleSheetType + ".svg"))
 
 
 def retranslateUi():
@@ -652,6 +655,35 @@ def retranslateUi():
         + "</p>"
     )
 
+    global t13
+    t13 = (
+        "<p align='center'><b>Apple Mouse</b> "
+        + text06
+        + """</p>
+    <table>
+     <tr>
+      <th><small>"""
+        + text01
+        + """</small></th>
+      <th><small>"""
+        + text02
+        + """</small></th>
+      <th><small>"""
+        + text03
+        + """</small></th>
+      <th><small>"""
+        + text04
+        + """</small></th>
+     </tr>
+     <tr>
+      <td align='center'><img src=':/icons/Navigation_Mouse_Left.svg'></td>
+      <td align='center'><img src=':/icons/Navigation_Mouse_Right.svg'></td>
+      <td align='center'><img src=':/icons/Navigation_Mouse_LeftMove.svg'></td>
+      <td align='center'><img src=':/icons/Navigation_Gesture_PanTouch.svg'></td>
+     </tr>
+    </table>"""
+    )
+
     menuSettings.setTitle(translate("NavigationIndicator", "Settings"))
     menuOrbit.setTitle(translate("NavigationIndicator", "Orbit style"))
     aCompact.setText(translate("NavigationIndicator", "Compact"))
@@ -782,6 +814,11 @@ a12.setText("Touchpad  ")
 a12.setData("Gui::TouchpadNavigationStyle")
 a12.setObjectName("Indicator_NavigationTouchpad")
 
+a13 = QtGui.QAction(gStyle)
+a13.setText("Apple Mouse  ")
+a13.setData("Gui::AppleMouseNavigationStyle")
+a13.setObjectName("Indicator_NavigationAppleMouse")
+
 for action in gStyle.actions():
     action.setCheckable(True)
 
@@ -790,6 +827,7 @@ RePopulateIcons()
 menu.addMenu(menuSettings)
 menu.addSeparator()
 menu.addAction(a0)
+menu.addAction(a13)
 menu.addAction(a1)
 menu.addAction(a2)
 menu.addAction(a3)
@@ -823,7 +861,9 @@ def setCompact(action):
     if p.GetBool("Compact", 0):
         indicator.setText("")
     else:
-        indicator.setText(action.text())
+        # The spaces at the end keep the text away from the arrow, which glass themes do on their own.
+        glass = mw.property("liquidGlass")
+        indicator.setText(action.text().rstrip() if glass else action.text())
         indicator.adjustSize()
 
 
@@ -844,6 +884,7 @@ def onTooltip():
         a10.setToolTip(t10)
         a11.setToolTip(t11)
         a12.setToolTip(t12)
+        a13.setToolTip(t13)
         p.SetBool("Tooltip", 1)
     else:
         for i in gStyle.actions():

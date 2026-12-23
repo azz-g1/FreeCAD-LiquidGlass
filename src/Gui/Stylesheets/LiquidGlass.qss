@@ -1,0 +1,1110 @@
+/*
+ * Loaded after the theme's own style sheet when the main window uses Liquid Glass panels.
+ * The glass itself is drawn by macOS behind the widgets (see GlassChrome), so everything
+ * that lies on a panel has to be translucent here. Dialogs keep the opaque theme colors.
+ */
+
+/* Main window ------------------------------------------------------------- */
+Gui--MainWindow,
+Gui--MainWindow > QDockWidget {
+  background-color: transparent;
+}
+
+Gui--MainWindow::separator,
+Gui--MainWindow::separator:horizontal,
+Gui--MainWindow::separator:vertical {
+  width: 8px;
+  height: 8px;
+  margin: 0;
+  padding: 0;
+  background-color: transparent;
+}
+
+Gui--MainWindow::separator:horizontal:hover,
+Gui--MainWindow::separator:vertical:hover {
+  image: none;
+}
+
+QMdiSubWindow,
+QMdiSubWindow:hover,
+QMdiSubWindow:active {
+  border: none;
+}
+
+/* Tool bars --------------------------------------------------------------- */
+Gui--MainWindow > QToolBar,
+Gui--MainWindow > QToolBar:horizontal,
+Gui--MainWindow > QToolBar:vertical {
+  background-color: transparent;
+  border: none;
+  padding: 5px 6px;
+  spacing: 2px;
+}
+
+QToolBar::separator:horizontal,
+QToolBar::separator:vertical {
+  background-color: @GlassLine;
+}
+
+QToolBar QToolButton {
+  border: none;
+  border-radius: 9px;
+}
+
+QToolBar QToolButton:hover {
+  border: none;
+  background-color: @GlassFillHover;
+}
+
+QToolBar QToolButton:pressed,
+QToolBar QToolButton:hover:pressed,
+QToolBar QToolButton:checked {
+  border: none;
+  background-color: @GlassFillPressed;
+}
+
+QToolBar QToolButton#qt_toolbar_ext_button {
+  border-image: none;
+  image: url(qss:@IconsLocationFolderName/arrow-right-@StylesheetIconsColor.svg);
+  background-color: transparent;
+  border-radius: 7px;
+}
+
+QToolBar QToolButton#qt_toolbar_ext_button:hover {
+  background-color: @GlassFillHover;
+}
+
+QToolBar QComboBox {
+  border: none;
+  border-radius: 9px;
+  background-color: @GlassFill;
+}
+
+QToolBar QComboBox:hover {
+  background-color: @GlassFillHover;
+}
+
+/* Ribbon ------------------------------------------------------------------ */
+Gui--RibbonBar QToolBar {
+  background-color: transparent;
+  border: none;
+  padding: 0;
+  spacing: 2px;
+}
+
+Gui--TitleBar QToolButton[ribbonSize="small"],
+Gui--RibbonBar QToolButton[ribbonSize="small"] {
+  padding: 2px;
+  border-radius: 7px;
+}
+
+Gui--TitleBar QToolButton[ribbonSize="small"][menuArrow="true"],
+Gui--RibbonBar QToolButton[ribbonSize="small"][menuArrow="true"] {
+  padding-right: 17px;
+}
+
+Gui--RibbonBar QToolButton[ribbonSize="named"] {
+  padding: 1px 5px 1px 3px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+Gui--RibbonBar QComboBox[ribbonSize="workbench"] {
+  padding-left: 6px;
+}
+
+Gui--SideScroller,
+Gui--SideScroller > QWidget {
+  background-color: transparent;
+  border: none;
+}
+
+Gui--SideScroller > QToolButton#scrollLeft,
+Gui--SideScroller > QToolButton#scrollRight {
+  padding: 0;
+  border-radius: 8px;
+  background-color: @GlassFill;
+}
+
+Gui--SideScroller > QToolButton#scrollLeft {
+  image: url(qss:@IconsLocationFolderName/arrow-left-@StylesheetIconsColor.svg);
+}
+
+Gui--SideScroller > QToolButton#scrollRight {
+  image: url(qss:@IconsLocationFolderName/arrow-right-@StylesheetIconsColor.svg);
+}
+
+Gui--SideScroller > QToolButton#scrollLeft:hover,
+Gui--SideScroller > QToolButton#scrollRight:hover {
+  background-color: @GlassFillHover;
+}
+
+Gui--RibbonBar QToolButton#ribbonCaption,
+Gui--RibbonBar QLabel#ribbonCaption {
+  color: @TextDisabledColor;
+  background-color: transparent;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 5px;
+}
+
+Gui--RibbonBar QToolButton#ribbonCaption:hover {
+  color: @TextForegroundColor;
+  background-color: @GlassFillHover;
+}
+
+Gui--RibbonBar QToolButton#ribbonCaption::menu-indicator {
+  image: none;
+}
+
+/* Settings of Draft and BIM in the first row */
+Gui--RibbonBar QToolBar QPushButton {
+  background-color: @GlassFill;
+  border: none;
+  border-radius: 8px;
+  min-width: 0;
+  min-height: 0;
+  margin-right: 1px;
+  padding: 3px 9px;
+}
+
+Gui--RibbonBar QToolBar QPushButton:hover {
+  background-color: @GlassFillHover;
+}
+
+Gui--RibbonBar QToolBar QPushButton:pressed,
+Gui--RibbonBar QToolBar QPushButton:checked {
+  background-color: @GlassFillPressed;
+}
+
+Gui--NotificationLabel {
+  background-color: transparent;
+  border: none;
+  border-radius: 12px;
+  padding: 8px;
+}
+
+/* Notifications ----------------------------------------------------------- */
+QMenu QLabel#notificationsTitle {
+  background-color: transparent;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+QMenu QLabel#notificationsEmpty {
+  background-color: transparent;
+  color: @TextDisabledColor;
+  padding: 26px 0;
+}
+
+QMenu QTreeWidget#notificationsList {
+  background-color: transparent;
+  border: none;
+  outline: none;
+}
+
+QMenu QTreeWidget#notificationsList::item {
+  border-bottom: 1px solid @GlassLine;
+}
+
+/* Choices in one box instead of tabs */
+Gui--SegmentedControl {
+  background-color: @GlassFill;
+  border: 1px solid @GlassLine;
+  border-radius: 10px;
+}
+
+Gui--SegmentedControl QToolButton,
+QToolBar Gui--SegmentedControl QToolButton {
+  background-color: transparent;
+  border: none;
+  border-radius: 8px;
+  padding: 3px 14px;
+}
+
+Gui--SegmentedControl QToolButton:hover,
+QToolBar Gui--SegmentedControl QToolButton:hover {
+  background-color: @GlassFillHover;
+}
+
+Gui--SegmentedControl QToolButton:checked,
+QToolBar Gui--SegmentedControl QToolButton:checked {
+  background-color: @GlassFillPressed;
+}
+
+Gui--PanelHeader QLabel {
+  background-color: transparent;
+  font-weight: 600;
+}
+
+Gui--PanelHeader > QToolButton {
+  background-color: @GlassFill;
+  border: 1px solid @GlassLine;
+  border-radius: 10px;
+  padding: 3px;
+}
+
+Gui--PanelHeader > QToolButton:hover {
+  background-color: @GlassFillPressed;
+}
+
+Gui--PanelHeader > QToolButton#panelClose {
+  image: url(qss:@IconsLocationFolderName/close-@StylesheetIconsColor.svg);
+}
+
+Gui--PanelHeader > QToolButton#panelDetach {
+  image: url(qss:@IconsLocationFolderName/undock-@StylesheetIconsColor.svg);
+}
+
+/* The panel headers show these tabs. */
+Gui--MainWindow > QTabBar::tab,
+Gui--MainWindow > QTabBar::tab:top,
+Gui--MainWindow > QTabBar::tab:bottom {
+  height: 0;
+  min-height: 0;
+  max-height: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+/* Panels ------------------------------------------------------------------ */
+Gui--MainWindow > QDockWidget {
+  border: none;
+}
+
+Gui--MainWindow > QDockWidget::title {
+  background-color: transparent;
+  padding: 9px 12px 5px 12px;
+  text-align: left;
+  font-weight: 600;
+}
+
+QDockWidget QAbstractScrollArea,
+QDockWidget QTreeView,
+QDockWidget QListView,
+QDockWidget QTableView,
+QDockWidget QStackedWidget,
+QDockWidget QTabWidget::pane,
+QDockWidget QHeaderView,
+QDockWidget QHeaderView::section,
+QDockWidget QHeaderView::section::horizontal {
+  background-color: transparent;
+  border: none;
+}
+
+QDockWidget QTreeView {
+  padding: 0 8px;
+}
+
+QDockWidget QTabWidget {
+  padding: 0 0 6px 0;
+}
+
+QDockWidget QAbstractItemView {
+  alternate-background-color: @GlassFill;
+}
+
+QDockWidget QHeaderView::section::horizontal {
+  border-bottom: 1px solid @GlassLine;
+}
+
+QDockWidget Gui--PropertyEditor--PropertyEditor {
+  qproperty-groupBackground: transparent;
+  qproperty-itemBackground: transparent;
+  qproperty-cardStyle: true;
+  selection-background-color: @AccentBackgroundColor;
+}
+
+/* The editor draws whole rows on its own. */
+QDockWidget Gui--PropertyEditor--PropertyEditor::item,
+QDockWidget Gui--PropertyEditor--PropertyEditor::item:hover,
+QDockWidget Gui--PropertyEditor--PropertyEditor::item:!selected:hover,
+QDockWidget Gui--PropertyEditor--PropertyEditor::item:selected {
+  background-color: transparent;
+}
+
+QDockWidget QLineEdit,
+QDockWidget QAbstractSpinBox,
+QDockWidget QTextEdit,
+QDockWidget QPlainTextEdit {
+  background-color: @GlassField;
+  border: 1px solid @GlassLine;
+}
+
+QDockWidget QSint--ActionGroup QFrame[class="header"] {
+  background-color: @GlassFill;
+  border: none;
+  border-radius: 9px;
+}
+
+QDockWidget QSint--ActionGroup QListView,
+QDockWidget QSint--ActionGroup QTreeView,
+QDockWidget QSint--ActionGroup QTableView {
+  background-color: @GlassField;
+  border: 1px solid @GlassLine;
+  border-radius: 10px;
+  padding: 4px;
+}
+
+QDockWidget QSint--ActionGroup QFrame[class="content"] {
+  background-color: transparent;
+  border: none;
+}
+
+/* Tabs -------------------------------------------------------------------- */
+QFrame#documentTabs QTabBar,
+Gui--MainWindow > QTabBar {
+  qproperty-drawBase: 0;
+  background-color: transparent;
+}
+
+QDockWidget QTabBar::tab,
+QDockWidget QTabBar::tab:top,
+QDockWidget QTabBar::tab:bottom {
+  background-color: transparent;
+  border: none;
+  border-radius: 12px;
+  margin: 2px;
+  padding: 4px 12px;
+  font-weight: normal;
+}
+
+QDockWidget QTabBar::tab:hover {
+  background-color: @GlassFillHover;
+}
+
+QDockWidget QTabBar::tab:selected,
+QDockWidget QTabBar::tab:top:selected,
+QDockWidget QTabBar::tab:bottom:selected {
+  background-color: @GlassFillPressed;
+  border: none;
+  font-weight: normal;
+}
+
+/* Keep the tabs at the lower end of a panel clear of its rounded edge. */
+QDockWidget QTabBar::tab:bottom,
+QDockWidget QTabBar::tab:bottom:selected {
+  margin: 4px 2px 8px 2px;
+}
+
+/* Title bar --------------------------------------------------------------- */
+Gui--TitleBar,
+Gui--TitleBar QLabel {
+  background-color: transparent;
+}
+
+Gui--TitleBar QToolButton {
+  background-color: transparent;
+  border: none;
+}
+
+Gui--TitleBar QToolButton:hover {
+  background-color: @GlassFillHover;
+}
+
+Gui--TitleBar QToolButton:pressed {
+  background-color: @GlassFillPressed;
+}
+
+Gui--TitleBar QLabel#windowTitle {
+  font-weight: 600;
+}
+
+/* Status bar -------------------------------------------------------------- */
+QStatusBar {
+  background-color: transparent;
+  padding: 0;
+}
+
+/* The open documents, in the same kind of box as the tabs of the ribbon */
+QStatusBar Gui--DocumentTabs {
+  background-color: @GlassFill;
+  border: 1px solid @GlassLine;
+  border-radius: 7px;
+}
+
+QFrame#documentTabs QTabBar::tab,
+QFrame#documentTabs QTabBar::tab:top,
+QFrame#documentTabs QTabBar::tab:top:selected {
+  background-color: transparent;
+  border: none;
+  border-radius: 5px;
+  margin: 0 1px;
+  padding: 3px 10px;
+  font-weight: normal;
+}
+
+/* Gray would not show on the box of the selected tab. */
+QFrame#documentTabs QTabBar::close-button {
+  image: url(qss:@IconsLocationFolderName/close-@StylesheetIconsColor.svg);
+}
+
+QFrame#documentTabs QTabBar::close-button:hover {
+  image: url(qss:@IconsLocationFolderName/close-red.svg);
+}
+
+QFrame#documentTabs QTabBar::tab:top:!selected:hover {
+  background-color: @GlassFillHover;
+}
+
+QFrame#documentTabs QTabBar::tab:top:selected {
+  background-color: @GlassFillPressed;
+}
+
+/* The start page is not one of these tabs. */
+QFrame#documentTabs QTabBar[noCurrent="true"]::tab:top:selected {
+  background-color: transparent;
+}
+
+QStatusBar QFrame#documentTabs QToolButton#startTab {
+  font-size: 13px;
+  background-color: transparent;
+  border: none;
+  border-radius: 5px;
+  padding: 3px 12px;
+}
+
+QStatusBar QFrame#documentTabs QToolButton#startTab:hover {
+  background-color: @GlassFillHover;
+}
+
+QStatusBar QFrame#documentTabs QToolButton#startTab:checked {
+  background-color: @GlassFillPressed;
+}
+
+QStatusBar QFrame#documentTabs Gui--SideScroller > QToolButton {
+  padding: 0;
+  border-radius: 7px;
+  background-color: @GlassFill;
+}
+
+QStatusBar QFrame#documentTabs Gui--SideScroller > QToolButton:hover {
+  background-color: @GlassFillHover;
+}
+
+QStatusBar QPushButton,
+QStatusBar QToolButton,
+QStatusBar QComboBox {
+  background-color: transparent;
+  border: none;
+  border-radius: 7px;
+}
+
+QStatusBar QPushButton:hover,
+QStatusBar QToolButton:hover,
+QStatusBar QComboBox:hover {
+  background-color: @GlassFillHover;
+}
+
+/* The box at the right end, like the one of the documents at the left end */
+QStatusBar QToolButton#toggleBottomPanelsButton {
+  background-color: @GlassFill;
+  border: 1px solid @GlassLine;
+  border-radius: 7px;
+  margin: 0;
+  padding: 0 6px;
+}
+
+QStatusBar QToolButton#toggleBottomPanelsButton:hover {
+  background-color: @GlassFillHover;
+}
+
+QStatusBar QToolButton#toggleBottomPanelsButton:checked {
+  background-color: @GlassFillPressed;
+}
+
+/* Scroll bars ------------------------------------------------------------- */
+QScrollBar:horizontal,
+QScrollBar:vertical {
+  background-color: transparent;
+  border: none;
+  margin: 0;
+}
+
+QScrollBar:horizontal {
+  height: 10px;
+}
+
+QScrollBar:vertical {
+  width: 10px;
+}
+
+QScrollBar::handle:horizontal,
+QScrollBar::handle:vertical {
+  background-color: @GlassScroll;
+  border: none;
+  border-radius: 3px;
+  margin: 2px;
+}
+
+QScrollBar::add-line:horizontal,
+QScrollBar::sub-line:horizontal,
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical {
+  width: 0;
+  height: 0;
+  border: none;
+  background-color: transparent;
+}
+
+/* Dialogs ----------------------------------------------------------------- */
+QDialog[liquidGlass="true"] {
+  background-color: transparent;
+}
+
+QDialog[liquidGlass="true"] QStackedWidget,
+QDialog[liquidGlass="true"] QScrollArea,
+QDialog[liquidGlass="true"] QScrollArea > QWidget > QWidget,
+QDialog[liquidGlass="true"] QHeaderView,
+QDialog[liquidGlass="true"] QTableCornerButton::section {
+  background-color: transparent;
+  border: none;
+}
+
+QDialog[liquidGlass="true"] QTreeView,
+QDialog[liquidGlass="true"] QListView,
+QDialog[liquidGlass="true"] QTableView,
+QDialog[liquidGlass="true"] QTextEdit,
+QDialog[liquidGlass="true"] QPlainTextEdit {
+  background-color: @GlassField;
+  alternate-background-color: @GlassFill;
+  border: 1px solid @GlassLine;
+  border-radius: 10px;
+}
+
+QDialog[liquidGlass="true"] QLineEdit,
+QDialog[liquidGlass="true"] QAbstractSpinBox {
+  background-color: @GlassField;
+  border: 1px solid @GlassLine;
+}
+
+QAbstractSpinBox:up-button,
+QAbstractSpinBox:down-button {
+  background-color: transparent;
+  border: none;
+}
+
+QAbstractSpinBox:up-button:hover,
+QAbstractSpinBox:down-button:hover {
+  background-color: @GlassFillHover;
+  border-radius: 4px;
+}
+
+QLineEdit {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+QAbstractItemView QLineEdit,
+QAbstractItemView QAbstractSpinBox {
+  padding-left: 4px;
+  padding-right: 4px;
+}
+
+QDialog[liquidGlass="true"] QHeaderView::section,
+QDialog[liquidGlass="true"] QHeaderView::section::horizontal {
+  background-color: transparent;
+  border: none;
+  border-bottom: 1px solid @GlassLine;
+}
+
+QDialog[liquidGlass="true"] QGroupBox,
+QDialog[liquidGlass="true"] QTabWidget::pane {
+  background-color: @GlassFill;
+  border: 1px solid @GlassLine;
+  border-radius: 10px;
+}
+
+QDialog[liquidGlass="true"] QTabBar::tab,
+QDialog[liquidGlass="true"] QTabBar::tab:top {
+  background-color: transparent;
+  border: none;
+  border-radius: 12px;
+  margin: 2px;
+  padding: 4px 12px;
+}
+
+QDialog[liquidGlass="true"] QTabBar::tab:hover {
+  background-color: @GlassFillHover;
+}
+
+QDialog[liquidGlass="true"] QTabBar::tab:selected,
+QDialog[liquidGlass="true"] QTabBar::tab:top:selected {
+  background-color: @GlassFillPressed;
+}
+
+/* Buttons, choices and sliders -------------------------------------------- */
+QPushButton,
+QToolButton,
+QComboBox,
+QComboBox:editable,
+QDateEdit,
+QDateTimeEdit,
+QToolBox::tab {
+  background-color: @GlassFill;
+  border: 1px solid @GlassLine;
+}
+
+QPushButton {
+  border-radius: 10px;
+  padding: 4px 14px;
+}
+
+QPushButton:hover,
+QToolButton:hover,
+QDialog QToolButton:hover,
+QComboBox:hover,
+QToolBox::tab:hover {
+  background-color: @GlassFillHover;
+}
+
+QPushButton:pressed,
+QPushButton:checked,
+QToolButton:pressed,
+QToolButton:checked,
+QToolBox::tab:selected {
+  background-color: @GlassFillPressed;
+}
+
+QToolButton:checked {
+  border: 1px solid @GlassLine;
+}
+
+QPushButton:default {
+  background-color: @AccentColor;
+  border: 1px solid @GlassLine;
+  color: white;
+}
+
+QPushButton:default:hover {
+  background-color: @AccentHoverColor;
+}
+
+QPushButton:disabled,
+QToolButton:disabled,
+QToolButton:checked:disabled,
+QComboBox:disabled,
+QToolBox::tab:disabled {
+  background-color: transparent;
+  color: @TextDisabledColor;
+}
+
+QPushButton:focus,
+QComboBox:focus {
+  border: 1px solid @AccentColor;
+}
+
+/* Editors in lists and tables. GlassChrome takes away the text of the cell below them. */
+QAbstractItemView QLineEdit,
+QAbstractItemView QAbstractSpinBox,
+QAbstractItemView QComboBox,
+QAbstractItemView QTextEdit,
+QAbstractItemView QPlainTextEdit {
+  background-color: @GlassField;
+  border: 1px solid @AccentColor;
+}
+
+QAbstractItemView QPushButton,
+QAbstractItemView QToolButton,
+Gui--PropertyEditor--PropertyEditor > QWidget > QPushButton,
+Gui--PropertyEditor--PropertyEditor > QWidget > QWidget > QPushButton {
+  background-color: @GlassFill;
+  border: 1px solid @GlassLine;
+}
+
+Gui--PropertyEditor--PropertyEditor > QWidget > QFrame:focus,
+Gui--PropertyEditor--PropertyEditor > QWidget > QWidget > QLabel {
+  background-color: transparent;
+}
+
+QAbstractItemView QAbstractSpinBox QLineEdit,
+QAbstractItemView QComboBox QLineEdit {
+  background-color: transparent;
+  border: none;
+}
+
+QCheckBox::indicator,
+QCheckBox::indicator:unchecked,
+QCheckBox::indicator:unchecked:hover,
+QGroupBox::indicator,
+QGroupBox::indicator:unchecked,
+QRadioButton::indicator {
+  background-color: @GlassField;
+  border: 1px solid @GlassLine;
+}
+
+QCheckBox::indicator:unchecked:disabled,
+QCheckBox::indicator:checked:disabled,
+QRadioButton::indicator:unchecked:disabled,
+QRadioButton::indicator:checked:disabled {
+  background-color: transparent;
+}
+
+QCheckBox::indicator:checked,
+QGroupBox::indicator:checked,
+QRadioButton::indicator:checked {
+  background-color: @GlassFillPressed;
+}
+
+QProgressBar,
+QProgressBar:disabled {
+  background-color: @GlassField;
+  border: 1px solid @GlassLine;
+}
+
+QSlider::groove:horizontal {
+  background-color: @GlassField;
+  border: 1px solid @GlassLine;
+}
+
+QGroupBox,
+QToolBox > QScrollArea > QWidget > QWidget {
+  background-color: @GlassFill;
+  border: 1px solid @GlassLine;
+  border-radius: 10px;
+}
+
+/* Menus ------------------------------------------------------------------- */
+
+QMenu {
+  padding: 5px;
+}
+
+QMenu[liquidGlass="true"] {
+  background-color: transparent;
+  border: none;
+}
+
+QMenu::separator {
+  margin: 4px 8px;
+  background-color: @GlassLine;
+}
+
+QMenu::item {
+  border-radius: 6px;
+}
+
+QMenu::item:selected {
+  background-color: @AccentColor;
+  color: white;
+}
+
+/* A plain list instead of a menu look-alike, which always paints an opaque background. */
+QComboBox {
+  combobox-popup: 0;
+}
+
+QComboBoxPrivateContainer[liquidGlass="true"] {
+  background-color: transparent;
+  border: none;
+  padding: 5px;
+}
+
+QComboBox QComboBoxListView,
+QDialog[liquidGlass="true"] QComboBox QComboBoxListView {
+  padding: 5px;
+  outline: none;
+  background-color: transparent;
+  alternate-background-color: transparent;
+  border: none;
+}
+
+QComboBox QComboBoxListView::item,
+QDialog[liquidGlass="true"] QComboBox QComboBoxListView::item {
+  background-color: transparent;
+  border-radius: 6px;
+  min-height: 22px;
+  padding: 0 6px;
+}
+
+QComboBox QComboBoxListView::item:selected,
+QDialog[liquidGlass="true"] QComboBox QComboBoxListView::item:selected {
+  background-color: @AccentColor;
+  color: white;
+}
+
+/* Everything that opens on its own ---------------------------------------- */
+QToolTip {
+  background-color: transparent;
+  color: @TextForegroundColor;
+  border: none;
+  padding: 6px 9px;
+}
+
+QLabel[liquidGlass="true"] {
+  background-color: transparent;
+  color: @TextForegroundColor;
+  border: none;
+  padding: 6px 9px;
+}
+
+QAbstractItemView[liquidGlass="true"] {
+  background-color: transparent;
+  border: none;
+  padding: 5px;
+}
+
+/* One highlight for the whole row, rounded only at its two ends. */
+QTreeView::item,
+QTableView::item,
+QListView::item {
+  border-radius: 0;
+}
+
+QListView::item,
+QTreeView::item:only-one,
+QTableView::item:only-one {
+  border-radius: 7px;
+}
+
+QTreeView::item:first {
+  border-top-left-radius: 7px;
+  border-bottom-left-radius: 7px;
+}
+
+QTreeView::item:last {
+  border-top-right-radius: 7px;
+  border-bottom-right-radius: 7px;
+}
+
+QTreeWidget#commandTreeWidget {
+  qproperty-iconSize: 22px 22px;
+}
+
+/* Tables with several columns get a thin line between their rows. */
+QTreeWidget#commandTreeWidget::item,
+QTreeWidget#assignedTreeWidget::item {
+  border-bottom: 1px solid @GlassLine;
+  padding: 6px 4px;
+}
+
+QTreeWidget#commandTreeWidget::item:!selected:!hover,
+QTreeWidget#assignedTreeWidget::item:!selected:!hover {
+  border-radius: 0;
+}
+
+QTreeWidget#commandTreeWidget::item:selected,
+QTreeWidget#commandTreeWidget::item:hover,
+QTreeWidget#assignedTreeWidget::item:selected,
+QTreeWidget#assignedTreeWidget::item:hover {
+  border-bottom: none;
+}
+
+/* The highlight starts beside the arrow, not below it. */
+QTreeView {
+  show-decoration-selected: 0;
+}
+
+QTreeView::branch,
+QTreeView::branch:selected,
+QTreeView::branch:hover {
+  background-color: transparent;
+}
+
+/* Arrows of drop-down menus and lists --------------------------------------
+ * All have the same size (10px) and distance: 6px after the text or icon, 6px before the edge.
+ * The paddings differ because Qt adds different spaces to the kinds of buttons.
+ * GlassChrome sets menuArrow and menuIcon. RibbonButton in RibbonBar.cpp draws the same arrow on its own.
+ */
+QPushButton[menuArrow="true"] {
+  padding-right: 8px;
+  min-width: 0;
+}
+
+QPushButton[menuArrow="true"][menuIcon="true"] {
+  padding-right: 3px;
+}
+
+QStatusBar QPushButton[menuArrow="true"] {
+  padding-right: 12px;
+}
+
+QStatusBar QPushButton[menuArrow="true"][menuIcon="true"] {
+  padding-right: 8px;
+}
+
+QToolButton[menuArrow="true"] {
+  padding-right: 18px;
+}
+
+QToolButton[menuArrow="true"][toolButtonStyle="1"] {
+  padding-right: 15px;
+}
+
+QToolButton[menuArrow="true"][toolButtonStyle="2"] {
+  padding-right: 10px;
+}
+
+QPushButton::menu-indicator,
+QToolButton::menu-indicator {
+  image: url(qss:@IconsLocationFolderName/chevron-down-@StylesheetIconsColor.svg);
+  width: 10px;
+  height: 10px;
+  subcontrol-origin: border;
+  subcontrol-position: center right;
+  right: 6px;
+  bottom: 0;
+}
+
+QPushButton::menu-indicator {
+  right: 3px;
+}
+
+QToolButton::menu-button,
+QSint--ActionGroup QToolButton::menu-button {
+  width: 22px;
+  border: none;
+  background-color: transparent;
+  subcontrol-origin: border;
+  subcontrol-position: center right;
+}
+
+QToolButton::menu-arrow,
+QToolButton::menu-arrow:open,
+QToolButton::menu-arrow:hover,
+QToolButton::down-arrow,
+QComboBox::down-arrow,
+QComboBox::down-arrow:on,
+QComboBox::down-arrow:hover,
+QComboBox::down-arrow:focus,
+QDateEdit::down-arrow,
+QDateEdit::down-arrow:on,
+QDateEdit::down-arrow:hover,
+QDateEdit::down-arrow:focus,
+QDateTimeEdit::down-arrow,
+QDateTimeEdit::down-arrow:on,
+QDateTimeEdit::down-arrow:hover,
+QDateTimeEdit::down-arrow:focus {
+  image: url(qss:@IconsLocationFolderName/chevron-down-@StylesheetIconsColor.svg);
+  width: 10px;
+  height: 10px;
+}
+
+QComboBox::drop-down,
+QDateEdit::drop-down,
+QDateTimeEdit::drop-down {
+  subcontrol-origin: border;
+  subcontrol-position: center right;
+  width: 22px;
+  padding: 0;
+  border: none;
+  background-color: transparent;
+}
+
+/* Documents ----------------------------------------------------------------
+ * Everything but 3D views lies on a glass panel, or on a window of its own when it is undocked.
+ */
+QMdiSubWindow[glassBox="true"],
+QMdiSubWindow[glassBox="true"] > QMainWindow,
+QMainWindow[liquidGlass="true"],
+QMdiSubWindow[glassBox="true"] QHeaderView,
+Gui--MDIView[liquidGlass="true"] QHeaderView,
+QMdiSubWindow[glassBox="true"] QTableCornerButton::section,
+Gui--MDIView[liquidGlass="true"] QTableCornerButton::section {
+  background-color: transparent;
+  border: none;
+}
+
+QMdiSubWindow[glassBox="true"] QPlainTextEdit,
+Gui--MDIView[liquidGlass="true"] QPlainTextEdit,
+QMdiSubWindow[glassBox="true"] QTextEdit,
+Gui--MDIView[liquidGlass="true"] QTextEdit,
+QMdiSubWindow[glassBox="true"] QTableView,
+Gui--MDIView[liquidGlass="true"] QTableView,
+QMdiSubWindow[glassBox="true"] QTreeView,
+Gui--MDIView[liquidGlass="true"] QTreeView,
+QMdiSubWindow[glassBox="true"] QListView,
+Gui--MDIView[liquidGlass="true"] QListView {
+  background-color: @GlassField;
+  border: 1px solid @GlassLine;
+  border-radius: 10px;
+  gridline-color: @GlassLine;
+}
+
+QMdiSubWindow[glassBox="true"] QLineEdit,
+Gui--MDIView[liquidGlass="true"] QLineEdit {
+  background-color: @GlassField;
+  border: 1px solid @GlassLine;
+}
+
+QMdiSubWindow[glassBox="true"] QHeaderView::section,
+Gui--MDIView[liquidGlass="true"] QHeaderView::section,
+QMdiSubWindow[glassBox="true"] QHeaderView::section::horizontal,
+Gui--MDIView[liquidGlass="true"] QHeaderView::section::horizontal {
+  background-color: @GlassFill;
+  border: none;
+  border-right: 1px solid @GlassLine;
+  border-bottom: 1px solid @GlassLine;
+}
+
+QMdiSubWindow[glassBox="true"] QGraphicsView,
+Gui--MDIView[liquidGlass="true"] QGraphicsView {
+  background-color: transparent;
+  border: none;
+}
+
+/* The view that zooms the table is not a parent the rules above could find. */
+SpreadsheetGui--SheetTableView {
+  background-color: @GlassField;
+  border: none;
+  gridline-color: @GlassLine;
+}
+
+SpreadsheetGui--SheetTableView QHeaderView,
+SpreadsheetGui--SheetTableView QTableCornerButton::section {
+  background-color: transparent;
+  border: none;
+}
+
+SpreadsheetGui--SheetTableView QHeaderView::section,
+SpreadsheetGui--SheetTableView QHeaderView::section::horizontal {
+  background-color: @GlassFill;
+  border: none;
+  border-right: 1px solid @GlassLine;
+  border-bottom: 1px solid @GlassLine;
+}
+
+/* Start page --------------------------------------------------------------
+ * It lies on a glass panel that GlassChrome places behind it.
+ */
+QMdiSubWindow[glassBox="true"],
+StartGui--StartView,
+StartGui--StartView QStackedWidget,
+StartGui--StartView QStackedWidget > QWidget,
+StartGui--StartView QScrollArea,
+StartGui--StartView QScrollArea > QWidget > QWidget,
+QMdiSubWindow[glassBox="true"] StartGui--StartView QListView {
+  background-color: transparent;
+  border: none;
+}
+
+QPushButton#fileCard,
+QPushButton#newFileButton,
+#CreateNewRow > QPushButton {
+  background-color: @GlassFill;
+  border: 1px solid @GlassLine;
+  border-radius: 12px;
+}
+
+QPushButton#fileCard:hover,
+QPushButton#newFileButton:hover,
+#CreateNewRow > QPushButton:hover {
+  background-color: @GlassFillHover;
+}
+
+QPushButton#fileCard:pressed,
+QPushButton#newFileButton:pressed,
+#CreateNewRow > QPushButton:pressed {
+  background-color: @GlassFillPressed;
+}
+
+StartGui--StartView QGroupBox {
+  background-color: @GlassFill;
+  border: 1px solid @GlassLine;
+  border-radius: 12px;
+}
+
+StartGui--StartView QLabel {
+  background-color: transparent;
+}

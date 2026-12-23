@@ -80,8 +80,17 @@ class PackageList(QtWidgets.QWidget):
         self.item_filter.setPackageFilter(package_type)
         self.item_filter.setStatusFilter(status)
 
+        # The list always shows the names beside the details, see CompositeView
+        self.ui.view_bar.view_selector.hide()
+
         # Pre-init of other members:
         self.item_model = None
+
+    def changeEvent(self, event: QtCore.QEvent) -> None:
+        """The view bar may be outside of this widget, but it is still a part of it."""
+        super().changeEvent(event)
+        if event.type() == QtCore.QEvent.EnabledChange:
+            self.ui.view_bar.setEnabled(self.isEnabled())
 
     def setModel(self, model):
         """This is a model-view-controller widget: set its model."""
@@ -90,7 +99,7 @@ class PackageList(QtWidgets.QWidget):
         self.item_filter.setSortRole(SortOptions.Alphabetical)
         self.item_filter.sort(0, QtCore.Qt.AscendingOrder)
 
-        style = fci.Preferences().get("ViewStyle")
+        style = AddonManagerDisplayStyle.COMPOSITE
         self.set_view_style(style)
         self.ui.view_bar.view_selector.set_current_view(style)
 
@@ -103,7 +112,9 @@ class PackageList(QtWidgets.QWidget):
             if addon.name == addon_name:
                 row_index = self.item_model.createIndex(index, 0)
                 if self.item_filter.filterAcceptsRow(index):
-                    self.ui.listPackages.setCurrentIndex(row_index)
+                    self.ui.listPackages.setCurrentIndex(
+                        self.item_filter.mapFromSource(row_index)
+                    )
                 else:
                     fci.Console.PrintLog(
                         f"Addon {addon_name} is not visible given current "
@@ -133,7 +144,13 @@ class PackageList(QtWidgets.QWidget):
         if self.item_model:
             self.item_model.layoutAboutToBeChanged.emit()
         self.item_delegate.set_view(style)
-        if style == AddonManagerDisplayStyle.COMPACT or style == AddonManagerDisplayStyle.COMPOSITE:
+        if style == AddonManagerDisplayStyle.COMPOSITE:
+            self.ui.listPackages.setSpacing(1)
+            self.ui.listPackages.setAlternatingRowColors(False)
+            self.ui.listPackages.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
+            self.ui.listPackages.setVerticalScrollMode(QtWidgets.QAbstractItemView.ScrollPerPixel)
+            self.ui.listPackages.verticalScrollBar().setSingleStep(24)
+        elif style == AddonManagerDisplayStyle.COMPACT:
             self.ui.listPackages.setSpacing(2)
             self.ui.listPackages.setVerticalScrollMode(QtWidgets.QAbstractItemView.ScrollPerItem)
             self.ui.listPackages.verticalScrollBar().setSingleStep(-1)
@@ -288,6 +305,10 @@ class ExpandedView(QtWidgets.QWidget):
 class PackageListItemDelegate(QtWidgets.QStyledItemDelegate):
     """Render the repo data as a formatted region"""
 
+    # Size of the rows in the composite view
+    ROW_HEIGHT = 38
+    ICON_SIZE = 24
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.displayStyle = AddonManagerDisplayStyle.EXPANDED
@@ -309,6 +330,9 @@ class PackageListItemDelegate(QtWidgets.QStyledItemDelegate):
     def sizeHint(self, _option, index):
         """Attempt to figure out the correct height for the widget based on its
         current contents."""
+        if self.displayStyle == AddonManagerDisplayStyle.COMPOSITE:
+            # The width follows the view, names that are too long are cut off.
+            return QtCore.QSize(0, self.ROW_HEIGHT)
         self.update_content(index)
         return self.widget.sizeHint()
 
@@ -321,9 +345,6 @@ class PackageListItemDelegate(QtWidgets.QStyledItemDelegate):
         elif self.displayStyle == AddonManagerDisplayStyle.COMPACT:
             self.widget = self.compact
             self._setup_compact_view(repo)
-        elif self.displayStyle == AddonManagerDisplayStyle.COMPOSITE:
-            self.widget = self.compact  # For now reuse the compact list
-            self._setup_composite_view(repo)
         self.widget.adjustSize()
 
     def _setup_expanded_view(self, addon: Addon) -> None:
@@ -370,21 +391,21 @@ class PackageListItemDelegate(QtWidgets.QStyledItemDelegate):
         else:
             self.widget.ui.labelDescription.setText(self._get_sort_label_text(addon))
 
-    def _setup_composite_view(self, addon: Addon) -> None:
-        self.widget.ui.labelPackageName.setText(f"<b>{addon.display_name}</b>")
-        self.widget.ui.labelIcon.setPixmap(addon.icon.pixmap(QtCore.QSize(16, 16)))
-        self.widget.ui.labelStatus.setText(self.get_compact_update_string(addon))
-        self.widget.ui.labelIcon.setText("")
-        if addon.metadata:
-            self.widget.ui.labelVersion.setText(f"<i>v{addon.metadata.version}</i>")
-        elif addon.macro:
-            self._set_macro_version_label(addon)
-        else:
-            self.widget.ui.labelVersion.setText("")
-        if self.sort_order != SortOptions.Alphabetical:
-            self.widget.ui.labelDescription.setText(self._get_sort_label_text(addon))
-        else:
-            self.widget.ui.labelDescription.setText("")
+    def initStyleOption(
+        self, option: QtWidgets.QStyleOptionViewItem, index: QtCore.QModelIndex
+    ) -> None:
+        """The composite view shows the icon and the name: the details are beside the list."""
+        super().initStyleOption(option, index)
+        addon = index.data(PackageListItemModel.DataAccessRole)
+        if addon is None or self.displayStyle != AddonManagerDisplayStyle.COMPOSITE:
+            return
+        option.features |= (
+            QtWidgets.QStyleOptionViewItem.HasDisplay | QtWidgets.QStyleOptionViewItem.HasDecoration
+        )
+        option.text = addon.display_name
+        option.icon = addon.icon
+        option.decorationSize = QtCore.QSize(self.ICON_SIZE, self.ICON_SIZE)
+        option.textElideMode = QtCore.Qt.ElideRight
 
     def _set_package_maintainer_label(self, addon: Addon):
 
@@ -557,10 +578,13 @@ class PackageListItemDelegate(QtWidgets.QStyledItemDelegate):
         self,
         painter: QtGui.QPainter,
         option: QtWidgets.QStyleOptionViewItem,
-        _: QtCore.QModelIndex,
+        index: QtCore.QModelIndex,
     ):
         """Main paint function: renders this widget into a given rectangle,
         successively drawing all of its children."""
+        if self.displayStyle == AddonManagerDisplayStyle.COMPOSITE:
+            super().paint(painter, option, index)
+            return
         painter.save()
         self.widget.resize(option.rect.size())
         painter.translate(option.rect.topLeft())

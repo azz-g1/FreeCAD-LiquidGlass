@@ -25,6 +25,7 @@
 #include "ZoomableView.h"
 #include "ui_Sheet.h"
 #include "Base/Console.h"
+#include <Gui/MainWindow.h>
 #include <Mod/Spreadsheet/App/SheetParameter.h>
 
 
@@ -54,7 +55,10 @@ ZoomableView::ZoomableView(Ui::Sheet* ui)
     qpw = m_scene.addWidget(stv);
     setScene(&m_scene);
 
-    setBackgroundBrush(QPalette().brush(QPalette::Normal, QPalette::Window));
+    if (auto window = Gui::getMainWindow(); !window || !window->property("liquidGlass").toBool()) {
+        // With glass panels the view lies on one of them.
+        setBackgroundBrush(QPalette().brush(QPalette::Normal, QPalette::Window));
+    }
     setFrameStyle(QFrame::NoFrame);
 
     setSizePolicy(QSizePolicy {QSizePolicy::Expanding, QSizePolicy::Expanding});

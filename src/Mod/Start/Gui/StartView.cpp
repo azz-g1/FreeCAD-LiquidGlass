@@ -23,7 +23,6 @@
 
 
 #include <QApplication>
-#include <QCheckBox>
 #include <QFrame>
 #include <QGridLayout>
 #include <QLabel>
@@ -72,7 +71,6 @@ StartView::StartView(QWidget* parent)
     , _examplesLabel {nullptr}
     , _recentFilesLabel {nullptr}
     , _customFolderLabel {nullptr}
-    , _showOnStartupCheckBox {nullptr}
 {
     setObjectName(QLatin1String("StartView"));
     auto hGrp = App::GetApplication().GetParameterGroupByPath(
@@ -169,16 +167,8 @@ StartView::StartView(QWidget* parent)
     _openFirstStart->setIcon(QIcon(QLatin1String(":/icons/preferences-general.svg")));
     connect(_openFirstStart, &QPushButton::clicked, this, &StartView::openFirstStartClicked);
 
-    _showOnStartupCheckBox = gsl::owner<QCheckBox*>(new QCheckBox());
-    bool showOnStartup = hGrp->GetBool("ShowOnStartup", true);
-    _showOnStartupCheckBox->setCheckState(
-        showOnStartup ? Qt::CheckState::Unchecked : Qt::CheckState::Checked
-    );
-    connect(_showOnStartupCheckBox, &QCheckBox::toggled, this, &StartView::showOnStartupChanged);
-
     footerLayout->addWidget(_openFirstStart);
     footerLayout->addStretch();
-    footerLayout->addWidget(_showOnStartupCheckBox);
 
     setCentralWidget(_contents);
 
@@ -435,19 +425,6 @@ void StartView::fileCardSelected(const QModelIndex& index)
     }
 }
 
-void StartView::showOnStartupChanged(bool checked)
-{
-    auto hGrp = App::GetApplication().GetParameterGroupByPath(
-        "User parameter:BaseApp/Preferences/Mod/Start"
-    );
-    hGrp->SetBool(
-        "ShowOnStartup",
-        !checked
-    );  // The sense of this option has been reversed: the checkbox actually says
-        // "*Don't* show on startup" now, but the option is preserved in its
-        // original sense, so is stored inverted.
-}
-
 void StartView::openFirstStartClicked()
 {
     _contents->setCurrentIndex(0);
@@ -568,5 +545,4 @@ void StartView::retranslateUi()
 
     QString application = QString::fromUtf8(App::Application::Config()["ExeName"].c_str());
     _openFirstStart->setText(tr("Open First Start Setup"));
-    _showOnStartupCheckBox->setText(tr("Do not show this Start page again (start with blank screen)"));
 }

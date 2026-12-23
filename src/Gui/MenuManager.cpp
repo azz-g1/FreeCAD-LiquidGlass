@@ -22,6 +22,8 @@
 
 
 #include <QApplication>
+#include <algorithm>
+
 #include <QMenu>
 #include <QMenuBar>
 
@@ -33,6 +35,49 @@
 
 
 using namespace Gui;
+
+namespace
+{
+
+// The description a menu was made from, and the actions it had then
+constexpr const char* descriptionProperty = "menuDescription";
+constexpr const char* contentProperty = "menuContent";
+
+/// Two menus with the same description have the same content.
+QString describe(const MenuItem* item)
+{
+    const std::string name = item->command();
+    QString text = QString::fromStdString(name);
+    if (item->hasItems()) {
+        text += QLatin1Char('{');
+        const auto items = item->getItems();
+        for (auto child : items) {
+            text += describe(child) + QLatin1Char('\n');
+        }
+        text += QLatin1Char('}');
+    }
+    else if (!Application::Instance->commandManager().getCommandByName(name.c_str())) {
+        // The command can become available later.
+        text += QLatin1Char('?');
+    }
+    return text;
+}
+
+/// Lists the actions, to notice when anybody else has changed the menu.
+QString contentOf(const QMenu* menu)
+{
+    QString text;
+    const auto actions = menu->actions();
+    for (auto action : actions) {
+        text += QString::number(reinterpret_cast<quintptr>(action), 16) + QLatin1Char(' ');
+        if (action->menu()) {
+            text += QLatin1Char('{') + contentOf(action->menu()) + QLatin1Char('}');
+        }
+    }
+    return text;
+}
+
+}  // namespace
 
 
 MenuItem::MenuItem() = default;
@@ -219,55 +264,72 @@ void MenuManager::setup(MenuItem* menuItems) const
     // Qt bug, as the behavior does not seem to conform to Qt's documentation
     // of Qt::ShortcutContext.
     //
-    // Clearing the menu bar, and recreate it every time when switching
-    // workbench with only the active actions can solve this problem.
-    menuBar->clear();
-
-    QList<QAction*> actions = menuBar->actions();
-    for (auto& item : menuItems->getItems()) {
-        // search for the menu action
-        QAction* action = findAction(actions, QString::fromLatin1(item->command().c_str()));
-        if (!action) {
-            // There must be not more than one separator in the menu bar, so
-            // we can safely remove it if available and append it at the end
+    // So the menu bar only keeps the menus of the active workbench. Creating a menu is
+    // slow where the system draws the menu bar, so those that would be the same again stay.
+    struct Entry
+    {
+        MenuItem* item;
+        QString description;
+        QAction* action;
+    };
+    QList<Entry> entries;
+    QList<QAction*> unused = menuBar->actions();
+    const auto items = menuItems->getItems();
+    for (auto item : items) {
+        const QString description = describe(item);
+        auto same = std::find_if(unused.begin(), unused.end(), [&](QAction* action) {
             if (item->command() == "Separator") {
-                action = menuBar->addSeparator();
-                action->setObjectName(QLatin1String("Separator"));
+                return action->isSeparator();
             }
-            else {
-                // create a new menu
-                std::string menuName = item->command();
-                QMenu* menu = menuBar->addMenu(QApplication::translate("Workbench", menuName.c_str()));
-                action = menu->menuAction();
-                menu->setObjectName(QString::fromLatin1(menuName.c_str()));
-                action->setObjectName(QString::fromLatin1(menuName.c_str()));
-            }
+            auto menu = action->menu();
+            return menu && menu->property(descriptionProperty).toString() == description
+                && menu->property(contentProperty).toString() == contentOf(menu);
+        });
+        QAction* action = nullptr;
+        if (same != unused.end()) {
+            action = *same;
+            unused.erase(same);
+        }
+        entries.append({item, description, action});
+    }
+    for (auto action : std::as_const(unused)) {
+        menuBar->removeAction(action);
+        if (action->menu() && action->menu()->property(descriptionProperty).isValid()) {
+            action->menu()->deleteLater();
+        }
+    }
 
-            // set the menu user data
-            action->setData(QString::fromLatin1(item->command().c_str()));
+    int position = 0;
+    for (auto& [item, description, action] : entries) {
+        const auto present = menuBar->actions();
+        QAction* next = present.value(position++);
+        if (action && action == next) {
+            continue;
+        }
+        if (action) {
+            menuBar->removeAction(action);
+            menuBar->insertAction(next, action);
+            continue;
+        }
+        const QString name = QString::fromStdString(item->command());
+        if (item->command() == "Separator") {
+            action = menuBar->insertSeparator(next);
         }
         else {
-            // put the menu at the end
-            menuBar->removeAction(action);
-            menuBar->addAction(action);
-            action->setVisible(true);
-            int index = actions.indexOf(action);
-            actions.removeAt(index);
+            // Fill the menu first, so that the menu bar changes only once.
+            auto menu = new QMenu(
+                QApplication::translate("Workbench", item->command().c_str()),
+                menuBar
+            );
+            menu->setObjectName(name);
+            setup(item, menu);
+            menu->setProperty(descriptionProperty, description);
+            menu->setProperty(contentProperty, contentOf(menu));
+            action = menuBar->insertMenu(next, menu);
         }
-
-        // flll up the menu
-        if (!action->isSeparator()) {
-            setup(item, action->menu());
-        }
+        action->setObjectName(name);
+        action->setData(name);
     }
-
-    // hide all menus which we don't need for the moment
-    for (auto& action : actions) {
-        action->setVisible(false);
-    }
-
-    // enable update again
-    // menuBar->setUpdatesEnabled(true);
 }
 
 void MenuManager::setup(MenuItem* item, QMenu* menu) const

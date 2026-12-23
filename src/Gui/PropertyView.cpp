@@ -23,6 +23,7 @@
 
 #include <QEvent>
 #include <QGridLayout>
+#include <QTabBar>
 #include <QTimer>
 
 
@@ -33,6 +34,7 @@
 #include <Base/Tools.h>
 
 #include "PropertyView.h"
+#include "SegmentedControl.h"
 #include "Application.h"
 #include "Document.h"
 #include "MainWindow.h"
@@ -99,6 +101,20 @@ PropertyView::PropertyView(QWidget* parent)
 
     if (preferredTab > 0 && preferredTab < tabs->count()) {
         tabs->setCurrentIndex(preferredTab);
+    }
+
+    if (getMainWindow() && getMainWindow()->property("liquidGlass").toBool()) {
+        segments = new SegmentedControl(this);
+        segments->setSegments({tabs->tabText(0), tabs->tabText(1)});
+        segments->setCurrentIndex(tabs->currentIndex());
+        connect(segments, &SegmentedControl::activated, tabs, &QTabWidget::setCurrentIndex);
+        connect(tabs, &QTabWidget::currentChanged, segments, &SegmentedControl::setCurrentIndex);
+        tabs->tabBar()->hide();
+        auto row = new QHBoxLayout;
+        row->setContentsMargins(10, 6, 10, 6);
+        row->addWidget(segments);
+        pLayout->addWidget(tabs, 1, 0);
+        pLayout->addLayout(row, 0, 0);
     }
 
     // connect after adding all tabs, so adding doesn't thrash the parameter
@@ -611,6 +627,10 @@ void PropertyView::changeEvent(QEvent* e)
     if (e->type() == QEvent::LanguageChange) {
         tabs->setTabText(0, tr("View"));
         tabs->setTabText(1, tr("Data"));
+        if (segments) {
+            segments->setText(0, tabs->tabText(0));
+            segments->setText(1, tabs->tabText(1));
+        }
     }
 
     QWidget::changeEvent(e);

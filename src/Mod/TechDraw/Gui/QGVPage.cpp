@@ -40,6 +40,7 @@
 #include <Base/Parameter.h>
 #include <Gui/BitmapFactory.h>
 #include <Gui/Document.h>
+#include <Gui/MainWindow.h>
 #include <Gui/Navigation/NavigationStyle.h>
 #include <Gui/Selection/Selection.h>
 #include <Gui/View3DInventor.h>
@@ -535,7 +536,13 @@ QColor QGVPage::getBackgroundColor()
 {
     Base::Color fcColor;
     fcColor.setPackedValue(Preferences::getPreferenceGroup("Colors")->GetUnsigned("Background", 0x70707000));
-    return fcColor.asValue<QColor>();
+    QColor color = fcColor.asValue<QColor>();
+    if (auto window = Gui::getMainWindow(); window && window->property("liquidGlass").toBool()) {
+        // Only a tint, so that the glass panel shines through.
+        constexpr int glassAlpha = 70;
+        color.setAlpha(glassAlpha);
+    }
+    return color;
 }
 
 QPixmap QGVPage::prepareCursorPixmap(const char* iconName, QPoint& hotspot)

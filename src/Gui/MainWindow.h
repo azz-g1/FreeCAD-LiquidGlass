@@ -26,6 +26,7 @@
 #include <QByteArray>
 #include <QEvent>
 #include <QMainWindow>
+#include <QMargins>
 #include <QMdiArea>
 #include <QString>
 
@@ -44,6 +45,9 @@ class Document;
 
 namespace Gui
 {
+
+class RibbonBar;
+class TitleBar;
 
 class BaseView;
 class CommandManager;
@@ -143,6 +147,27 @@ public:
      * Returns the internal QMdiArea instance.
      */
     QMdiArea* getMdiArea() const;
+    /**
+     * Returns the fixed tool area of the glass interface, or null if tool bars are used.
+     */
+    RibbonBar* ribbon() const;
+    /**
+     * Returns the title bar of the glass interface, or null if the system draws the title.
+     */
+    TitleBar* titleBar() const;
+    /**
+     * Returns the part of the main window that is left for documents, in main window
+     * coordinates. The MDI area may be larger and extend below floating glass panels.
+     */
+    QRect documentRect() const;
+    /**
+     * Returns how much of each edge of \a widget is covered by floating glass panels.
+     */
+    QMargins coveredMargins(const QWidget* widget) const;
+    /**
+     * Must be called before a view gets a window of its own, so that it can lie on glass as well.
+     */
+    void prepareWindow(MDIView* view);
     /**
      * Can be called after the caption of an MDIView has changed to update the tab's caption.
      */

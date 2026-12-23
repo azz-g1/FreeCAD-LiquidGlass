@@ -139,6 +139,7 @@ PropertyEditor::PropertyEditor(QWidget* parent)
     int firstColumnSize = hGrp->GetInt("FirstColumnSize", 0);
     if (firstColumnSize != 0) {
         header()->resizeSection(0, firstColumnSize);
+        nameColumnWidth = firstColumnSize;
     }
 }
 
@@ -204,6 +205,79 @@ QBrush PropertyEditor::itemBackground() const
 void PropertyEditor::setItemBackground(const QBrush& c)
 {
     this->_itemBackground = c;
+}
+
+bool PropertyEditor::cardStyle() const
+{
+    return _cardStyle;
+}
+
+void PropertyEditor::setCardStyle(bool on)
+{
+    if (_cardStyle == on) {
+        return;
+    }
+    _cardStyle = on;
+    setAlternatingRowColors(!on);
+    // There are no arrows to click at, see drawBranches().
+    setItemsExpandable(!on);
+    header()->setMinimumSectionSize(on ? 1 : -1);
+    scheduleDelayedItemsLayout();
+    if (on) {
+        showDetails(QModelIndex());
+        fitColumns();
+    }
+}
+
+namespace
+{
+// Lists with more entries than this, for example the constraints of a sketch, stay folded.
+constexpr int maxDetails = 12;
+}  // namespace
+
+bool PropertyEditor::isFoldable(const QModelIndex& index) const
+{
+    const auto item = static_cast<PropertyItem*>(index.internalPointer());
+    return item && !item->isSeparator() && item->childCount() > (_cardStyle ? maxDetails : 0);
+}
+
+void PropertyEditor::showDetails(const QModelIndex& parent)
+{
+    for (int row = 0, count = propertyModel->rowCount(parent); row < count; ++row) {
+        const QModelIndex index = propertyModel->index(row, 0, parent);
+        const auto item = static_cast<PropertyItem*>(index.internalPointer());
+        if (!item || item->childCount() == 0 || isFoldable(index)) {
+            continue;
+        }
+        // The user may have folded a group on purpose.
+        if (!item->isSeparator()) {
+            setExpanded(index, true);
+        }
+        showDetails(index);
+    }
+}
+
+void PropertyEditor::fitColumns()
+{
+    if (!_cardStyle || nameColumnWidth != 0 || dragInProgress) {
+        return;
+    }
+    // The names get the space they need, as long as the values keep enough.
+    constexpr int minPercent = 38;
+    constexpr int maxPercent = 58;
+    constexpr int margin = 10;
+    const int width = viewport()->width();
+    const int needed = sizeHintForColumn(0) + margin;
+    header()->resizeSection(
+        0,
+        std::clamp(needed, width * minPercent / 100, std::max(width * maxPercent / 100, 1))
+    );
+}
+
+void PropertyEditor::resizeEvent(QResizeEvent* event)
+{
+    QTreeView::resizeEvent(event);
+    fitColumns();
 }
 
 void PropertyEditor::initViewItemOption(QStyleOptionViewItem* option) const
@@ -414,6 +488,9 @@ void PropertyEditor::onItemActivated(const QModelIndex& index)
     }
 
     if (index.column() != 1) {
+        if (_cardStyle && isFoldable(index)) {
+            setExpanded(index, !isExpanded(index));
+        }
         return;
     }
     openEditor(index);
@@ -569,7 +646,7 @@ void PropertyEditor::rowsInserted(const QModelIndex& parent, int start, int end)
         }
     }
 
-    for (int i = start; i < end; ++i) {
+    for (int i = start; i <= end; ++i) {
         QModelIndex index = propertyModel->index(i, 0, parent);
         auto child = static_cast<PropertyItem*>(index.internalPointer());
         if (child->isSeparator()) {
@@ -607,6 +684,21 @@ void PropertyEditor::rowsAboutToBeRemoved(const QModelIndex& parent, int start, 
 
 void PropertyEditor::drawBranches(QPainter* painter, const QRect& rect, const QModelIndex& index) const
 {
+    if (_cardStyle) {
+        if (isFoldable(index)) {
+            // Only the arrow, at the lowest level of the indentation
+            QRect arrow = rect;
+            arrow.setLeft(rect.right() + 1 - indentation());
+            QStyleOptionViewItem option;
+            initViewItemOption(&option);
+            option.rect = arrow;
+            option.state = QStyle::State_Enabled | QStyle::State_Children | QStyle::State_Item
+                | (isExpanded(index) ? QStyle::State_Open : QStyle::State_None);
+            style()->drawPrimitive(QStyle::PE_IndicatorBranch, &option, painter, this);
+        }
+        return;
+    }
+
     QTreeView::drawBranches(painter, rect, index);
 
     auto property = static_cast<PropertyItem*>(index.internalPointer());
@@ -624,6 +716,44 @@ void Gui::PropertyEditor::PropertyEditor::drawRow(
 {
     // render background also for non alternate rows based on the `itemBackground` property.
     painter->fillRect(options.rect, itemBackground());
+
+    if (_cardStyle) {
+        const auto item = static_cast<PropertyItem*>(index.internalPointer());
+        const bool group = item && item->isSeparator();
+        const bool selected = selectionModel()->isRowSelected(index.row(), index.parent())
+            || (group && selectionModel()->isSelected(index));
+        const QRect mouse(viewport()->mapFromGlobal(QCursor::pos()), QSize(1, 1));
+        const QRect row(0, options.rect.top(), viewport()->width(), options.rect.height());
+        const bool hovered = viewport()->underMouse() && row.intersects(mouse);
+
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setPen(Qt::NoPen);
+        QColor color = palette().color(QPalette::WindowText);
+        constexpr int groupAlpha = 26;
+        constexpr int hoverAlpha = 16;
+        constexpr int lineAlpha = 22;
+        constexpr qreal radius = 7;
+        const QRectF pill = QRectF(row).adjusted(0, group ? 3 : 1, 0, group ? -3 : -1);
+        if (selected) {
+            painter->setBrush(palette().color(QPalette::Highlight));
+            painter->drawRoundedRect(pill, radius, radius);
+        }
+        else if (group || hovered) {
+            color.setAlpha(group ? groupAlpha : hoverAlpha);
+            painter->setBrush(color);
+            painter->drawRoundedRect(pill, radius, radius);
+        }
+        const QModelIndex below = indexBelow(index);
+        const auto next = below.isValid() ? static_cast<PropertyItem*>(below.internalPointer())
+                                          : nullptr;
+        if (!group && next && !next->isSeparator()) {
+            color.setAlpha(lineAlpha);
+            constexpr int inset = 6;
+            painter->fillRect(QRect(inset, row.bottom(), row.width() - 2 * inset, 1), color);
+        }
+        painter->restore();
+    }
 
     QTreeView::drawRow(painter, options, index);
 }
@@ -681,6 +811,9 @@ void PropertyEditor::buildUp(PropertyModel::PropertyList&& props, bool _checkDoc
     switch (expansionMode) {
         case ExpansionMode::DefaultExpand:
             // take the current expansion state
+            if (_cardStyle) {
+                showDetails(QModelIndex());
+            }
             break;
         case ExpansionMode::AutoExpand:
             expandAll();
@@ -692,6 +825,7 @@ void PropertyEditor::buildUp(PropertyModel::PropertyList&& props, bool _checkDoc
             blockCollapse = false;
             break;
     }
+    fitColumns();
 }
 
 void PropertyEditor::updateProperty(const App::Property& prop)
@@ -1519,6 +1653,7 @@ bool PropertyEditor::eventFilter(QObject* object, QEvent* event)
                     "User parameter:BaseApp/Preferences/DockWindows/PropertyView"
                 );
                 hGrp->SetInt("FirstColumnSize", header()->sectionSize(0));
+                nameColumnWidth = header()->sectionSize(0);
                 return true;
             }
         }

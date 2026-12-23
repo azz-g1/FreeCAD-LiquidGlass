@@ -3321,7 +3321,22 @@ void TreeWidget::drawRow(
     const QModelIndex& index
 ) const
 {
+    if (!getMainWindow() || !getMainWindow()->property("liquidGlass").toBool()) {
+        QTreeWidget::drawRow(painter, options, index);
+        return;
+    }
+    // Highlight the item only. Qt highlights the space left of it, too, but as a separate piece.
+    const QRect item = visualRect(index);
+    painter->save();
+    painter->setClipRect(options.rect.adjusted(item.left(), 0, 0, 0), Qt::IntersectClip);
     QTreeWidget::drawRow(painter, options, index);
+    painter->restore();
+    const int offset = header()->sectionViewportPosition(0);
+    drawBranches(
+        painter,
+        QRect(offset, options.rect.top(), item.left() - offset, options.rect.height()),
+        index
+    );
 }
 
 void TreeWidget::slotNewDocument(const Gui::Document& Doc, bool isMainDoc)

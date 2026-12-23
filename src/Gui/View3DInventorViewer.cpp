@@ -139,6 +139,7 @@
 #include "Navigation/GestureNavigationStyle.h"
 #include "Navigation/SiemensNXNavigationStyle.h"
 #include "Selection.h"
+#include "SoCoverageBlendElement.h"
 #include "SoDevicePixelRatioElement.h"
 #include "SoFCDB.h"
 #include "SoFCInteractiveElement.h"
@@ -303,6 +304,8 @@ SoSeparator* create2DOverlayRoot(int viewportWidth, int viewportHeight)
         static_cast<float>(viewportWidth) / static_cast<float>(viewportHeight)
     );
     camera->height.setValue(static_cast<float>(viewportHeight));
+    // Coin would make everything smaller in a view that is higher than wide.
+    camera->viewportMapping.setValue(SoCamera::LEAVE_ALONE);
     root->addChild(camera);
 
     auto* depth = new SoDepthBuffer;
@@ -325,6 +328,22 @@ void applyOverlay(SoNode* root, int viewportWidth, int viewportHeight, const Vie
     action.setTransparencyType(SoGLRenderAction::BLEND);
     action.apply(root);
     resetMainLazyGLState(viewer);
+}
+
+// Sets the alpha value of all pixels and leaves their colors alone.
+void clearAlpha(float alpha)
+{
+    GLboolean colorMask[4] = {GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE};
+    glGetBooleanv(GL_COLOR_WRITEMASK, colorMask);
+    GLfloat clearColor[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    glGetFloatv(GL_COLOR_CLEAR_VALUE, clearColor);
+
+    glColorMask(false, false, false, true);
+    glClearColor(0, 0, 0, alpha);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    glColorMask(colorMask[0], colorMask[1], colorMask[2], colorMask[3]);
+    glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
 }
 
 struct OverlayImageState
@@ -350,6 +369,7 @@ struct OverlayImageState
         root->ref();
 
         camera = new SoOrthographicCamera;
+        camera->viewportMapping.setValue(SoCamera::LEAVE_ALONE);
         root->addChild(camera);
 
         depth = new SoDepthBuffer;
@@ -794,13 +814,14 @@ private:
     QPoint pressPosition;
     View3DInventorViewer* currentViewer = nullptr;
 
-    static bool isUnwantedHorizontalScroll(const QWheelEvent* event)
+    static bool isUnwantedHorizontalScroll(const View3DInventorViewer* viewer, const QWheelEvent* event)
     {
         const bool touchpad = SoMouseWheelEvent::isPreciseScroll(
             !event->pixelDelta().isNull(),
             event->phase() != Qt::NoScrollPhase
         );
-        if (touchpad && NavigationStyle::touchpadScrollPans()) {
+        const auto style = viewer->navigationStyle();
+        if (touchpad && (style ? style->scrollPans() : NavigationStyle::touchpadScrollPans())) {
             return false;
         }
         return qAbs(event->angleDelta().x()) > qAbs(event->angleDelta().y());
@@ -814,7 +835,7 @@ public:
         // Thus, we filter out horizontal scrolling.
         if (event->type() == QEvent::Wheel) {
             auto we = static_cast<QWheelEvent*>(event);  // NOLINT
-            if (isUnwantedHorizontalScroll(we)) {
+            if (isUnwantedHorizontalScroll(static_cast<View3DInventorViewer*>(obj), we)) {
                 return true;
             }
         }
@@ -3018,7 +3039,15 @@ void View3DInventorViewer::setRenderType(RenderType type)
             break;
         case Image:
             // renderOverlayImage() consumes OpenGL-oriented rows.
-            glImage = flipVertically(grabFramebuffer());
+            if (backgroundOpacity(this) < 1.0F) {
+                // Keep the transparency of the background.
+                auto gl = static_cast<QOpenGLWidget*>(this->viewport());  // NOLINT
+                gl->makeCurrent();
+                glImage = flipVertically(gl->grabFramebuffer());
+            }
+            else {
+                glImage = flipVertically(grabFramebuffer());
+            }
             break;
     }
 }
@@ -3033,9 +3062,30 @@ QImage View3DInventorViewer::grabFramebuffer()
     auto gl = static_cast<QOpenGLWidget*>(this->viewport());  // NOLINT
     gl->makeCurrent();
 
+    if (backgroundOpacity(this) < 1.0F) {
+        // An image has nothing behind it that could shine through.
+        opaqueCapture = true;
+        const auto restore = qScopeGuard([this, gl]() {
+            opaqueCapture = false;
+            gl->update();
+        });
+        QPaintEvent event(gl->rect());
+        paintEvent(&event);
+        return gl->grabFramebuffer().convertToFormat(QImage::Format_RGB32);
+    }
+
     // QOpenGLWidget resolves multisampling and renders the live widget as
     // necessary before reading its framebuffer.
     return gl->grabFramebuffer().convertToFormat(QImage::Format_RGB32);
+}
+
+float View3DInventorViewer::backgroundOpacity(const QWidget* view)
+{
+    constexpr float onGlass = 0.35F;
+    const auto mainWindow = getMainWindow();
+    const bool glass = mainWindow && mainWindow->property("liquidGlass").toBool()
+        && view->window()->testAttribute(Qt::WA_TranslucentBackground);
+    return glass ? onGlass : 1.0F;
 }
 
 QImage View3DInventorViewer::renderToImage(const RenderImageOptions& options)
@@ -3311,7 +3361,9 @@ void View3DInventorViewer::renderGLImage()
 
     static_cast<QOpenGLWidget*>(this->viewport())->makeCurrent();  // NOLINT
     glViewport(0, 0, viewportWidth, viewportHeight);
-    const QColor col = this->backgroundColor();
+    // The image brings its background along.
+    const SoCoverageBlendElement::Scope coverage(backgroundOpacity(this) < 1.0F);
+    const QColor col = backgroundOpacity(this) < 1.0F ? QColor(Qt::black) : this->backgroundColor();
     glClearColor(float(col.redF()), float(col.greenF()), float(col.blueF()), 0.0f);
     glClear(GL_COLOR_BUFFER_BIT);
 
@@ -3389,6 +3441,20 @@ void View3DInventorViewer::renderGLActionScene(const QColor& backgroundColor, So
         SoGLVBOActivatedElement::set(state, this->vboEnabled);
         drawSingleBackground(backgroundColor);
         glra->apply(this->backgroundroot);
+
+        if (const float opacity = backgroundOpacity(this); opacity < 1.0F && !opaqueCapture) {
+            // Thin out the background only. What is drawn from now on covers it again.
+            const SbVec2s size = getSoRenderManager()->getViewportRegion().getViewportSizePixels();
+            if (size[0] > 0 && size[1] > 0) {
+                renderOverlaySolidColor(
+                    QColor::fromRgbF(0.0F, 0.0F, 0.0F, 1.0F - opacity),
+                    size[0],
+                    size[1],
+                    this
+                );
+            }
+            clearAlpha(opacity);
+        }
     }
 
     if (!this->shading) {
@@ -3422,6 +3488,8 @@ void View3DInventorViewer::renderGLActionScene(const QColor& backgroundColor, So
 void View3DInventorViewer::renderScene()
 {
     ZoneScoped;
+
+    const SoCoverageBlendElement::Scope coverage(!opaqueCapture && backgroundOpacity(this) < 1.0F);
 
     // Must set up the OpenGL viewport manually, as upon resize
     // operations, Coin won't set it up until the SoGLRenderAction is
@@ -3474,17 +3542,9 @@ void View3DInventorViewer::renderScene()
     // https://bugreports.qt.io/browse/QTBUG-119214
     // https://github.com/FreeCAD/FreeCAD/issues/8341
     // https://github.com/FreeCAD/FreeCAD/issues/6177
-    GLboolean colorMask[4] = {GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE};
-    glGetBooleanv(GL_COLOR_WRITEMASK, colorMask);
-    GLfloat clearColor[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    glGetFloatv(GL_COLOR_CLEAR_VALUE, clearColor);
-
-    glColorMask(false, false, false, true);
-    glClearColor(0, 0, 0, 1);
-    glClear(GL_COLOR_BUFFER_BIT);
-
-    glColorMask(colorMask[0], colorMask[1], colorMask[2], colorMask[3]);
-    glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+    if (opaqueCapture || backgroundOpacity(this) >= 1.0F) {
+        clearAlpha(1.0F);
+    }
 }
 
 void View3DInventorViewer::renderRubberbandOverlay()
@@ -4430,6 +4490,47 @@ bool View3DInventorViewer::getSceneBoundBox(SbBox3f& box) const
     return true;
 }
 
+namespace
+{
+
+// Describes how to frame a scene in the part of a view that no floating panel covers.
+struct VisibleFraming
+{
+    // How much more of the scene the whole view has to show.
+    float scale = 1.0F;
+    // From the center of the view to the center of the visible part (y points up), relative to
+    // the smaller side of the view, which is the side Coin applies the camera height to.
+    SbVec2f shift = SbVec2f(0.0F, 0.0F);
+
+    explicit VisibleFraming(const QWidget* view)
+    {
+        const auto mainWindow = getMainWindow();
+        const QMargins covered = mainWindow ? mainWindow->coveredMargins(view) : QMargins();
+        const QRect visible = view->rect().marginsRemoved(covered);
+        const int side = std::min(view->width(), view->height());
+        const int visibleSide = std::min(visible.width(), visible.height());
+        // Do not zoom far out only because there is hardly any space left.
+        if (covered.isNull() || visibleSide < side / 4) {
+            return;
+        }
+        scale = float(side) / float(visibleSide);
+        shift.setValue(
+            float(covered.left() - covered.right()) / float(2 * side),
+            float(covered.bottom() - covered.top()) / float(2 * side)
+        );
+    }
+
+    // Returns how to move a camera that shows \a size along the smaller side of the view.
+    SbVec3f cameraOffset(const SbRotation& orientation, float size) const
+    {
+        SbVec3f offset;
+        orientation.multVec(SbVec3f(-shift[0] * size, -shift[1] * size, 0.0F), offset);
+        return offset;
+    }
+};
+
+}  // namespace
+
 void View3DInventorViewer::animatedViewAll(const SbBox3f& box, int steps, int ms)
 {
     SoCamera* cam = this->getSoRenderManager()->getCamera();
@@ -4453,6 +4554,9 @@ void View3DInventorViewer::animatedViewAll(const SbBox3f& box, int steps, int ms
     SbVec3f pos(0.0F, 0.0F, 0.0F);
     camrot.multVec(SbVec3f(0, 0, -1), direction);
 
+    const VisibleFraming framing(this);
+    const float shownSize = sphere.getRadius() * 2 * framing.scale;
+
     bool isOrthographic = false;
     float height = 0;
     float diff = 0;
@@ -4461,20 +4565,21 @@ void View3DInventorViewer::animatedViewAll(const SbBox3f& box, int steps, int ms
         isOrthographic = true;
         height = static_cast<SoOrthographicCamera*>(cam)->height.getValue();  // NOLINT
         if (aspectRatio < 1.0F) {
-            diff = sphere.getRadius() * 2 - height * aspectRatio;
+            diff = shownSize - height * aspectRatio;
         }
         else {
-            diff = sphere.getRadius() * 2 - height;
+            diff = shownSize - height;
         }
         pos = (box.getCenter() - direction * sphere.getRadius());
     }
     else if (cam->isOfType(SoPerspectiveCamera::getClassTypeId())) {
         // NOLINTBEGIN
-        float movelength = sphere.getRadius()
+        float movelength = shownSize / 2.0F
             / float(tan(static_cast<SoPerspectiveCamera*>(cam)->heightAngle.getValue() / 2.0));
         // NOLINTEND
         pos = box.getCenter() - direction * movelength;
     }
+    pos += framing.cameraOffset(camrot, shownSize);
 
     QEventLoop loop;
     QTimer timer;
@@ -4948,6 +5053,26 @@ void View3DInventorViewer::viewBoundBox(const SbBox3f& box)
             break;
     }
     cam->viewBoundingBox(box, aspectratio, 1.0);
+
+    const VisibleFraming framing(this);
+    const SbRotation orientation = cam->orientation.getValue();
+    float shownSize = 0.0F;
+    if (cam->isOfType(SoOrthographicCamera::getClassTypeId())) {
+        auto ortho = static_cast<SoOrthographicCamera*>(cam);  // NOLINT
+        shownSize = ortho->height.getValue() * framing.scale;
+        ortho->height = shownSize;
+    }
+    else if (cam->isOfType(SoPerspectiveCamera::getClassTypeId())) {
+        auto perspective = static_cast<SoPerspectiveCamera*>(cam);  // NOLINT
+        const float distance = cam->focalDistance.getValue();
+        SbVec3f backwards;
+        orientation.multVec(SbVec3f(0, 0, 1), backwards);
+        cam->position = cam->position.getValue() + backwards * (distance * (framing.scale - 1.0F));
+        cam->focalDistance = distance * framing.scale;
+        shownSize = 2.0F * distance * framing.scale
+            * std::tan(perspective->heightAngle.getValue() / 2.0F);
+    }
+    cam->position = cam->position.getValue() + framing.cameraOffset(orientation, shownSize);
 }
 
 /**
@@ -5232,7 +5357,14 @@ void View3DInventorViewer::drawAxisCross()
         return;
     }
 
-    const SbVec2s origin(viewWidth - pixelarea, 0);
+    // Keep the cross clear of panels that float above the view.
+    const auto mainWindow = getMainWindow();
+    const QMargins covered
+        = mainWindow ? mainWindow->coveredMargins(this) * devicePixelRatio() : QMargins();
+    const SbVec2s origin(
+        std::max(0, viewWidth - pixelarea - covered.right()),
+        std::min(viewHeight - pixelarea, covered.bottom())
+    );
 
     constexpr float nearVal = 0.1f;
     constexpr float farVal = 10.0f;

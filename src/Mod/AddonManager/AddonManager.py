@@ -245,6 +245,7 @@ class CommandAddonManager(QtCore.QObject):
         self.composite_view.update_status.connect(self.status_updated)
 
         # center the dialog over the FreeCAD window if it exists
+        self.dialog.setMinimumSize(900, 560)
         self.dialog.resize(w, h)
         if fci.FreeCADGui:
             mw = fci.FreeCADGui.getMainWindow()

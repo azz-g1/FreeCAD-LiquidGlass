@@ -27,13 +27,18 @@
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPainter>
+#include <QPushButton>
 #include <QStringList>
+#include <QStyledItemDelegate>
 #include <QTextDocument>
 #include <QThread>
 #include <QTimer>
 #include <QTreeWidget>
+#include <QVBoxLayout>
 #include <QWidgetAction>
 #include <memory>
 #include <mutex>
@@ -63,6 +68,8 @@ class NotificationAreaObserver;
 namespace Gui
 {
 /** PImpl idiom structure having all data necessary for the notification area */
+constexpr int glassBubbleWidth = 420;
+
 struct NotificationAreaP
 {
     // Structure holding all variables necessary for the Notification Area.
@@ -471,6 +478,87 @@ private:
     int repetitions = 0;    // message appears n times in a row.
 };
 
+/** Draws a notification as the name of its sender above its message, which may take several
+ * lines. Used by the glass interface.
+ */
+class NotificationDelegate: public QStyledItemDelegate
+{
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    static constexpr int senderColumn = 1;
+    static constexpr int messageColumn = 2;
+
+    QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override
+    {
+        if (index.column() != messageColumn) {
+            return QStyledItemDelegate::sizeHint(option, index);
+        }
+        const auto view = static_cast<const QTreeView*>(option.widget);
+        const int width = view->columnWidth(messageColumn) - 2 * padding;
+        const QFontMetrics metrics(view->font());
+        const QRect text = metrics.boundingRect(
+            QRect(0, 0, width, QWIDGETSIZE_MAX),
+            textFlags,
+            message(index)
+        );
+        const int sender = senderName(index).isEmpty() ? 0 : metrics.height();
+        return {width, text.height() + sender + 2 * padding};
+    }
+
+    void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override
+    {
+        QStyleOptionViewItem background = option;
+        initStyleOption(&background, index);
+        background.text.clear();
+        if (index.column() == messageColumn) {
+            background.icon = {};
+        }
+        option.widget->style()
+            ->drawControl(QStyle::CE_ItemViewItem, &background, painter, option.widget);
+        if (index.column() != messageColumn) {
+            return;
+        }
+
+        painter->save();
+        const QRect area = option.rect.adjusted(padding, padding, -padding, -padding);
+        const QFont font = option.widget->font();
+        const QString sender = senderName(index);
+        const int line = sender.isEmpty() ? 0 : QFontMetrics(font).height();
+        QFont senderFont = font;
+        senderFont.setWeight(QFont::DemiBold);
+        painter->setFont(senderFont);
+        painter->setPen(option.palette.color(QPalette::WindowText));
+        painter->drawText(
+            area,
+            Qt::AlignLeft | Qt::AlignTop,
+            sender
+        );
+        painter->setFont(font);
+        QColor color = option.palette.color(QPalette::WindowText);
+        constexpr int muted = 190;
+        color.setAlpha(muted);
+        painter->setPen(color);
+        painter->drawText(area.adjusted(0, line, 0, 0), textFlags, message(index));
+        painter->restore();
+    }
+
+private:
+    static constexpr int padding = 7;
+    static constexpr int textFlags = Qt::AlignLeft | Qt::AlignTop | Qt::TextWrapAnywhere
+        | Qt::TextWordWrap;
+
+    static QString senderName(const QModelIndex& index)
+    {
+        return index.siblingAtColumn(senderColumn).data().toString().trimmed();
+    }
+
+    static QString message(const QModelIndex& index)
+    {
+        return index.data().toString().trimmed();
+    }
+};
+
 /** Drop menu Action containing the notifications widget.
  *  It stores all the notification item information in the form
  * of NotificationItems (QTreeWidgetItem). This information is used
@@ -568,6 +656,9 @@ public:
     {
         tableWidget->insertTopLevelItems(0, pushedItems);
         pushedItems.clear();
+        if (emptyLabel) {
+            fitGlassPanel();
+        }
     }
 
     /** pushes all Notification Items to the fast cache (this also prevents all unnecessary
@@ -664,7 +755,7 @@ public:
 
     QSize size()
     {
-        return tableWidget->size();
+        return emptyLabel ? tableWidget->parentWidget()->sizeHint() : tableWidget->size();
     }
 
 protected:
@@ -685,6 +776,10 @@ protected:
         tableWidget->setHeaderLabels(headers);
 
         layout->addWidget(tableWidget);
+        if (getMainWindow()->property("liquidGlass").toBool()) {
+            setupGlassPanel(notificationsWidget);
+            return notificationsWidget;
+        }
 
         tableWidget->setMaximumSize(1200, 600);
         tableWidget->setSizeAdjustPolicy(QAbstractScrollArea::AdjustToContents);
@@ -695,7 +790,105 @@ protected:
         tableWidget->setContextMenuPolicy(Qt::CustomContextMenu);
 
 
-        // context menu on any item (row) of the widget
+        connectContextMenu();
+        // NOLINTEND
+
+        return notificationsWidget;
+    }
+
+private:
+    /// A panel of fixed width with a title, a button to delete everything and the messages.
+    void setupGlassPanel(QWidget* panel)
+    {
+        constexpr int panelWidth = 420;
+        constexpr int margin = 12;
+        constexpr int iconColumnWidth = 34;
+
+        auto column = new QVBoxLayout;
+        column->setContentsMargins(margin, margin, margin, margin);
+        column->setSpacing(margin / 2);
+        auto titleRow = new QHBoxLayout;
+        auto title = new QLabel(tr("Notifications"), panel);
+        title->setObjectName(QStringLiteral("notificationsTitle"));
+        clearButton = new QPushButton(tr("Delete All"), panel);
+        clearButton->setFocusPolicy(Qt::NoFocus);
+        titleRow->addWidget(title);
+        titleRow->addStretch();
+        titleRow->addWidget(clearButton);
+        emptyLabel = new QLabel(tr("No notifications"), panel);
+        emptyLabel->setObjectName(QStringLiteral("notificationsEmpty"));
+        emptyLabel->setAlignment(Qt::AlignCenter);
+        column->addLayout(titleRow);
+        column->addWidget(emptyLabel);
+        column->addWidget(tableWidget);
+        delete panel->layout();
+        panel->setLayout(column);
+        panel->setFixedWidth(panelWidth);
+
+        tableWidget->setObjectName(QStringLiteral("notificationsList"));
+        tableWidget->setHeaderHidden(true);
+        tableWidget->setRootIsDecorated(false);
+        tableWidget->setFrameShape(QFrame::NoFrame);
+        tableWidget->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        tableWidget->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+        tableWidget->setSelectionMode(QAbstractItemView::ExtendedSelection);
+        tableWidget->setContextMenuPolicy(Qt::CustomContextMenu);
+        tableWidget->setItemDelegate(new NotificationDelegate(tableWidget));
+        tableWidget->setColumnHidden(NotificationDelegate::senderColumn, true);
+        auto header = tableWidget->header();
+        header->setMinimumSectionSize(iconColumnWidth);
+        header->setSectionResizeMode(0, QHeaderView::Fixed);
+        header->resizeSection(0, iconColumnWidth);
+        header->setSectionResizeMode(NotificationDelegate::messageColumn, QHeaderView::Fixed);
+        constexpr int scrollBarWidth = 12;
+        header->resizeSection(
+            NotificationDelegate::messageColumn,
+            panelWidth - 2 * margin - iconColumnWidth - scrollBarWidth
+        );
+        header->setStretchLastSection(false);
+
+        QObject::connect(clearButton, &QPushButton::clicked, this, [this]() {
+            deleteAll();
+            if (auto menu = qobject_cast<QMenu*>(parent())) {
+                menu->close();
+            }
+        });
+        connectContextMenu();
+        fitGlassPanel();
+    }
+
+    /// Makes the panel as high as its messages need.
+    void fitGlassPanel()
+    {
+        constexpr int maxHeight = 380;
+        const int count = tableWidget->topLevelItemCount();
+        emptyLabel->setVisible(count == 0);
+        tableWidget->setVisible(count > 0);
+        clearButton->setEnabled(count > 0);
+
+        int height = 0;
+        const auto model = tableWidget->model();
+        QStyleOptionViewItem option;
+        option.widget = tableWidget;
+        for (int row = 0; row < count && height < maxHeight; ++row) {
+            const auto index = model->index(row, NotificationDelegate::messageColumn);
+            height += tableWidget->itemDelegate()->sizeHint(option, index).height();
+        }
+        tableWidget->setFixedHeight(std::min(height + 2, maxHeight));
+
+        auto panel = tableWidget->parentWidget();
+        panel->setFixedHeight(panel->layout()->sizeHint().height());
+        // Tells the menu to ask for the size of the panel again.
+        if (auto menu = qobject_cast<QMenu*>(parent())) {
+            QActionEvent changed(QEvent::ActionChanged, this);
+            QApplication::sendEvent(menu, &changed);
+        }
+    }
+
+    /// context menu on any item (row) of the widget
+    void connectContextMenu()
+    {
+        // NOLINTBEGIN
         QObject::connect(tableWidget, &QTreeWidget::customContextMenuRequested, [&](const QPoint& pos) {
             auto selectedItems = tableWidget->selectedItems();
 
@@ -728,11 +921,8 @@ protected:
             menu.exec(tableWidget->mapToGlobal(pos));
         });
         // NOLINTEND
-
-        return notificationsWidget;
     }
 
-private:
     /// utility function to return the number of Notification Items meeting the functor/lambda
     /// criteria
     int getCurrently(std::function<bool(const NotificationItem*)> F) const
@@ -757,6 +947,9 @@ private:
 
 private:
     QTreeWidget* tableWidget = nullptr;
+    // Only in the glass interface
+    QLabel* emptyLabel = nullptr;
+    QPushButton* clearButton = nullptr;
     // Intermediate storage
     // Note: QTreeWidget is helplessly slow to single insertions, QTreeWidget is actually only
     // necessary when showing the widget. A single QList insertion into a QTreeWidget is actually
@@ -917,6 +1110,10 @@ NotificationArea::NotificationArea(QWidget* parent)
     });
 
     QObject::connect(pImp->menu, &QMenu::aboutToShow, [this]() {
+        if (getMainWindow()->property("liquidGlass").toBool()) {
+            // The list has everything that the bubble shows.
+            NotificationBox::hideText();
+        }
         // guard to avoid modifying the notification list and indices while creating the tooltip
         lock_guard<std::mutex> g(pImp->mutexNotification);
         setText(QString::number(0));  // no unread notifications
@@ -946,7 +1143,7 @@ NotificationArea::NotificationArea(QWidget* parent)
         qApp->sendEvent(pImp->menu, &re);
 
         // This corrects the position of the menu
-        QTimer::singleShot(0, [&] {
+        QTimer::singleShot(0, this, [this] {
             QWidget* statusbar = static_cast<QWidget*>(this->parent());
             QPoint statusbar_top_right = statusbar->mapToGlobal(statusbar->rect().topRight());
             QSize menusize = pImp->menu->size();
@@ -961,6 +1158,10 @@ NotificationArea::NotificationArea(QWidget* parent)
                     statusbar_top_right.x() - menusize.width(),
                     statusbar_top_right.y() - menusize.height()
                 );
+            }
+            if (getMainWindow()->property("liquidGlass").toBool()) {
+                constexpr int gap = 8;
+                widget_pos.ry() -= gap;
             }
             pImp->menu->move(widget_pos);
         });
@@ -1184,6 +1385,12 @@ void NotificationArea::showInNotificationArea()
             )
                   .arg(QObject::tr("Type"), QObject::tr("Notifier"), QObject::tr("Message"));
 
+        // The glass bubble is narrow: the notifier stands above its message.
+        const bool glass = getMainWindow()->property("liquidGlass").toBool();
+        if (glass) {
+            msgw = QStringLiteral("<table cellspacing='0' cellpadding='5'>");
+        }
+
         auto currentlynotifying = na->getCurrentlyNotifyingCount();
 
         if (currentlynotifying > pImp->maxOpenNotifications) {
@@ -1191,10 +1398,10 @@ void NotificationArea::showInNotificationArea()
                         "                                                                                   \
             <tr>                                                                                                            \
             <td align='left'><img width=\"16\" height=\"16\" src=':/icons/Warning.svg'></td>                                \
-            <td align='left'>FreeCAD</td>                                                                                   \
-            <td align='left'>%1</td>                                                                                        \
+            %1<td align='left'>%2</td>                                                                                      \
             </tr>"
             )
+                        .arg(glass ? QString() : QStringLiteral("<td align='left'>FreeCAD</td>"))
                         .arg(
                             QObject::tr(
                                 "Too many opened non-intrusive notifications. Notifications "
@@ -1229,15 +1436,34 @@ void NotificationArea::showInNotificationArea()
                 QString tmpmessage
                     = convertFromPlainText(item->getMessage(), Qt::WhiteSpaceMode::WhiteSpaceNormal);
 
-                msgw += QStringLiteral(
-                            "                                                                                   \
+                if (glass) {
+                    const QString notifier = item->getNotifier().toHtmlEscaped();
+                    msgw += QStringLiteral(
+                                "<tr><td valign='top'><img width='18' height='18' src='%1'></td>"
+                                "<td>%2%3</td></tr>"
+                    )
+                                .arg(
+                                    iconstr,
+                                    notifier.isEmpty()
+                                        ? QString()
+                                        : QStringLiteral("<b>%1</b><br>").arg(notifier),
+                                    item->getMessage().trimmed().toHtmlEscaped().replace(
+                                        QLatin1Char('\n'),
+                                        QLatin1String("<br>")
+                                    )
+                                );
+                }
+                else {
+                    msgw += QStringLiteral(
+                                "                                                                                   \
                 <tr>                                                                                                            \
                 <td align='left'><img width=\"16\" height=\"16\" src='%1'></td>                                                 \
                 <td align='left'>%2</td>                                                                                        \
                 <td align='left'>%3</td>                                                                                        \
                 </tr>"
                 )
-                            .arg(iconstr, item->getNotifier(), tmpmessage);
+                                .arg(iconstr, item->getNotifier(), tmpmessage);
+                }
 
                 // start a timer for each of these notifications that was not previously shown
                 if (!item->isShown()) {
@@ -1279,7 +1505,7 @@ void NotificationArea::showInNotificationArea()
             i++;
         }
 
-        msgw += QStringLiteral("</table></p>");
+        msgw += glass ? QStringLiteral("</table>") : QStringLiteral("</table></p>");
 
         g.unlock();
 
@@ -1300,7 +1526,7 @@ void NotificationArea::showInNotificationArea()
             static_cast<int>(pImp->notificationExpirationTime),
             pImp->minimumOnScreenTime,
             options,
-            pImp->notificationWidth
+            glass ? std::min(pImp->notificationWidth, glassBubbleWidth) : pImp->notificationWidth
         );
 
         if (!isshown && !pImp->missedNotifications) {

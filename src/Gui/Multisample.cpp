@@ -22,6 +22,8 @@
  **************************************************************************/
 
 
+#include <map>
+
 #include <QCoreApplication>
 #include <QOpenGLFramebufferObjectFormat>
 
@@ -64,11 +66,17 @@ bool Multisample::testSamples(int num) const
         return true;
     }
 
+    // What the graphics hardware can do does not change.
+    static std::map<int, bool> known;
+    if (auto it = known.find(num); it != known.end()) {
+        return it->second;
+    }
+
     QOpenGLFramebufferObjectFormat fboFormat;
     fboFormat.setAttachment(QOpenGLFramebufferObject::Depth);
     fboFormat.setSamples(num);
     QOpenGLFramebufferObject fbo(100, 100, fboFormat);  // NOLINT
-    return fbo.format().samples() == num;
+    return known[num] = fbo.format().samples() == num;
 }
 
 std::vector<std::pair<QString, AntiAliasing>> Multisample::supported() const

@@ -122,6 +122,7 @@ public:
     void UpdateCamera(const SoCamera& camera);
 
     void SetBackgroundColor(const vec3& c);
+    void SetBackgroundOpacity(float opacity);
     void SetPathColor(const vec3& normal, const vec3& rapid);
 
 protected:
@@ -177,6 +178,7 @@ public:
     SolidObject mBaseShape;
 
     vec3 bgndColor = {0.1f, 0.2f, 0.3f};
+    float bgndOpacity = 1.0f;
     vec3 stockColor = {0.5f, 0.55f, 0.9f};
     vec3 cutColor = {0.5f, 0.84f, 0.73f};
     vec3 toolColor = {0.5f, 0.4f, 0.3f};

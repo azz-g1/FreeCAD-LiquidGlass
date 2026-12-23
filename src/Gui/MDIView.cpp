@@ -444,6 +444,7 @@ void MDIView::setCurrentViewMode(ViewMode mode)
             getMainWindow()->removeWindow(this, false);
             setParent(nullptr);
         }
+        getMainWindow()->prepareWindow(this);
     }
     else if (oldmode == TopLevel) {
         // backup maximize state for top-level mode

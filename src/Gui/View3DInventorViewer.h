@@ -265,6 +265,10 @@ public:
     /** Capture the live viewport framebuffer as a raster-oriented image. */
     QImage grabFramebuffer();
 
+    /** How much a 3D view in the window of \a view covers of what lies behind the window.
+     * It is below 1 only in windows that lie on glass. */
+    static float backgroundOpacity(const QWidget* view);
+
     void setViewing(bool enable) override;
     virtual void setCursorEnabled(bool enable);
 
@@ -701,6 +705,7 @@ private:
     SoClipPlane* pcClipPlane;
 
     RenderType renderType;
+    bool opaqueCapture = false;
     QOpenGLFramebufferObject* framebuffer;
     QImage glImage;
     bool shading;

@@ -53,6 +53,8 @@ FileCardDelegate::FileCardDelegate(QObject* parent)
         "User parameter:BaseApp/Preferences/Mod/Start"
     );
     setObjectName(QStringLiteral("thumbnailWidget"));
+    // This allows the cards to be targeted via QSS
+    styleButton.setObjectName(QStringLiteral("fileCard"));
 
     // Initialize cache size based on thumbnail size (only once)
     if (_thumbnailCache.maxCost() == 0) {

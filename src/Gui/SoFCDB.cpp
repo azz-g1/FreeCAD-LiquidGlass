@@ -60,6 +60,7 @@
 #include "Navigation/NavigationStyle.h"
 #include "Navigation/SiemensNXNavigationStyle.h"
 #include "SelectionObject.h"
+#include "SoCoverageBlendElement.h"
 #include "SoDevicePixelRatioElement.h"
 #include "SoFCColorBar.h"
 #include "SoFCInteractiveElement.h"
@@ -105,6 +106,7 @@ SbBool Gui::SoFCDB::isInitialized()
 void Gui::SoFCDB::init()
 {
     SoInteraction::init();
+    SoCoverageBlendElement::initClass();
     SoDevicePixelRatioElement::initClass();
     SoGLRenderActionElement::initClass();
     SoFCInteractiveElement::initClass();
@@ -210,6 +212,7 @@ void Gui::SoFCDB::init()
     NavigationStyle::init();
     UserNavigationStyle::init();
     NavigationStateChart::init();
+    AppleMouseNavigationStyle::init();
     BlenderNavigationStyle::init();
     CADNavigationStyle::init();
     GestureNavigationStyle::init();

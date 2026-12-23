@@ -7,6 +7,8 @@ SET(PreferencePacks_Directories
         "Dark behave"
         "FreeCAD Light"
         "FreeCAD Dark"
+        "Liquid Glass Light"
+        "Liquid Glass Dark"
 )
 
 ADD_CUSTOM_TARGET(PreferencePacks_data ALL

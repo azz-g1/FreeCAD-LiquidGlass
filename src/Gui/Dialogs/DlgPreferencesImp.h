@@ -31,6 +31,7 @@
 #include <QPointer>
 #include <QListWidget>
 #include <QLineEdit>
+#include <QTreeView>
 #include <memory>
 #include <FCGlobal.h>
 
@@ -45,6 +46,22 @@ namespace Gui::Dialog
 class PreferencePage;
 class Ui_DlgPreferences;
 class DlgPreferencesImp;
+
+/// The list of preferences pages. It highlights only the page itself in the glass interface.
+class PreferencesTreeView: public QTreeView
+{
+    Q_OBJECT
+
+public:
+    using QTreeView::QTreeView;
+
+protected:
+    void drawRow(
+        QPainter* painter,
+        const QStyleOptionViewItem& options,
+        const QModelIndex& index
+    ) const override;
+};
 
 class GuiExport PreferencesSearchController: public QObject
 {
@@ -296,6 +313,7 @@ protected:
 protected Q_SLOTS:
     void onButtonBoxClicked(QAbstractButton*);
     void onPageSelected(const QModelIndex& index);
+    void onCurrentChanged(const QModelIndex& index, const QModelIndex& previous);
     void onStackWidgetChange(int index);
 
     void onGroupExpanded(const QModelIndex& index);
@@ -341,6 +359,7 @@ private:
 
     QStandardItemModel _model;
     QSize _sizeHintOfPages;
+    PreferencesPageItem* lastPage = nullptr;
 
     struct Group
     {

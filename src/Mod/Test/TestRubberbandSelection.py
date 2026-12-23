@@ -60,6 +60,7 @@ class TestRubberbandSelection(unittest.TestCase):
         ("Touchpad", "Gui::TouchpadNavigationStyle"),
     )
     ADDITIVE_DRAG_STYLES = (
+        ("AppleMouse", "Gui::AppleMouseNavigationStyle"),
         ("CAD", "Gui::CADNavigationStyle"),
         ("Blender", "Gui::BlenderNavigationStyle"),
         ("Revit", "Gui::RevitNavigationStyle"),
@@ -72,6 +73,7 @@ class TestRubberbandSelection(unittest.TestCase):
         ("MayaGesture", "Gui::MayaGestureNavigationStyle"),
     )
     VIEWER_HANDOFF_STYLES = (
+        ("AppleMouse", "Gui::AppleMouseNavigationStyle"),
         ("CAD", "Gui::CADNavigationStyle"),
         ("Blender", "Gui::BlenderNavigationStyle"),
         ("OpenCascade", "Gui::OpenCascadeNavigationStyle"),

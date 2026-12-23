@@ -131,6 +131,23 @@ constexpr std::array<SoNaviCube::PickId, 9> kButtonPickIds = {
     SoNaviCube::PickId::ViewMenu
 };
 
+/// How bright a face of the cube is in the soft style: light comes from above and the front.
+float faceBrightness(const std::vector<SbVec3f>& corners)
+{
+    SbVec3f normal(0.0F, 0.0F, 0.0F);
+    for (const auto& corner : corners) {
+        normal += corner;
+    }
+    if (normal.normalize() <= 0.0F) {
+        return 1.0F;
+    }
+    SbVec3f light(0.35F, -0.55F, 0.85F);
+    light.normalize();
+    constexpr float middle = 0.80F;
+    constexpr float range = 0.20F;
+    return middle + range * normal.dot(light);
+}
+
 constexpr int cubeFaceIndex(SoNaviCube::PickId id)
 {
     for (size_t i = 0; i < kCubeFacePickOrder.size(); ++i) {
@@ -376,6 +393,16 @@ constexpr float OVERLAY_FOV_SCALE = 1.1F;
 constexpr float OVERLAY_CUBE_Z = -5.1F;
 constexpr float OVERLAY_BUTTON_Z = -4.0F;  // in front of the cube (cube is centered at z≈-5.1)
 constexpr float BUTTON_HIT_SLOP = 0.015F;
+// The buttons above the cube are the largest, so it sits a bit lower in the soft style.
+constexpr float SOFT_CUBE_Y = -0.12F;
+
+/// The same distance as a part of the height of the whole widget.
+float softCubeDrop()
+{
+    const float height = 2.0F * std::abs(OVERLAY_CUBE_Z)
+        * std::tan(std::numbers::pi_v<float> / 8.0F) * OVERLAY_FOV_SCALE;
+    return -SOFT_CUBE_Y / height;
+}
 
 }  // namespace
 
@@ -387,6 +414,8 @@ void SoNaviCube::initClass()
 SoNaviCube::SoNaviCube()
 {
     SO_NODE_CONSTRUCTOR(SoNaviCube);
+    SO_NODE_ADD_FIELD(softStyle, (FALSE));
+    SO_NODE_ADD_FIELD(softButtonColor, (SbColor(1.0F, 1.0F, 1.0F)));
     SO_NODE_ADD_FIELD(size, (1.0F));
     SO_NODE_ADD_FIELD(opacity, (1.0F));
     SO_NODE_ADD_FIELD(borderWidth, (1.0F));
@@ -969,6 +998,7 @@ struct SoNaviCube::RenderParams
     float bw {1.0F};
     PickId hilitePick {PickId::None};
     SbColor baseRgb;
+    SbColor buttonRgb;
     SbColor hiliteRgb;
     SbColor emphRgb;
     float baseTr {0.0F};
@@ -992,6 +1022,7 @@ SoNaviCube::RenderParams SoNaviCube::makeRenderParams() const
     params.hilitePick = static_cast<PickId>(hiliteId.getValue());
 
     params.baseRgb = baseColor.getValue();
+    params.buttonRgb = softStyle.getValue() ? softButtonColor.getValue() : params.baseRgb;
     params.hiliteRgb = hiliteColor.getValue();
     params.emphRgb = emphaseColor.getValue();
 
@@ -1035,12 +1066,35 @@ void SoNaviCube::updateCameraAndTransform(const RenderParams& params) const
     if (rootTransform) {
         const SbRotation cam = cameraOrientation.getValue();
         rootTransform->rotation = cam.inverse();
-        rootTransform->translation = SbVec3f(0.0F, 0.0F, OVERLAY_CUBE_Z);
+        const bool soft = softStyle.getValue();
+        const float scale = soft ? SoftCubeScale : 1.0F;
+        rootTransform->scaleFactor = SbVec3f(scale, scale, scale);
+        rootTransform->translation = SbVec3f(0.0F, soft ? SOFT_CUBE_Y : 0.0F, OVERLAY_CUBE_Z);
     }
 }
 
 void SoNaviCube::updateCube(const RenderParams& params) const
 {
+    if (softStyle.getValue() && cubeMaterial && cubeFaces) {
+        // Every face has a color of its own.
+        const int count = static_cast<int>(kCubeFacePickOrder.size());
+        cubeMaterial->diffuseColor.setNum(count);
+        cubeMaterial->transparency.setNum(count);
+        cubeFaces->materialIndex.setNum(count);
+        for (int i = 0; i < count; ++i) {
+            const PickId id = kCubeFacePickOrder[static_cast<size_t>(i)];
+            const bool hilite = id == params.hilitePick;
+            const float brightness = faceBrightness(faces[pickIndex(id)]);
+            const SbColor color = hilite ? params.hiliteRgb : params.baseRgb;
+            cubeMaterial->diffuseColor.set1Value(
+                i,
+                SbColor(color[0] * brightness, color[1] * brightness, color[2] * brightness)
+            );
+            cubeMaterial->transparency.set1Value(i, hilite ? params.hiliteTr : params.baseTr);
+            cubeFaces->materialIndex.set1Value(i, i);
+        }
+        return;
+    }
     if (cubeMaterial) {
         cubeMaterial->diffuseColor.setNum(2);
         cubeMaterial->diffuseColor.set1Value(0, params.baseRgb);
@@ -1088,7 +1142,11 @@ void SoNaviCube::updateEdges(const RenderParams& params) const
 {
     if (edgeMaterial) {
         edgeMaterial->diffuseColor.setValue(params.emphRgb);
-        edgeMaterial->transparency = params.emphTr;
+        // Faint lines are enough where the faces differ in brightness.
+        constexpr float faint = 0.22F;
+        edgeMaterial->transparency = softStyle.getValue()
+            ? 1.0F - faint * (1.0F - params.emphTr)
+            : params.emphTr;
     }
     if (edgeDrawStyle) {
         edgeDrawStyle->lineWidth = params.bw;
@@ -1148,7 +1206,7 @@ void SoNaviCube::updateButtons(const RenderParams& params) const
     }
 
     const bool buttonsStyleChanged = style.buttonDirty
-        || !nearlyEqual(style.buttonsBaseRgb, params.baseRgb)
+        || !nearlyEqual(style.buttonsBaseRgb, params.buttonRgb)
         || !nearlyEqual(style.buttonsHiliteRgb, params.hiliteRgb)
         || !nearlyEqual(style.buttonsOutlineRgb, params.emphRgb)
         || !nearlyEqual(style.buttonsBaseTr, params.baseTr)
@@ -1161,7 +1219,7 @@ void SoNaviCube::updateButtons(const RenderParams& params) const
         if (!nodes.fillMaterial) {
             return;
         }
-        nodes.fillMaterial->diffuseColor.setValue(hilite ? params.hiliteRgb : params.baseRgb);
+        nodes.fillMaterial->diffuseColor.setValue(hilite ? params.hiliteRgb : params.buttonRgb);
         nodes.fillMaterial->transparency = hilite ? params.hiliteTr : params.baseTr;
     };
 
@@ -1170,18 +1228,18 @@ void SoNaviCube::updateButtons(const RenderParams& params) const
             ButtonNodes& nodes = buttonNodes[pickIndex(pickId)];
             if (nodes.fillMaterial) {
                 const bool hilite = (pickId == params.hilitePick);
-                nodes.fillMaterial->diffuseColor.setValue(hilite ? params.hiliteRgb : params.baseRgb);
+                nodes.fillMaterial->diffuseColor.setValue(hilite ? params.hiliteRgb : params.buttonRgb);
                 nodes.fillMaterial->transparency = hilite ? params.hiliteTr : params.baseTr;
             }
             if (nodes.outlineMaterial) {
                 nodes.outlineMaterial->diffuseColor.setValue(params.emphRgb);
-                nodes.outlineMaterial->transparency = params.emphTr;
+                nodes.outlineMaterial->transparency = softStyle.getValue() ? 1.0F : params.emphTr;
             }
             if (nodes.outlineDrawStyle) {
                 nodes.outlineDrawStyle->lineWidth = params.bw;
             }
         }
-        style.buttonsBaseRgb = params.baseRgb;
+        style.buttonsBaseRgb = params.buttonRgb;
         style.buttonsHiliteRgb = params.hiliteRgb;
         style.buttonsOutlineRgb = params.emphRgb;
         style.buttonsBaseTr = params.baseTr;
@@ -1745,6 +1803,8 @@ void SoNaviCube::addButtonFace(PickId pickId) const
     outline.clear();
     tris.clear();
     hitRect = {};
+    // The soft style has smaller buttons, which leaves more room for the cube.
+    const bool soft = softStyle.getValue();
     float scale = 0.005F;
     float offx = 0.5F;
     float offy = 0.5F;
@@ -1757,12 +1817,19 @@ void SoNaviCube::addButtonFace(PickId pickId) const
             || pickId == PickId::ArrowLeft) {
             x = 1.0F - x;
         }
+        const bool aroundCube = pickId != PickId::Home && pickId != PickId::Backside;
+        if (soft && aroundCube) {
+            // Everything but the two buttons in the upper corners keeps its place at the cube.
+            x = 0.5F + (x - 0.5F) * SoftCubeScale;
+            y = 0.5F + (y - 0.5F) * SoftCubeScale;
+        }
         if (pickId == PickId::ArrowSouth || pickId == PickId::ArrowNorth) {
-            return SbVec3f(y, x, 0.0F);
+            std::swap(x, y);
         }
-        else {
-            return SbVec3f(x, y, 0.0F);
+        if (soft && aroundCube) {
+            y += softCubeDrop();
         }
+        return SbVec3f(x, y, 0.0F);
     };
 
     const auto appendLoop = [&](const std::vector<float>& pts) {
@@ -1825,13 +1892,24 @@ void SoNaviCube::addButtonFace(PickId pickId) const
             pointData = {66.6F,  -66.6F, 58.3F,  -74.0F, 49.2F,  -80.3F, 39.4F,  -85.5F, 29.0F,
                          -89.5F, 25.3F,  -78.1F, 34.3F,  -74.3F, 42.8F,  -69.9F, 50.8F,  -64.4F,
                          58.1F,  -58.1F, 53.8F,  -53.8F, 74.7F,  -46.8F, 70.7F,  -70.4F};
+            if (soft) {
+                // The same arrow, slimmer and farther outside
+                pointData = {68.0F,  -65.2F, 60.2F,  -72.6F, 51.6F,  -79.0F, 42.3F,  -84.3F, 33.2F,
+                             -88.2F, 31.6F,  -83.9F, 40.2F,  -80.2F, 49.0F,  -75.2F, 57.1F,  -69.2F,
+                             64.5F,  -62.2F, 60.6F,  -58.6F, 74.7F,  -54.6F, 72.0F,  -69.0F};
+            }
             break;
         }
         case PickId::ArrowWest:
         case PickId::ArrowNorth:
         case PickId::ArrowSouth:
         case PickId::ArrowEast: {
-            pointData = {100.0F, 0.0F, 80.0F, -18.0F, 80.0F, 18.0F};
+            if (soft) {
+                pointData = {97.0F, 0.0F, 86.0F, -10.0F, 86.0F, 10.0F};
+            }
+            else {
+                pointData = {100.0F, 0.0F, 80.0F, -18.0F, 80.0F, 18.0F};
+            }
             break;
         }
         case PickId::ViewMenu: {
@@ -1847,6 +1925,9 @@ void SoNaviCube::addButtonFace(PickId pickId) const
         case PickId::Home: {
             offx = 0.09F;
             offy = 0.09F;
+            if (soft) {
+                scale *= SoftCubeScale;
+            }
             const auto base = appendLoop({0.0F,   -18.0F, 18.0F,  -6.0F, 12.0F,  -6.0F, 12.0F, 8.0F,
                                           4.0F,   8.0F,   4.0F,   0.0F,  -4.0F,  0.0F,  -4.0F, 8.0F,
                                           -12.0F, 8.0F,   -12.0F, -6.0F, -18.0F, -6.0F});
@@ -1873,11 +1954,20 @@ void SoNaviCube::addButtonFace(PickId pickId) const
                                    leftWallTop,     leftWallBottom,  doorLeftBottom,
                                    doorLeftLintel,  doorRightTop,    doorRightLintel,
                                    doorLeftLintel,  doorLeftTop,     doorRightTop});
+            if (soft) {
+                // The door is part of the button.
+                setHitRectFromVerts(BUTTON_HIT_SLOP);
+            }
             break;
         }
         case PickId::Backside: {
             offx = 0.80F;
             offy = 0.0F;
+            if (soft) {
+                // As large as before, and still in the corner
+                scale *= SoftCubeScale;
+                offx = 1.0F - 0.20F * SoftCubeScale;
+            }
             // The icon has two disconnected arrow loops; keep the center gap clickable.
             const auto loop1 = appendLoop(
                 {24.0F, 21.5F, 17.0F, 29.1F, 16.7F, 25.6F, 12.0F, 25.3F, 8.2F,  24.0F, 4.0F,
@@ -1910,6 +2000,10 @@ void SoNaviCube::addButtonFace(PickId pickId) const
         verts.reserve(static_cast<size_t>(count));
         for (int i = 0; i < count; ++i) {
             verts.push_back(transform(pointData[i * 2], pointData[i * 2 + 1]));
+        }
+        if (soft && count == 3) {
+            // Small arrows are still easy to hit.
+            setHitRectFromVerts(2.0F * BUTTON_HIT_SLOP);
         }
     }
 

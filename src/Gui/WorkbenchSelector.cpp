@@ -60,13 +60,32 @@ WorkbenchComboBox::WorkbenchComboBox(WorkbenchGroup* aGroup, QWidget* parent)
     });
 }
 
+QSize WorkbenchComboBox::sizeHint() const
+{
+    QSize size = QComboBox::sizeHint();
+    if (window()->property("liquidGlass").toBool()) {
+        // The rounded box needs more room beside the text than Qt expects. Without it the
+        // longest name gets cut off.
+        constexpr int extra = 12;
+        size.rwidth() += extra;
+    }
+    return size;
+}
+
 void WorkbenchComboBox::showPopup()
 {
     int rows = count();
     if (rows > 0) {
         int height = view()->sizeHintForRow(0);
         int maxHeight = QApplication::primaryScreen()->size().height();
-        view()->setMinimumHeight(qMin(height * rows, maxHeight / 2));
+        // The glass list has some space around its rows.
+        const bool glass = window()->property("liquidGlass").toBool();
+        constexpr int border = 12;
+        view()->setMinimumHeight(qMin(height * rows + (glass ? border : 0), maxHeight / 2));
+        if (glass) {
+            constexpr int indent = 36;
+            view()->setMinimumWidth(view()->sizeHintForColumn(0) + indent);
+        }
     }
 
     QComboBox::showPopup();

@@ -70,6 +70,9 @@
 #include "ui_DlgPreferences.h"
 #include "BitmapFactory.h"
 #include "FuzzyMatcher.h"
+#ifdef Q_OS_MACOS
+# include "GlassChrome.h"
+#endif
 #include "MainWindow.h"
 #include "Tools.h"
 #include "WidgetFactory.h"
@@ -314,6 +317,26 @@ DlgPreferencesImp* DlgPreferencesImp::_activeDialog = nullptr;
  *  The dialog will by default be modeless, unless you set 'modal' to
  *  true to construct a modal dialog.
  */
+void PreferencesTreeView::drawRow(
+    QPainter* painter,
+    const QStyleOptionViewItem& options,
+    const QModelIndex& index
+) const
+{
+    if (!getMainWindow() || !getMainWindow()->property("liquidGlass").toBool()) {
+        QTreeView::drawRow(painter, options, index);
+        return;
+    }
+    // Qt highlights the space left of the page as a separate piece. The groups have their
+    // arrows there.
+    const int left = visualRect(index).left();
+    painter->save();
+    painter->setClipRect(options.rect.adjusted(left, 0, 0, 0), Qt::IntersectClip);
+    QTreeView::drawRow(painter, options, index);
+    painter->restore();
+    drawBranches(painter, QRect(0, options.rect.top(), left, options.rect.height()), index);
+}
+
 DlgPreferencesImp::DlgPreferencesImp(QWidget* parent, Qt::WindowFlags fl)
     : QDialog(parent, fl)
     , ui(new Ui_DlgPreferences)
@@ -339,6 +362,15 @@ DlgPreferencesImp::DlgPreferencesImp(QWidget* parent, Qt::WindowFlags fl)
     m_searchController->setPageNameRole(PageNameRole);
 
     setupPages();
+
+    // The arrow keys show the pages as well.
+    connect(
+        ui->groupsTreeView->selectionModel(),
+        &QItemSelectionModel::currentChanged,
+        this,
+        &DlgPreferencesImp::onCurrentChanged,
+        Qt::QueuedConnection
+    );
 
     // Maintain a static pointer to the current active dialog (if there is one) so that
     // if the static page manipulation functions are called while the dialog is showing
@@ -1055,6 +1087,32 @@ void DlgPreferencesImp::onPageSelected(const QModelIndex& index)
     }
 
     updatePageDependentWidgets();
+#ifdef Q_OS_MACOS
+    if (property("liquidGlass").toBool() && getCurrentPage() != lastPage) {
+        GlassChrome::fadeIn(ui->groupWidgetStack);
+    }
+    lastPage = getCurrentPage();
+#endif
+}
+
+void DlgPreferencesImp::onCurrentChanged(const QModelIndex& index, const QModelIndex& previous)
+{
+    // Clicks have their own signal.
+    if (!index.isValid() || !ui->groupsTreeView->hasFocus()
+        || QApplication::mouseButtons() != Qt::NoButton) {
+        return;
+    }
+    if (const int pages = _model.rowCount(index); pages > 0) {
+        // Go on to the next page across the group, which has none itself.
+        QModelIndex page = _model.index(0, 0, index);
+        if (previous.parent() == index) {
+            const QModelIndex above = index.siblingAtRow(index.row() - 1);
+            page = above.isValid() ? _model.index(_model.rowCount(above) - 1, 0, above) : page;
+        }
+        ui->groupsTreeView->setCurrentIndex(page);
+        return;
+    }
+    onPageSelected(index);
 }
 
 void DlgPreferencesImp::onGroupExpanded(const QModelIndex& index)

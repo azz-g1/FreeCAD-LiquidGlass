@@ -32,6 +32,7 @@
 #include <QFontMetricsF>
 #include <QMutex>
 #include <QPainter>
+#include <QPainterPath>
 #include <QRegularExpression>
 #include <QRegularExpressionMatch>
 #include <QThread>
@@ -43,6 +44,7 @@
 #include <Base/Console.h>
 
 #include "BitmapFactory.h"
+#include "GlassChrome.h"
 #include "SplashScreen.h"
 #include "Tools.h"
 
@@ -229,6 +231,29 @@ static void renderDevBuildWarning(
     painter.drawText(box, Qt::AlignCenter, devWarning);
 }
 
+#ifdef Q_OS_MACOS
+constexpr qreal glassRadius = 26;
+
+static std::string glassTheme()
+{
+    return App::GetApplication()
+        .GetParameterGroupByPath("User parameter:BaseApp/Preferences/MainWindow")
+        ->GetASCII("Theme");
+}
+
+static bool isGlassDark()
+{
+    return glassTheme().ends_with("Dark");
+}
+
+static QColor glassText(float strength)
+{
+    QColor color(isGlassDark() ? Qt::white : Qt::black);
+    color.setAlphaF(strength);
+    return color;
+}
+#endif
+
 QPixmap SplashScreen::defaultSplashImage()
 {
     constexpr QSizeF splashSize(480.0, 220.0);
@@ -266,8 +291,14 @@ static QFont defaultSplashFont(const QFont& fallback)
  * Constructs a splash screen that will display the pixmap.
  */
 SplashScreen::SplashScreen(const QPixmap& pixmap, Qt::WindowFlags f)
-    : QSplashScreen(pixmap, f | Qt::NoDropShadowWindowHint)
+    : QSplashScreen(pixmap, isGlass() ? f : f | Qt::NoDropShadowWindowHint)
 {
+#ifdef Q_OS_MACOS
+    if (isGlass()) {
+        setAttribute(Qt::WA_TranslucentBackground);
+        backdrop = std::make_unique<GlassBackdrop>();
+    }
+#endif
     // write the messages to splasher
     messages = new SplashObserver(this);
 }
@@ -295,6 +326,16 @@ bool SplashScreen::event(QEvent* e)
 
 void SplashScreen::show()
 {
+#ifdef Q_OS_MACOS
+    if (backdrop) {
+        backdrop->placeBehindWindow(
+            this,
+            GlassBackdrop::WindowKind::Panel,
+            glassRadius,
+            isGlassDark()
+        );
+    }
+#endif
     QSplashScreen::show();
 
     // Our repaint will call processEvents later on, no need to waste time here
@@ -326,7 +367,123 @@ void SplashScreen::show()
  */
 void SplashScreen::drawContents(QPainter* painter)
 {
+#ifdef Q_OS_MACOS
+    if (backdrop) {
+        QFont font = painter->font();
+        constexpr int messageSize = 11;
+        font.setPixelSize(messageSize);
+        painter->setFont(font);
+        painter->setPen(glassText(0.55F));
+        constexpr int side = 24;
+        constexpr int bottom = 12;
+        const QRect area = rect().adjusted(side, 0, -side, -bottom);
+        painter->drawText(
+            area,
+            Qt::AlignBottom | Qt::AlignHCenter,
+            painter->fontMetrics().elidedText(message(), Qt::ElideMiddle, area.width())
+        );
+        return;
+    }
+#endif
     QSplashScreen::drawContents(painter);
+}
+
+bool SplashScreen::isGlass()
+{
+#ifdef Q_OS_MACOS
+    // An image of the user or of another product stays as it is.
+    return GlassBackdrop::isSupported() && glassTheme().starts_with("Liquid Glass")
+        && App::Application::Config()["SplashScreen"] == "freecadsplash"
+        && !QFileInfo(QStringLiteral("images:splash_image.png")).isFile();
+#else
+    return false;
+#endif
+}
+
+QPixmap SplashScreen::glassImage()
+{
+#ifndef Q_OS_MACOS
+    return {};
+#else
+    constexpr QSize size(420, 260);
+    const qreal ratio = qApp->devicePixelRatio();
+    QPixmap image(size * ratio);
+    image.setDevicePixelRatio(ratio);
+    image.fill(Qt::transparent);
+
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    const QRectF area(QPointF(0, 0), QSizeF(size));
+    QPainterPath shape;
+    shape.addRoundedRect(area, glassRadius, glassRadius);
+    painter.setClipPath(shape);
+
+    // The material alone is rather gray.
+    QColor base(isGlassDark() ? Qt::black : Qt::white);
+    base.setAlphaF(isGlassDark() ? 0.45F : 0.4F);
+    painter.fillRect(area, base);
+
+    // A touch of the colors of the logo in the glass
+    auto glow = [&](const QPointF& center, const QColor& color) {
+        constexpr qreal radius = 230;
+        QRadialGradient gradient(center, radius);
+        QColor strong = color;
+        strong.setAlphaF(isGlassDark() ? 0.30F : 0.22F);
+        QColor none = color;
+        none.setAlphaF(0);
+        gradient.setColorAt(0, strong);
+        gradient.setColorAt(1, none);
+        painter.fillRect(area, gradient);
+    };
+    glow(QPointF(40, 10), QColor(0x41, 0x8f, 0xde));
+    glow(QPointF(390, 250), QColor(0xff, 0x58, 0x5d));
+
+    constexpr int iconSize = 104;
+    constexpr int iconTop = 32;
+    QPixmap icon = BitmapFactory().pixmapFromSvg(
+        ":/icons/freecad.svg",
+        QSizeF(iconSize, iconSize) * ratio
+    );
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    painter.drawPixmap(QRect((size.width() - iconSize) / 2, iconTop, iconSize, iconSize), icon);
+
+    auto line = [&](int top, int pixelSize, QFont::Weight weight, float strength, const QString& text) {
+        QFont font = qApp->font();
+        font.setPixelSize(pixelSize);
+        font.setWeight(weight);
+        painter.setFont(font);
+        painter.setPen(glassText(strength));
+        const QRect row(0, top, size.width(), 2 * pixelSize);
+        painter.drawText(row, Qt::AlignTop | Qt::AlignHCenter, text);
+    };
+    auto& config = App::Application::Config();
+    const QString version = QString::fromStdString(
+        std::format(
+            "{}.{}.{}{}",
+            config["BuildVersionMajor"],
+            config["BuildVersionMinor"],
+            config["BuildVersionPoint"],
+            config["BuildVersionSuffix"]
+        )
+    );
+    line(144, 32, QFont::DemiBold, 0.95F, qApp->applicationName());
+    line(186, 14, QFont::Normal, 0.65F, version);
+    if (config["BuildVersionSuffix"] == "dev") {
+        line(207, 11, QFont::Normal, 0.45F, QObject::tr("Development version"));
+    }
+
+    // The edge of the glass catches the light.
+    painter.setClipping(false);
+    QLinearGradient light(area.topLeft(), area.bottomLeft());
+    light.setColorAt(0, QColor::fromRgbF(1, 1, 1, isGlassDark() ? 0.45F : 0.95F));
+    light.setColorAt(1, QColor::fromRgbF(1, 1, 1, isGlassDark() ? 0.10F : 0.35F));
+    painter.setPen(QPen(QBrush(light), 1));
+    painter.setBrush(Qt::NoBrush);
+    constexpr qreal half = 0.5;
+    painter.drawRoundedRect(area.adjusted(half, half, -half, -half), glassRadius, glassRadius);
+    return image;
+#endif
 }
 
 void SplashScreen::setShowMessages(bool on)
@@ -339,6 +496,9 @@ void SplashScreen::setShowMessages(bool on)
 
 QPixmap SplashScreen::splashImage()
 {
+    if (isGlass()) {
+        return glassImage();
+    }
     constexpr std::string_view developmentSuffix = "dev";
     // search in the UserAppData dir as very first
     QPixmap splash_image;

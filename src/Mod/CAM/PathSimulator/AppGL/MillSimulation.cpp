@@ -575,7 +575,12 @@ void MillSimulation::Render()
     }
 
     // set background
-    glClearColor(bgndColor[0], bgndColor[1], bgndColor[2], 1.0f);
+    glClearColor(
+        bgndColor[0] * bgndOpacity,
+        bgndColor[1] * bgndOpacity,
+        bgndColor[2] * bgndOpacity,
+        bgndOpacity
+    );
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 
     // render the simulation offscreen in an FBO
@@ -933,6 +938,11 @@ void MillSimulation::SetBackgroundColor(const vec3& c)
     bgndColor[0] = c[0];
     bgndColor[1] = c[1];
     bgndColor[2] = c[2];
+}
+
+void MillSimulation::SetBackgroundOpacity(float opacity)
+{
+    bgndOpacity = opacity;
 }
 
 void MillSimulation::SetPathColor(const vec3& normal, const vec3& rapid)

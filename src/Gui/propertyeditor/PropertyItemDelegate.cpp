@@ -56,7 +56,9 @@ PropertyItemDelegate::~PropertyItemDelegate() = default;
 QSize PropertyItemDelegate::sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const
 {
     QSize size = QItemDelegate::sizeHint(option, index);
-    size += QSize(0, 5);
+    const auto editor = qobject_cast<const PropertyEditor*>(parent());
+    const bool cards = editor && editor->cardStyle();
+    size += QSize(0, cards ? 11 : 5);
     return size;
 }
 
@@ -67,6 +69,9 @@ void PropertyItemDelegate::paint(
 ) const
 {
     QStyleOptionViewItem option = opt;
+
+    const auto editor = qobject_cast<const PropertyEditor*>(parent());
+    const bool cards = editor && editor->cardStyle();
 
     auto property = static_cast<PropertyItem*>(index.internalPointer());
 
@@ -96,7 +101,31 @@ void PropertyItemDelegate::paint(
 
     option.state &= ~QStyle::State_HasFocus;
 
-    if (property && property->isSeparator()) {
+    if (cards) {
+        // PropertyEditor::drawRow() highlights whole rows.
+        const bool selected = opt.state.testFlag(QStyle::State_Selected);
+        option.state &= ~(QStyle::State_Selected | QStyle::State_MouseOver);
+        option.backgroundBrush = Qt::NoBrush;
+        if (property && property->isSeparator()) {
+            // Keep the title clear of the round ends of its strip.
+            constexpr int inset = 6;
+            option.rect.setLeft(option.rect.left() + inset);
+        }
+        if (selected) {
+            option.palette.setColor(
+                QPalette::Text,
+                option.palette.color(QPalette::HighlightedText)
+            );
+        }
+        if (index.column() == 0 && !(property && property->isSeparator()) && !selected) {
+            // The names step back behind the values.
+            QColor color = option.palette.color(QPalette::Text);
+            constexpr int muted = 175;
+            color.setAlpha(muted);
+            option.palette.setColor(QPalette::Text, color);
+        }
+    }
+    else if (property && property->isSeparator()) {
         QBrush brush = option.palette.dark();
         QObject* par = parent();
         if (par) {
@@ -123,7 +152,9 @@ void PropertyItemDelegate::paint(
         checkboxOption.state |= checked ? QStyle::State_On : QStyle::State_Off;
 
         // draw the item (background etc.)
-        style->drawPrimitive(QStyle::PE_PanelItemViewItem, &option, painter, option.widget);
+        if (!cards) {
+            style->drawPrimitive(QStyle::PE_PanelItemViewItem, &option, painter, option.widget);
+        }
 
         // Draw the checkbox
         checkboxOption.rect
@@ -159,6 +190,11 @@ void PropertyItemDelegate::paint(
     }
     else {
         QItemDelegate::paint(painter, option, index);
+    }
+
+    if (cards) {
+        painter->setPen(savedPen);
+        return;
     }
 
     QColor color = static_cast<QRgb>(QApplication::style()->styleHint(

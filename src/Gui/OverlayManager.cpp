@@ -53,6 +53,7 @@
 #include "Application.h"
 #include "BitmapFactory.h"
 #include "Control.h"
+#include "DockWindowManager.h"
 #include "MainWindow.h"
 #include "MDIView.h"
 #include "NaviCube.h"
@@ -716,8 +717,8 @@ public:
             }
         }
 
-        int w = mdi->geometry().width();
-        int h = mdi->geometry().height();
+        int w = getMainWindow()->documentRect().width();
+        int h = getMainWindow()->documentRect().height();
         auto tabbar = mdi->findChild<QTabBar*>();
         if (tabbar) {
             h -= tabbar->height();
@@ -1663,6 +1664,9 @@ OverlayManager::~OverlayManager()
 
 void OverlayManager::setOverlayMode(OverlayMode mode)
 {
+    if (!DockWindowManager::instance()->isOverlayActivated()) {
+        return;
+    }
     d->setOverlayMode(mode);
 }
 

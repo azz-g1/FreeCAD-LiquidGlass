@@ -293,6 +293,13 @@ private:
     int labelTextureCount {0};
 
 public:
+    /// Shaded faces and buttons without outlines, as the glass interface has them.
+    SoSFBool softStyle;
+    /// Size of the cube in the soft style, compared to the other style. This keeps a distance
+    /// between the cube and the buttons around it.
+    static constexpr float SoftCubeScale = 0.86F;
+    /// Color of the buttons in the soft style. They have no outline to stand out with.
+    SoSFColor softButtonColor;
     SoSFFloat opacity;
     SoSFFloat borderWidth;
     SoSFBool showCoordinateSystem;

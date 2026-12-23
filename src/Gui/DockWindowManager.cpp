@@ -187,7 +187,9 @@ DockWindowManager::DockWindowManager()
     d->_hPref = App::GetApplication().GetUserParameter().GetGroup("BaseApp/MainWindow/DockWindows");
 
     auto grp = App::GetApplication().GetUserParameter().GetGroup("BaseApp/Preferences/DockWindows");
-    if (grp->GetBool("ActivateOverlay", true)) {
+    // With Liquid Glass all panels float above the document already.
+    const bool liquidGlass = getMainWindow() && getMainWindow()->property("liquidGlass").toBool();
+    if (!liquidGlass && grp->GetBool("ActivateOverlay", true)) {
         setupOverlayManagement();
     }
 }

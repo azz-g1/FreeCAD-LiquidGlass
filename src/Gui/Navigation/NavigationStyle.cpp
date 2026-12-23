@@ -2590,7 +2590,7 @@ SbBool NavigationStyle::processWheelEvent(const SoMouseWheelEvent* const event)
     SoCamera* camera = viewer->getSoRenderManager()->getCamera();
     const WheelAction action = wheelAction(
         event->isPrecise(),
-        touchpadScrollPans(),
+        scrollPans(),
         event->wasShiftDown(),
         event->wasCtrlDown()
     );

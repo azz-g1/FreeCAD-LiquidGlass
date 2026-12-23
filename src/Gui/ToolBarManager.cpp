@@ -38,6 +38,7 @@
 
 #include <Base/Tools.h>
 
+#include "RibbonBar.h"
 #include "ToolBarManager.h"
 #include "ToolBarAreaWidget.h"
 #include "Application.h"
@@ -621,6 +622,15 @@ QPointer<QWidget> createActionWidget()
 }
 }  // namespace
 
+namespace
+{
+bool isInRibbon(const QToolBar* toolbar)
+{
+    auto ribbon = getMainWindow()->ribbon();
+    return ribbon && toolbar->parentWidget() == ribbon->stash();
+}
+}  // namespace
+
 int ToolBarManager::toolBarIconSize(QWidget* widget) const
 {
     int s = _toolBarIconSize;
@@ -666,7 +676,9 @@ void ToolBarManager::setToolBarIconSize(QToolBar* toolbar)
     // Toolbars registered as status-bar items are direct children of QStatusBar,
     // and own their icon size. Toolbars hosted in statusBarAreaWidget still use
     // the StatusBarIconSize preference through toolBarIconSize().
-    if (toolbar->parentWidget() == getMainWindow()->statusBar()) {
+    // The ribbon chooses the size of its icons itself.
+    if (toolbar->parentWidget() == getMainWindow()->statusBar()
+        || (getMainWindow()->ribbon() && getMainWindow()->ribbon()->isAncestorOf(toolbar))) {
         return;
     }
 
@@ -808,6 +820,10 @@ void ToolBarManager::setup(ToolBarItem* toolBarItems)
     }
 
     setMovable(!areToolBarsLocked());
+
+    if (auto ribbon = getMainWindow()->ribbon()) {
+        ribbon->setToolBars(toolbarNames);
+    }
 }
 
 void ToolBarManager::setup(ToolBarItem* item, QToolBar* toolbar) const
@@ -871,7 +887,7 @@ void ToolBarManager::saveState() const
             }
 
             QByteArray toolbarName = toolbar->objectName().toUtf8();
-            hPref->SetBool(toolbarName.constData(), toolbar->isVisible());
+            hPref->SetBool(toolbarName.constData(), RibbonBar::isSwitchedOn(toolbar));
         }
     }
 }
@@ -887,7 +903,7 @@ void ToolBarManager::restoreState() const
         if (toolbar) {
             QByteArray toolbarName = toolbar->objectName().toUtf8();
             if (getToolbarPolicy(toolbar) != ToolBarItem::DefaultVisibility::Unavailable) {
-                toolbar->setVisible(hPref->GetBool(toolbarName.constData(), toolbar->isVisible()));
+                toolbar->setVisible(hPref->GetBool(toolbarName.constData(), RibbonBar::isSwitchedOn(toolbar)));
             }
 
             int idx = hStatusBar->GetInt(toolbarName, -1);
@@ -905,7 +921,7 @@ void ToolBarManager::restoreState() const
                 mbRightToolBars[idx] = toolbar;
                 continue;
             }
-            if (toolbar->parentWidget() != getMainWindow()) {
+            if (toolbar->parentWidget() != getMainWindow() && !isInRibbon(toolbar)) {
                 getMainWindow()->addToolBar(toolbar);
             }
         }
@@ -916,6 +932,10 @@ void ToolBarManager::restoreState() const
     statusBarAreaWidget->restoreState(sbToolBars);
     menuBarRightAreaWidget->restoreState(mbRightToolBars);
     menuBarLeftAreaWidget->restoreState(mbLeftToolBars);
+
+    if (auto ribbon = getMainWindow()->ribbon()) {
+        ribbon->setToolBars(toolbarNames);
+    }
 }
 
 bool ToolBarManager::addToolBarToArea(QObject* source, QMouseEvent* ev)
@@ -1251,7 +1271,8 @@ QList<ToolBar*> ToolBarManager::toolBars() const
     for (ToolBar* it : bars) {
         auto parent = it->parentWidget();
         if (parent == mw || parent == mw->statusBar() || parent == statusBarAreaWidget
-            || parent == menuBarLeftAreaWidget || parent == menuBarRightAreaWidget) {
+            || parent == menuBarLeftAreaWidget || parent == menuBarRightAreaWidget
+            || isInRibbon(it)) {
             tb.push_back(it);
             it->installEventFilter(const_cast<ToolBarManager*>(this));
         }
@@ -1343,7 +1364,7 @@ void ToolBarManager::setState(const QString& name, State state)
         }
         else if (state == State::SaveState && tb->toggleViewAction()->isVisible()) {
             // Unavailable toolbars are hidden by the context, not by the user.
-            auto show = tb->isVisible();
+            auto show = RibbonBar::isSwitchedOn(tb);
             saveVisibility(show, policy);
         }
     }

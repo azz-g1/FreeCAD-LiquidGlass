@@ -1661,7 +1661,7 @@ bool OverlayTabWidget::getAutoHideRect(QRect& rect) const
                 rect.setTop(rect.top() + std::max(rect.height() - hintWidth, 0));
                 if (_RightOverlay && _RightOverlay->isVisible()
                     && _RightOverlay->_state <= State::Normal) {
-                    QPoint offset = getMainWindow()->getMdiArea()->pos();
+                    QPoint offset = getMainWindow()->documentRect().topLeft();
                     rect.setRight(std::min(rect.right(), _RightOverlay->x() - offset.x()));
                 }
             }
@@ -1742,7 +1742,7 @@ void OverlayTabWidget::setRect(QRect rect)
     }
     rectOverlay = rect;
 
-    QPoint offset = getMainWindow()->getMdiArea()->pos();
+    QPoint offset = getMainWindow()->documentRect().topLeft();
 
     if (getAutoHideRect(rect) || _state == State::Hint || _state == State::Hidden) {
         QRect rectHint = rect;
@@ -1835,7 +1835,7 @@ void OverlayTabWidget::addWidget(QDockWidget* dock, const QString& title)
     dock->setFeatures(dock->features() & ~QDockWidget::DockWidgetFloatable);
     if (count() == 1) {
         QRect rect = dock->geometry();
-        QSize sizeMain = getMainWindow()->getMdiArea()->size();
+        QSize sizeMain = getMainWindow()->documentRect().size();
         switch (dockArea) {
             case Qt::LeftDockWidgetArea:
             case Qt::RightDockWidgetArea:
@@ -2058,7 +2058,7 @@ void OverlayTabWidget::onSizeGripMove(const QPoint& p)
     }
 
     QPoint pos = mapFromGlobal(p) + this->pos();
-    QPoint offset = getMainWindow()->getMdiArea()->pos();
+    QPoint offset = getMainWindow()->documentRect().topLeft();
     QRect rect = this->rectOverlay.translated(offset);
 
     switch (dockArea) {

@@ -44,6 +44,9 @@
 #include <Gui/Dialogs/DlgPreferencesImp.h>
 #include <Gui/Dialogs/DlgPreferencePackManagementImp.h>
 #include <Gui/Dialogs/DlgRevertToBackupConfigImp.h>
+#ifdef Q_OS_MACOS
+# include <Gui/GlassChrome.h>
+#endif
 #include <Gui/MainWindow.h>
 #include <Gui/OverlayManager.h>
 #include <Gui/ParamHandler.h>
@@ -437,6 +440,14 @@ void DlgSettingsGeneral::saveThemes()
 
     // Save the name of the theme
     hGrp->SetASCII("Theme", newTheme);
+
+#ifdef Q_OS_MACOS
+    // The glass interface is built when the main window is created.
+    const bool wantsGlass = newTheme.starts_with("Liquid Glass") && GlassChrome::isSupported();
+    if (wantsGlass != getMainWindow()->property("liquidGlass").toBool()) {
+        requireRestart();
+    }
+#endif
 
     // Then we apply the themepack.
     Application::Instance->prefPackManager()->rescan();

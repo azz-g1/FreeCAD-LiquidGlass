@@ -120,7 +120,7 @@ endif(MSVC)
 if (APPLE)
     find_library(COREFOUNDATION_LIBRARY CoreFoundation)
     if (COREFOUNDATION_LIBRARY)
-        list(APPEND FreeCADGui_LIBS ${COREFOUNDATION_LIBRARY})
+        list(APPEND FreeCADGui_LIBS ${COREFOUNDATION_LIBRARY} "-framework AppKit")
     else()
         message(SEND_ERROR "CoreFoundation not found. Please ensure you're building on macOS.")
     endif()
@@ -896,6 +896,7 @@ SET(Navigation_CPP_SRCS
     Navigation/NavigationStateChart.cpp
     Navigation/NavigationStyle.cpp
     Navigation/NavigationStylePyImp.cpp
+    Navigation/AppleMouseNavigationStyle.cpp
     Navigation/InventorNavigationStyle.cpp
     Navigation/CADNavigationStyle.cpp
     Navigation/RevitNavigationStyle.cpp
@@ -1063,6 +1064,7 @@ SET(Inventor_CPP_SRCS
     Selection/SoFCSelectionAction.cpp
     SoFCVectorizeSVGAction.cpp
     SoFCVectorizeU3DAction.cpp
+    SoCoverageBlendElement.cpp
     SoDevicePixelRatioElement.cpp
     SoLabelNodes.cpp
     TranslateManip.cpp
@@ -1106,6 +1108,7 @@ SET(Inventor_SRCS
     Selection/SoFCSelectionAction.h
     SoFCVectorizeSVGAction.h
     SoFCVectorizeU3DAction.h
+    SoCoverageBlendElement.h
     SoDevicePixelRatioElement.h
     SoLabelNodes.h
     TranslateManip.h
@@ -1232,10 +1235,14 @@ SOURCE_GROUP("View" FILES ${View_SRCS})
 # The workbench sources
 SET(Workbench_CPP_SRCS
     DockWindowManager.cpp
+    DocumentTabs.cpp
     OverlayManager.cpp
     OverlayWidgets.cpp
     MenuManager.cpp
     PythonWorkbenchPyImp.cpp
+    RibbonBar.cpp
+    SegmentedControl.cpp
+    SideScroller.cpp
     ToolBarAreaWidget.cpp
     ToolBarManager.cpp
     ToolBoxManager.cpp
@@ -1249,9 +1256,13 @@ SET(Workbench_CPP_SRCS
 SET(Workbench_SRCS
     ${Workbench_CPP_SRCS}
     DockWindowManager.h
+    DocumentTabs.h
     OverlayManager.h
     OverlayWidgets.h
     MenuManager.h
+    RibbonBar.h
+    SegmentedControl.h
+    SideScroller.h
     ToolBarAreaWidget.h
     ToolBarManager.h
     ToolBoxManager.h
@@ -1261,6 +1272,19 @@ SET(Workbench_SRCS
     WorkbenchManipulator.h
     WorkbenchManipulatorPython.h
 )
+if(APPLE)
+    list(APPEND Workbench_SRCS
+        GlassChrome.cpp
+        GlassChrome.h
+        GlassChromeMac.mm
+        TitleBar.cpp
+        TitleBar.h
+    )
+    set_source_files_properties(GlassChromeMac.mm PROPERTIES
+        COMPILE_OPTIONS "-fobjc-arc"
+        SKIP_PRECOMPILE_HEADERS TRUE
+    )
+endif()
 SOURCE_GROUP("Workbench" FILES ${Workbench_SRCS})
 
 SET(Selection_SRCS

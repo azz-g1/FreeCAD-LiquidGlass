@@ -2,11 +2,14 @@
 SET(Stylesheets_Files
     "FreeCAD.qss"
     "defaults.qss"
+    "LiquidGlass.qss"
 )
 
 SET(Parameters_Files
     "parameters/FreeCAD Dark.yaml"
     "parameters/FreeCAD Light.yaml"
+    "parameters/Liquid Glass Dark.yaml"
+    "parameters/Liquid Glass Light.yaml"
 )
 
 SET(Overlay_Stylesheets_Files

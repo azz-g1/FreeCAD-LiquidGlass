@@ -68,6 +68,7 @@ class GuiExport PropertyEditor: public QTreeView
     Q_OBJECT
     Q_PROPERTY(QBrush groupBackground READ groupBackground WRITE setGroupBackground DESIGNABLE true SCRIPTABLE true)  // clazy:exclude=qproperty-without-notify
     Q_PROPERTY(QColor groupTextColor  READ groupTextColor  WRITE setGroupTextColor  DESIGNABLE true SCRIPTABLE true)  // clazy:exclude=qproperty-without-notify
+    Q_PROPERTY(bool cardStyle READ cardStyle WRITE setCardStyle DESIGNABLE true SCRIPTABLE true)  // clazy:exclude=qproperty-without-notify
     Q_PROPERTY(QBrush itemBackground  READ itemBackground  WRITE setItemBackground  DESIGNABLE true SCRIPTABLE true)  // clazy:exclude=qproperty-without-notify
     // clang-format on
 
@@ -102,6 +103,11 @@ public:
     void setGroupTextColor(const QColor& c);
     QBrush itemBackground() const;
     void setItemBackground(const QBrush& c);
+    /** In the card style all details of a property are visible without unfolding it, rows are
+     * higher, the columns fit their contents and selected rows are highlighted as a whole.
+     */
+    bool cardStyle() const;
+    void setCardStyle(bool on);
 
     bool isBinding() const
     {
@@ -134,8 +140,12 @@ protected:
     void contextMenuEvent(QContextMenuEvent* event) override;
     bool event(QEvent*) override;
     void keyPressEvent(QKeyEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
 private:
+    void showDetails(const QModelIndex& parent);
+    bool isFoldable(const QModelIndex& index) const;
+    void fitColumns();
     void setFirstLevelExpanded(bool doExpand);
     void expandToDefault();
     QMenu* setupExpansionSubmenu(QWidget* parent);
@@ -193,6 +203,9 @@ private:
     QColor groupColor;
     QBrush background;
     QBrush _itemBackground;
+    bool _cardStyle = false;
+    /// The width that the user gave to the first column, 0 to fit its contents.
+    int nameColumnWidth = 0;
 
     QPointer<QWidget> activeEditor;
     QPersistentModelIndex editingIndex;

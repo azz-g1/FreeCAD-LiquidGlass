@@ -282,6 +282,11 @@ public:
 
     static bool touchpadScrollPansByDefault();
     static bool touchpadScrollPans();
+    /// True if swiping on a touch surface moves the view instead of zooming.
+    virtual bool scrollPans() const
+    {
+        return touchpadScrollPans();
+    }
 
     void setPopupMenuEnabled(const SbBool on);
     SbBool isPopupMenuEnabled() const;
@@ -389,9 +394,9 @@ private:
     void clearDeferredMouseDownEvent();
     void replayDeferredMouseDownEvent();
     void recordClickCandidate(const SoMouseButtonEvent* event);
-    void clearClickCandidateState();
 
 protected:
+    void clearClickCandidateState();
     void clearLog();
     void addToLog(const SbVec2s pos, const SbTime time);
 
@@ -681,6 +686,39 @@ public:
 
 protected:
     SbBool processSoEvent(const SoEvent* const ev) override;
+};
+
+/** For mice with a touch surface instead of a wheel: the left button rotates, the right button
+ * zooms and swiping moves the view.
+ */
+class GuiExport AppleMouseNavigationStyle: public UserNavigationStyle
+{
+    using inherited = UserNavigationStyle;
+
+    TYPESYSTEM_HEADER_WITH_OVERRIDE();
+
+public:
+    AppleMouseNavigationStyle();
+    ~AppleMouseNavigationStyle() override;
+    const char* mouseButtons(ViewerMode) override;
+    std::string userFriendlyName() const override;
+    ClarifySelectionMode clarifySelectionMode() const override
+    {
+        return ClarifySelectionMode::Ctrl;
+    }
+    bool scrollPans() const override
+    {
+        return true;
+    }
+
+protected:
+    SbBool processSoEvent(const SoEvent* const ev) override;
+    SbBool processWheelEvent(const SoMouseWheelEvent* const event) override;
+
+private:
+    bool movedFrom(const std::optional<SbVec2s>& start, const SbVec2s& pos) const;
+
+    std::optional<SbVec2s> zoomStart;
 };
 
 class GuiExport TinkerCADNavigationStyle: public UserNavigationStyle

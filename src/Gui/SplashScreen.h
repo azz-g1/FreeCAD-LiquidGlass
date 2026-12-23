@@ -22,11 +22,14 @@
 
 #pragma once
 
+#include <memory>
+
 #include <QSplashScreen>
 
 namespace Gui
 {
 
+class GlassBackdrop;
 class SplashObserver;
 
 /** This widget provides a splash screen that can be shown during application startup.
@@ -48,13 +51,20 @@ public:
 
     static QPixmap defaultSplashImage();
     static QPixmap splashImage();
+    /// The dark or light glass theme has a splash screen of its own.
+    static bool isGlass();
 
 protected:
     bool event(QEvent* e) override;
     void drawContents(QPainter* painter) override;
 
 private:
+    static QPixmap glassImage();
+
     SplashObserver* messages;
+#ifdef Q_OS_MACOS
+    std::unique_ptr<GlassBackdrop> backdrop;
+#endif
 };
 
 }  // namespace Gui
