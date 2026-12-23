@@ -14,6 +14,7 @@
 #include <QStyle>
 #include <QToolButton>
 
+#include "PanelRail.h"
 #include "SegmentedControl.h"
 
 using namespace Gui;
@@ -209,9 +210,7 @@ PanelHeader::PanelHeader(QDockWidget* panel)
     , panel(panel)
     , segments(new SegmentedControl(this))
     , title(new QLabel(this))
-    , buttons(new QWidget(this))
-    , close(new QToolButton(buttons))
-    , detach(new QToolButton(buttons))
+    , close(new QToolButton(this))
     , creationNumber(panelCount++)
 {
     auto row = new QHBoxLayout(this);
@@ -219,31 +218,13 @@ PanelHeader::PanelHeader(QDockWidget* panel)
     row->setSpacing(6);
     row->addWidget(segments, 1);
     row->addWidget(title, 1);
-    row->addWidget(buttons);
+    row->addWidget(close);
 
-    // In the order of macOS
-    auto buttonRow = new QHBoxLayout(buttons);
-    buttonRow->setContentsMargins(0, 0, 0, 0);
-    buttonRow->setSpacing(3);
-    buttonRow->addWidget(close);
-    buttonRow->addWidget(detach);
-    buttons->installEventFilter(this);
-
-    // The style sheet gives these their icons.
-    detach->setObjectName(QStringLiteral("panelDetach"));
+    // The style sheet gives this its icon.
     close->setObjectName(QStringLiteral("panelClose"));
-    close->setProperty("windowButton", QStringLiteral("close"));
-    close->setToolTip(tr("Close this panel"));
-    close->setAccessibleName(close->toolTip());
-    for (auto button : {close, detach}) {
-        button->setFocusPolicy(Qt::NoFocus);
-        button->setFixedSize(20, 20);
-    }
+    close->setFocusPolicy(Qt::NoFocus);
+    close->setFixedSize(20, 20);
 
-    connect(detach, &QToolButton::clicked, panel, [panel]() {
-        panel->setFloating(!panel->isFloating());
-        panel->raise();
-    });
     connect(panel->toggleViewAction(), &QAction::triggered, panel, [panel](bool shown) {
         if (shown) {
             // Not behind the panels it shares its place with.
@@ -251,7 +232,14 @@ PanelHeader::PanelHeader(QDockWidget* panel)
         }
     });
     // The toggle action also remembers that the user closed the panel.
-    connect(close, &QToolButton::clicked, panel, [panel]() { panel->toggleViewAction()->trigger(); });
+    connect(close, &QToolButton::clicked, panel, [this, panel]() {
+        if (PanelRail::holds(panel)) {
+            Q_EMIT putAway();
+        }
+        else {
+            panel->toggleViewAction()->trigger();
+        }
+    });
     connect(segments, &SegmentedControl::activated, this, [this](int index) {
         if (index >= 0 && index < group.size() && group[index] != this->panel) {
             const QPointer<QDockWidget> other = group[index];
@@ -268,21 +256,6 @@ PanelHeader::PanelHeader(QDockWidget* panel)
         segments->setCurrentIndex(static_cast<int>(group.indexOf(this->panel)));
     });
     refresh();
-}
-
-bool PanelHeader::eventFilter(QObject* object, QEvent* event)
-{
-    if (object == buttons && (event->type() == QEvent::Enter || event->type() == QEvent::Leave)) {
-        lightButtons(event->type() == QEvent::Enter);
-    }
-    return QWidget::eventFilter(object, event);
-}
-
-void PanelHeader::lightButtons(bool on)
-{
-    for (auto button : {close, detach}) {
-        setStyleProperty(button, "lit", on);
-    }
 }
 
 void PanelHeader::refresh()
@@ -317,16 +290,14 @@ void PanelHeader::refresh()
     // Panels behind others are not hidden, but parked outside of the window.
     segments->setKeyboardReachable(panel->geometry().right() >= 0);
     title->setVisible(!shared);
-    const bool floating = panel->isFloating();
+    // The panels of the side bar do not close. They only leave their buttons on the rail.
+    const bool sideBar = PanelRail::holds(panel);
     setStyleProperty(
-        detach,
+        close,
         "windowButton",
-        floating ? QStringLiteral("attach") : QStringLiteral("detach")
+        sideBar ? QStringLiteral("hide") : QStringLiteral("close")
     );
-    detach->setToolTip(floating ? tr("Attach this panel") : tr("Detach this panel"));
-    detach->setAccessibleName(detach->toolTip());
-    // The panel may have moved away from the pointer without a word.
-    lightButtons(buttons->underMouse());
-    detach->setVisible(panel->features().testFlag(QDockWidget::DockWidgetFloatable));
-    close->setVisible(panel->features().testFlag(QDockWidget::DockWidgetClosable));
+    close->setToolTip(sideBar ? tr("Hide the side bar") : tr("Close this panel"));
+    close->setAccessibleName(close->toolTip());
+    close->setVisible(sideBar || panel->features().testFlag(QDockWidget::DockWidgetClosable));
 }

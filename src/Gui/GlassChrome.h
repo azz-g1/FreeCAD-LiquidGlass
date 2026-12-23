@@ -12,6 +12,7 @@
 
 #include <FCGlobal.h>
 
+class QDockWidget;
 class QMainWindow;
 class QMdiArea;
 class QMdiSubWindow;
@@ -78,6 +79,7 @@ private:
     std::unique_ptr<Private> d;
 };
 
+class PanelRail;
 class TitleBar;
 
 /** Lets the document area fill the whole main window and turns the tool bars and
@@ -133,6 +135,8 @@ private:
     void updatePanel(QWidget* panel);
     QMdiSubWindow* topDocument() const;
     void updateDocumentArea();
+    void updateRail();
+    void fixPlace(QDockWidget* dock);
     void scheduleRefresh();
     bool handleSeparator(QWidget* target, QMouseEvent* event);
     bool isFree(const QPoint& pos) const;
@@ -143,6 +147,7 @@ private:
     QPointer<QMdiArea> mdiArea;
     QPointer<QWidget> placeholder;
     QPointer<TitleBar> titleBar;
+    QPointer<PanelRail> rail;
     QHash<QObject*, std::shared_ptr<GlassBackdrop>> panels;
     QHash<QObject*, std::shared_ptr<GlassBackdrop>> popups;
     std::function<DocumentStyle(const QWidget*)> documentStyle;

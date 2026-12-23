@@ -30,6 +30,7 @@
 #include <QToolButton>
 
 #include "GlassChrome.h"
+#include "PanelRail.h"
 #include "SegmentedControl.h"
 #include "TitleBar.h"
 
@@ -249,6 +250,9 @@ GlassChrome::GlassChrome(QMainWindow* window, QMdiArea* mdiArea)
         scheduleRefresh();
     });
 
+    rail = new PanelRail(window);
+    adopt(rail);
+
     const auto children = window->findChildren<QWidget*>(Qt::FindDirectChildrenOnly);
     for (auto child : children) {
         if (isPanel(child)) {
@@ -280,7 +284,11 @@ void GlassChrome::setTitleBar(TitleBar* bar)
 
 QRect GlassChrome::contentRect() const
 {
-    return placeholder ? placeholder->geometry() : window->rect();
+    QRect rect = placeholder ? placeholder->geometry() : window->rect();
+    if (rail && rail->isNeeded()) {
+        rect.setLeft(std::min(rect.right(), rect.left() + PanelRail::railWidth + windowMargin));
+    }
+    return rect;
 }
 
 void GlassChrome::adopt(QWidget* panel)
@@ -295,7 +303,9 @@ void GlassChrome::adopt(QWidget* panel)
     // Panels stay below the title bar anyway. Hidden tabs are parked far outside the window,
     // where Qt would turn the whole distance into a margin and blow up the window.
     if (auto dock = qobject_cast<QDockWidget*>(panel); dock && !dock->titleBarWidget()) {
-        dock->setTitleBarWidget(new PanelHeader(dock));
+        auto header = new PanelHeader(dock);
+        dock->setTitleBarWidget(header);
+        connect(header, &PanelHeader::putAway, rail, &PanelRail::hidePanels);
     }
     ignoreSafeArea(panel);
     panels.insert(panel, std::make_shared<GlassBackdrop>());
@@ -393,7 +403,8 @@ void GlassChrome::updatePanel(QWidget* panel)
         }
     }
     rect.translate(panel->mapTo(window, QPoint(0, 0)));
-    backdrop->place(panel, rect, radius, isDark(panel), qobject_cast<QDockWidget*>(panel));
+    const bool dense = panel == rail || qobject_cast<QDockWidget*>(panel);
+    backdrop->place(panel, rect, radius, isDark(panel), dense);
 }
 
 QMdiSubWindow* GlassChrome::topDocument() const
@@ -409,10 +420,59 @@ QMdiSubWindow* GlassChrome::topDocument() const
     return nullptr;
 }
 
+// The panels have fixed places. An earlier version could have left them anywhere.
+void GlassChrome::fixPlace(QDockWidget* dock)
+{
+    if (dock->parentWidget() != window) {
+        // It shares a floating window with other panels.
+        if (window->isAncestorOf(dock)) {
+            window->addDockWidget(Qt::BottomDockWidgetArea, dock);
+        }
+    }
+    else if (window->dockWidgetArea(dock) == Qt::NoDockWidgetArea) {
+        // Whoever made this never meant it to have a place in the main window.
+        return;
+    }
+    constexpr auto mobile = QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable;
+    if (dock->features() & mobile) {
+        dock->setFeatures(dock->features() & ~mobile);
+    }
+    if (dock->isFloating()) {
+        dock->setFloating(false);
+    }
+}
+
+void GlassChrome::updateRail()
+{
+    if (!rail || !placeholder || !window->isVisible()) {
+        return;
+    }
+    rail->refresh();
+    if (rail->isNeeded()) {
+        QRect area = placeholder->geometry();
+        area.setWidth(PanelRail::railWidth);
+        if (rail->geometry() != area) {
+            rail->setGeometry(area);
+        }
+    }
+    if (rail->isHidden() == rail->isNeeded()) {
+        rail->setVisible(rail->isNeeded());
+        if (rail->isNeeded()) {
+            rail->raise();
+        }
+    }
+}
+
 void GlassChrome::updateDocumentArea()
 {
     if (!mdiArea) {
         return;
+    }
+    // The main window puts a panel below everything else when another one takes its place, and
+    // leaves it there when it is alone again. The documents would cover its content then.
+    const auto siblings = window->findChildren<QWidget*>(Qt::FindDirectChildrenOnly);
+    if (mdiArea->parentWidget() == window && siblings.constFirst() != mdiArea) {
+        mdiArea->lower();
     }
     // QMdiArea reserves a strip for its tabs at the bottom, although the status bar shows them.
     // Push that strip out of the free area.
@@ -480,6 +540,13 @@ void GlassChrome::refresh()
     if (titleBar && window->isVisible()) {
         titleBar->place();
     }
+    const auto docks = window->findChildren<QDockWidget*>();
+    for (auto dock : docks) {
+        if (panels.contains(dock)) {
+            fixPlace(dock);
+        }
+    }
+    updateRail();
     updateDocumentArea();
     if (window->isVisible()) {
         windowBackdrop.placeBehindWindow(window, GlassBackdrop::WindowKind::Main, 0, isDark(window));

@@ -53,7 +53,7 @@ private:
 };
 
 /** Title bar of a glass panel. Panels that share a place are offered as segments, in one row with
- * the buttons to detach and close the panel.
+ * the button to close the panel, or to hide the side bar.
  */
 class GuiExport PanelHeader: public QWidget
 {
@@ -64,23 +64,21 @@ public:
 
     /// Shows which panels share the place of this one.
     void refresh();
-    bool eventFilter(QObject* object, QEvent* event) override;
     /// Counts the panels in the order they were created.
     int number() const
     {
         return creationNumber;
     }
 
-private:
-    /// Shows the signs of both window buttons while the pointer is at one of them.
-    void lightButtons(bool on);
+Q_SIGNALS:
+    /// The user wants to have the side bar out of the way.
+    void putAway();
 
+private:
     QDockWidget* panel;
     SegmentedControl* segments;
     QLabel* title;
-    QWidget* buttons;
     QToolButton* close;
-    QToolButton* detach;
     int creationNumber;
     QList<QDockWidget*> group;
 };

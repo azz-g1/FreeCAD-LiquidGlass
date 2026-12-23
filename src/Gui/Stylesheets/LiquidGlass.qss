@@ -267,8 +267,7 @@ Gui--PanelHeader QLabel {
 }
 
 /* Round, colored buttons as in the title bars of macOS. The pointer brings out what they do:
- * red closes, green detaches or attaches. PanelHeader sets "lit" while the pointer is at one of
- * its buttons, so that both show their signs.
+ * red closes, yellow hides and shows the side bar.
  */
 QToolButton[windowButton],
 QToolButton[windowButton]:hover,
@@ -282,8 +281,7 @@ QToolButton[windowButton="close"] {
   image: url(qss:@IconsLocationFolderName/window-close.svg);
 }
 
-QToolButton[windowButton="close"]:hover,
-QToolButton[windowButton="close"][lit="true"] {
+QToolButton[windowButton="close"]:hover {
   image: url(qss:@IconsLocationFolderName/window-close-hover.svg);
 }
 
@@ -291,27 +289,45 @@ QToolButton[windowButton="close"]:pressed {
   image: url(qss:@IconsLocationFolderName/window-close-pressed.svg);
 }
 
-QToolButton[windowButton="detach"],
-QToolButton[windowButton="attach"] {
-  image: url(qss:@IconsLocationFolderName/window-detach.svg);
+QToolButton[windowButton="hide"],
+QToolButton[windowButton="show"] {
+  image: url(qss:@IconsLocationFolderName/window-hide.svg);
 }
 
-QToolButton[windowButton="detach"]:hover,
-QToolButton[windowButton="detach"][lit="true"] {
-  image: url(qss:@IconsLocationFolderName/window-detach-hover.svg);
+QToolButton[windowButton="hide"]:hover {
+  image: url(qss:@IconsLocationFolderName/window-hide-hover.svg);
 }
 
-QToolButton[windowButton="detach"]:pressed {
-  image: url(qss:@IconsLocationFolderName/window-detach-pressed.svg);
+QToolButton[windowButton="hide"]:pressed {
+  image: url(qss:@IconsLocationFolderName/window-hide-pressed.svg);
 }
 
-QToolButton[windowButton="attach"]:hover,
-QToolButton[windowButton="attach"][lit="true"] {
-  image: url(qss:@IconsLocationFolderName/window-attach-hover.svg);
+QToolButton[windowButton="show"]:hover,
+QToolButton[windowButton="show"]:focus {
+  image: url(qss:@IconsLocationFolderName/window-show-hover.svg);
 }
 
-QToolButton[windowButton="attach"]:pressed {
-  image: url(qss:@IconsLocationFolderName/window-attach-pressed.svg);
+QToolButton[windowButton="show"]:pressed {
+  image: url(qss:@IconsLocationFolderName/window-show-pressed.svg);
+}
+
+/* What is left of the side bar while it is hidden */
+Gui--PanelRail Gui--RailButton {
+  background-color: transparent;
+  border: none;
+  border-radius: 9px;
+}
+
+Gui--PanelRail Gui--RailButton:hover {
+  background-color: @GlassFillHover;
+}
+
+Gui--PanelRail Gui--RailButton:pressed {
+  background-color: @GlassFillPressed;
+}
+
+Gui--PanelRail Gui--RailButton:focus {
+  border: 2px solid @AccentColor;
 }
 
 /* The same buttons where Qt draws them: tabs and panels outside of the main window */

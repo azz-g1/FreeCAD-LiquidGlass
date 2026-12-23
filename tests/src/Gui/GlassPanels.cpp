@@ -12,9 +12,11 @@
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QStatusBar>
+#include <QTabWidget>
 #include <QTest>
 #include <QToolBar>
 
+#include <Gui/PanelRail.h>
 #include <Gui/SegmentedControl.h>
 #ifdef Q_OS_MACOS
 # include <Gui/GlassChrome.h>
@@ -110,65 +112,259 @@ private Q_SLOTS:
 
     void test_ClosedPanelLeavesTheHeader()  // NOLINT
     {
+        auto report = addPanel("Report view");
+        auto console = addPanel("Python console");
+        window->tabifyDockWidget(report, console);
+        window->show();
+        refreshHeaders();
+        QCOMPARE(segmentTexts(report), QStringList({"Report view", "Python console"}));
+        QSignalSpy triggered(console->toggleViewAction(), &QAction::triggered);
+
+        console->titleBarWidget()->findChild<QToolButton*>("panelClose")->click();
+        refreshHeaders();
+
+        QVERIFY(console->isHidden());
+        QCOMPARE(triggered.count(), 1);
+        QCOMPARE(segmentTexts(report), QStringList());
+    }
+
+    void test_OnlyOneButtonBesideTheName()  // NOLINT
+    {
+        auto model = addPanel("Model");
+        auto report = addPanel("Report view");
+        window->show();
+        refreshHeaders();
+        for (auto panel : {model, report}) {
+            const auto buttons = panel->titleBarWidget()->findChildren<QToolButton*>();
+            QCOMPARE(buttons.size(), 1);
+            QCOMPARE(buttons.constFirst()->objectName(), QStringLiteral("panelClose"));
+            QVERIFY(!buttons.constFirst()->toolTip().isEmpty());
+            panel->setFeatures(QDockWidget::DockWidgetMovable);
+        }
+        refreshHeaders();
+        // The side bar can still be hidden, because its panels come back from the rail.
+        QVERIFY(!model->titleBarWidget()->findChild<QToolButton*>("panelClose")->isHidden());
+        QVERIFY(report->titleBarWidget()->findChild<QToolButton*>("panelClose")->isHidden());
+    }
+
+    void test_RailTakesThePlaceOfHiddenPanels()  // NOLINT
+    {
+        // In another order than the one of the side bar
+        auto tasks = addPanel("Tasks");
+        auto model = addPanel("Model");
+        window->tabifyDockWidget(tasks, model);
+        Gui::PanelRail rail(window.get());
+        window->show();
+        rail.refresh();
+        QVERIFY(!rail.isNeeded());
+
+        rail.hidePanels();
+        QVERIFY(rail.isNeeded());
+        QVERIFY(model->isHidden() && tasks->isHidden());
+        QCOMPARE(railButtons(rail), QStringList({"railModel", "railTasks"}));
+
+        rail.findChild<QToolButton*>("railTasks")->click();
+        QVERIFY(!rail.isNeeded());
+        QVERIFY(!model->isHidden() && !tasks->isHidden());
+        QTRY_VERIFY(!tasks->visibleRegion().isEmpty());
+        QTRY_VERIFY(model->visibleRegion().isEmpty());
+
+        rail.hidePanels();
+        rail.findChild<QToolButton*>("railShow")->click();
+        QVERIFY(!rail.isNeeded());
+        QVERIFY(!model->isHidden() && !tasks->isHidden());
+    }
+
+    void test_RailOffersTheProperties()  // NOLINT
+    {
+        auto model = addPanel("Model");
+        auto tabs = addProperties(model);
+        auto tasks = addPanel("Tasks");
+        window->tabifyDockWidget(model, tasks);
+        Gui::PanelRail rail(window.get());
+        window->show();
+
+        rail.hidePanels();
+        QCOMPARE(
+            railButtons(rail),
+            QStringList({"railModel", "railTasks", "railView", "railData"})
+        );
+        rail.findChild<QToolButton*>("railData")->click();
+        QCOMPARE(tabs->currentIndex(), 1);
+        QTRY_VERIFY(!model->visibleRegion().isEmpty());
+
+        rail.hidePanels();
+        rail.findChild<QToolButton*>("railView")->click();
+        QCOMPARE(tabs->currentIndex(), 0);
+    }
+
+    void test_SideBarKeepsItsPlaces_data()  // NOLINT
+    {
+        QTest::addColumn<QString>("mode");
+        for (const char* mode : {"together", "floating", "right", "stacked", "hidden", "none home"}) {
+            QTest::newRow(mode) << QString::fromLatin1(mode);
+        }
+    }
+
+    void test_SideBarKeepsItsPlaces()  // NOLINT
+    {
+        QFETCH(QString, mode);
+        // In another order than the one of the side bar
+        auto tasks = addPanel("Tasks");
+        auto model = addPanel("Model");
+        window->tabifyDockWidget(tasks, model);
+        Gui::PanelRail rail(window.get());
+        window->show();
+        if (mode == "floating") {
+            tasks->setFloating(true);
+        }
+        else if (mode == "right" || mode == "hidden") {
+            window->addDockWidget(Qt::RightDockWidgetArea, tasks);
+            tasks->setHidden(mode == "hidden");
+        }
+        else if (mode == "stacked") {
+            window->addDockWidget(Qt::LeftDockWidgetArea, tasks);
+        }
+        else if (mode == "none home") {
+            window->addDockWidget(Qt::RightDockWidgetArea, tasks);
+            model->setFloating(true);
+        }
+        QCoreApplication::processEvents();
+
+        rail.refresh();
+        if (mode == "hidden") {
+            // It stays hidden, and gets its place when it appears.
+            QVERIFY(tasks->isHidden());
+            tasks->show();
+            rail.refresh();
+        }
+        for (auto panel : {model, tasks}) {
+            QVERIFY(!panel->isFloating());
+            QCOMPARE(window->dockWidgetArea(panel), Qt::LeftDockWidgetArea);
+        }
+        QCOMPARE(window->tabifiedDockWidgets(model), QList<QDockWidget*>({tasks}));
+        QVERIFY(!model->isHidden());
+        QTRY_VERIFY(!model->visibleRegion().isEmpty());
+        refreshHeaders();
+        QCOMPARE(segmentTexts(model), QStringList({"Model", "Tasks"}));
+
+        // Nothing is left to do then, and the user's choice stays.
+        tasks->raise();
+        QTRY_VERIFY(!tasks->visibleRegion().isEmpty());
+        QSignalSpy moved(tasks, &QDockWidget::dockLocationChanged);
+        rail.refresh();
+        QCoreApplication::processEvents();
+        QCOMPARE(moved.count(), 0);
+        QVERIFY(!tasks->visibleRegion().isEmpty());
+
+        // The button of a panel that was hidden elsewhere brings it to the front.
+        rail.hidePanels();
+        window->addDockWidget(Qt::RightDockWidgetArea, tasks);
+        rail.findChild<QToolButton*>("railTasks")->click();
+        QCOMPARE(window->tabifiedDockWidgets(model), QList<QDockWidget*>({tasks}));
+        QTRY_VERIFY(!tasks->visibleRegion().isEmpty());
+        QTRY_VERIFY(model->visibleRegion().isEmpty());
+    }
+
+    void test_SeparatePropertiesStayBelowTheTree()  // NOLINT
+    {
+        auto properties = addPanel("Property view");
+        auto tasks = addPanel("Tasks");
+        auto tree = addPanel("Tree view");
+        window->addDockWidget(Qt::RightDockWidgetArea, tree);
+        window->tabifyDockWidget(properties, tasks);
+        Gui::PanelRail rail(window.get());
+        window->show();
+        QCoreApplication::processEvents();
+
+        rail.refresh();
+        window->layout()->activate();
+        QCOMPARE(window->tabifiedDockWidgets(tree), QList<QDockWidget*>({tasks}));
+        QCOMPARE(window->dockWidgetArea(properties), Qt::LeftDockWidgetArea);
+        QVERIFY(window->tabifiedDockWidgets(properties).isEmpty());
+        // Tasks was in front before and stays there.
+        QTRY_VERIFY(!tasks->visibleRegion().isEmpty());
+        QTRY_VERIFY(properties->y() > tasks->geometry().bottom());
+        QCOMPARE(properties->x(), tasks->x());
+
+        QSignalSpy moved(properties, &QDockWidget::dockLocationChanged);
+        rail.refresh();
+        QCOMPARE(moved.count(), 0);
+    }
+
+    void test_PanelsCannotBeMoved()  // NOLINT
+    {
+#ifdef Q_OS_MACOS
+        auto add = [this](const QString& name, Qt::DockWidgetArea area) {
+            auto dock = new QDockWidget(name, window.get());
+            dock->setObjectName(name);
+            dock->setWidget(new QWidget);
+            if (area != Qt::NoDockWidgetArea) {
+                window->addDockWidget(area, dock);
+            }
+            return dock;
+        };
+        auto model = add("Model", Qt::LeftDockWidgetArea);
+        auto report = add("Report view", Qt::BottomDockWidgetArea);
+        auto tool = add("Tool", Qt::NoDockWidgetArea);
+        Gui::GlassChrome glass(window.get(), new QMdiArea);
+        for (auto dock : {report, tool}) {
+            // There would be no native view for the glass.
+            dock->hide();
+            dock->setFloating(true);
+        }
+        QCoreApplication::processEvents();
+
+        glass.refresh();
+
+        for (auto dock : {model, report}) {
+            QVERIFY(!dock->isFloating());
+            QCOMPARE(dock->features(), QDockWidget::DockWidgetFeatures(QDockWidget::DockWidgetClosable));
+        }
+        QCOMPARE(window->dockWidgetArea(report), Qt::BottomDockWidgetArea);
+        // This one never had a place in the window.
+        QVERIFY(tool->isFloating());
+        QVERIFY(tool->features().testFlag(QDockWidget::DockWidgetMovable));
+#else
+        QSKIP("GlassChrome is only part of the build for macOS");
+#endif
+    }
+
+    void test_PanelOpenedByACommandBringsTheOthers()  // NOLINT
+    {
         auto model = addPanel("Model");
         auto tasks = addPanel("Tasks");
         window->tabifyDockWidget(model, tasks);
+        Gui::PanelRail rail(window.get());
         window->show();
-        refreshHeaders();
-        QCOMPARE(segmentTexts(model), QStringList({"Model", "Tasks"}));
-        QSignalSpy triggered(tasks->toggleViewAction(), &QAction::triggered);
+        rail.hidePanels();
 
-        tasks->titleBarWidget()->findChild<QToolButton*>("panelClose")->click();
-        refreshHeaders();
+        tasks->show();
+        rail.refresh();
 
-        QVERIFY(tasks->isHidden());
-        QCOMPARE(triggered.count(), 1);
-        QCOMPARE(segmentTexts(model), QStringList());
+        QVERIFY(!rail.isNeeded());
+        QVERIFY(!model->isHidden());
+        QTRY_VERIFY(!tasks->visibleRegion().isEmpty());
     }
 
-    void test_DetachButtonFloatsAndDocks()  // NOLINT
+    void test_OnlyPanelsOfTheSideBarAreHidden()  // NOLINT
     {
         auto model = addPanel("Model");
+        auto report = addPanel("Report view");
         window->show();
-        auto detach = model->titleBarWidget()->findChild<QToolButton*>("panelDetach");
+        refreshHeaders();
+        auto buttonOf = [](QDockWidget* panel) {
+            return panel->titleBarWidget()->findChild<QToolButton*>("panelClose");
+        };
+        QCOMPARE(buttonOf(model)->property("windowButton").toString(), QStringLiteral("hide"));
+        QCOMPARE(buttonOf(report)->property("windowButton").toString(), QStringLiteral("close"));
+        QSignalSpy putAway(headerOf(model), &Gui::PanelHeader::putAway);
 
-        headerOf(model)->refresh();
-        QCOMPARE(detach->property("windowButton").toString(), QStringLiteral("detach"));
-        const QString detachTip = detach->toolTip();
-        detach->click();
-        QVERIFY(model->isFloating());
-        headerOf(model)->refresh();
-        QCOMPARE(detach->property("windowButton").toString(), QStringLiteral("attach"));
-        QVERIFY(detach->toolTip() != detachTip);
-        detach->click();
-        QVERIFY(!model->isFloating());
-
-        model->setFeatures(QDockWidget::DockWidgetMovable);
-        headerOf(model)->refresh();
-        QVERIFY(detach->isHidden());
-        QVERIFY(model->titleBarWidget()->findChild<QToolButton*>("panelClose")->isHidden());
-    }
-
-    void test_PointerShowsTheSignsOfBothButtons()  // NOLINT
-    {
-        auto model = addPanel("Model");
-        window->show();
-        auto header = model->titleBarWidget();
-        auto close = header->findChild<QToolButton*>("panelClose");
-        auto detach = header->findChild<QToolButton*>("panelDetach");
-        QVERIFY(close->x() < detach->x());
-        QVERIFY(!close->toolTip().isEmpty());
-
-        const QPointF at(5, 5);
-        QEnterEvent enter(at, at, at);
-        QCoreApplication::sendEvent(close->parentWidget(), &enter);
-        QVERIFY(close->property("lit").toBool());
-        QVERIFY(detach->property("lit").toBool());
-
-        QEvent leave(QEvent::Leave);
-        QCoreApplication::sendEvent(close->parentWidget(), &leave);
-        QVERIFY(!close->property("lit").toBool());
-        QVERIFY(!detach->property("lit").toBool());
+        buttonOf(model)->click();
+        QCOMPARE(putAway.count(), 1);
+        QVERIFY(!model->isHidden());
+        buttonOf(report)->click();
+        QVERIFY(report->isHidden());
     }
 
     void test_GlassTakesOverTheWindow()  // NOLINT
@@ -192,6 +388,29 @@ private Q_SLOTS:
         for (auto dock : {before, after}) {
             QVERIFY(qobject_cast<Gui::PanelHeader*>(dock->titleBarWidget()));
         }
+#else
+        QSKIP("GlassChrome is only part of the build for macOS");
+#endif
+    }
+
+    void test_DocumentsStayBelowThePanels()  // NOLINT
+    {
+#ifdef Q_OS_MACOS
+        auto dock = new QDockWidget("Model", window.get());
+        window->addDockWidget(Qt::LeftDockWidgetArea, dock);
+        auto area = new QMdiArea;
+        Gui::GlassChrome glass(window.get(), area);
+        auto lowest = [this]() {
+            return window->findChildren<QWidget*>(Qt::FindDirectChildrenOnly).constFirst();
+        };
+
+        // As the main window does with a panel that another one covers
+        dock->lower();
+        QCOMPARE(lowest(), dock);
+
+        QCoreApplication::processEvents();
+        glass.refresh();
+        QCOMPARE(lowest(), area);
 #else
         QSKIP("GlassChrome is only part of the build for macOS");
 #endif
@@ -279,6 +498,19 @@ private:
         return panel;
     }
 
+    /// Puts the tabs of the property view into \a panel.
+    static QTabWidget* addProperties(QDockWidget* panel)
+    {
+        auto tabs = new QTabWidget(panel->widget());
+        tabs->setObjectName("propertyTab");
+        for (const auto& name : {QStringLiteral("View"), QStringLiteral("Data")}) {
+            auto page = new QWidget;
+            page->setObjectName("propertyEditor" + name);
+            tabs->addTab(page, name);
+        }
+        return tabs;
+    }
+
     static Gui::PanelHeader* headerOf(const QDockWidget* panel)
     {
         return qobject_cast<Gui::PanelHeader*>(panel->titleBarWidget());
@@ -296,6 +528,18 @@ private:
     static Gui::SegmentedControl* segmentsOf(const QDockWidget* panel)
     {
         return panel->titleBarWidget()->findChild<Gui::SegmentedControl*>();
+    }
+
+    static QStringList railButtons(const Gui::PanelRail& rail)
+    {
+        QStringList names;
+        const auto buttons = rail.findChildren<Gui::RailButton*>();
+        for (auto button : buttons) {
+            if (!button->isHidden()) {
+                names << button->objectName();
+            }
+        }
+        return names;
     }
 
     /// The names of the panels offered in the header, if there is a choice.

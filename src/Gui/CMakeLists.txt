@@ -1239,6 +1239,7 @@ SET(Workbench_CPP_SRCS
     OverlayManager.cpp
     OverlayWidgets.cpp
     MenuManager.cpp
+    PanelRail.cpp
     PythonWorkbenchPyImp.cpp
     RibbonBar.cpp
     RibbonKeyboard.cpp
@@ -1261,6 +1262,7 @@ SET(Workbench_SRCS
     OverlayManager.h
     OverlayWidgets.h
     MenuManager.h
+    PanelRail.h
     RibbonBar.h
     RibbonKeyboard.h
     SegmentedControl.h
