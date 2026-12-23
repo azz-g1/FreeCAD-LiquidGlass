@@ -93,6 +93,8 @@ _COMMANDS = {
     "mesh_modify": (_MESH, "Mesh_Smoothing"),
     "mesh_boolean": (_MESH, "Mesh_Union"),
     "mesh_to_solid": ("PartWorkbench", "Part_ShapeFromMesh"),
+    "material_assign": ("PartWorkbench", "Std_SetMaterial"),
+    "measure_add": ("PartWorkbench", "Std_Measure"),
     "spreadsheet_write": ("SpreadsheetWorkbench", "Spreadsheet_CreateSheet"),
 }
 

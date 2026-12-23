@@ -31,6 +31,10 @@ unless the user wants that.
 Live building: the user can watch FreeCAD while you build. Make a model as a person would: one
 sketch or feature per call, in the order of the work, so that every step can be followed.
 
+Materials: material_search, then material_assign on the bodies. mass_properties then gives mass,
+center of mass and inertia of a part or a whole assembly, and fem_create_analysis uses the material.
+Never state a mass without naming the material; an assumed one is an assumption.
+
 Simulation: fem_create_analysis, fem_add_constraint, fem_generate_mesh, fem_solve, and
 fem_get_status after the last two until the job is done. State the assumed material, supports and
 loads with every result, and that a simulation does not replace a test.

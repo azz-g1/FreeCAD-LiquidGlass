@@ -35,6 +35,7 @@ from mcpserver import dispatcher, guards, live, protocol
 from mcpserver.guards import GuardError
 from mcpserver.tools_document import get_document, get_object
 from mcpserver.tools_inspect import resolve_target_shape
+from mcpserver.tools_material import _value
 from mcpserver.tools_sketcher import _subelement
 
 _UNITS = {"length": "mm", "force": "N", "stress": "MPa", "frequency": "Hz"}
@@ -209,7 +210,17 @@ def _change(arguments: dict, document, tool: str, mutate) -> tuple[object, dict]
 # fem_create_analysis
 
 
-def _material(arguments: dict) -> tuple[str, dict]:
+def _own_material(part) -> tuple[str, tuple] | None:
+    """Return the material that ``part`` was given, if it is enough for an analysis."""
+    material = getattr(part.getLinkedObject(True), "ShapeMaterial", None)
+    if material is None:
+        return None
+    names = ("youngs_modulus_mpa", "poisson_ratio", "density_kg_m3", "yield_strength_mpa")
+    values = tuple(_value(material, name) for name in names)
+    return None if None in values[:3] else (material.Name, values)
+
+
+def _material(arguments: dict, part) -> tuple[str, dict]:
     custom = arguments.get("custom_material")
     if custom is not None:
         if "material" in arguments:
@@ -221,6 +232,8 @@ def _material(arguments: dict) -> tuple[str, dict]:
             custom["density"],
             custom.get("yield_strength"),
         )
+    elif "material" not in arguments and (own := _own_material(part)):
+        name, values = own
     else:
         name = arguments.get("material", "steel_s235")
         values = _MATERIALS[name]
@@ -242,7 +255,7 @@ def _create_analysis(arguments: dict) -> dict:
     resolved = resolve_target_shape(document, object_name=part.Name)
     if not resolved.has_shape or not resolved.shape.Solids:
         raise GuardError("NO_SOLID", f"{part.Name} has no solid to analyse")
-    material_name, card = _material(arguments)
+    material_name, card = _material(arguments, part)
     kind = arguments.get("analysis_type", "static")
 
     def mutate():
@@ -736,8 +749,9 @@ _TOOLS = (
         _create_analysis,
         True,
         "Create a FEM analysis of one solid object: solver (CalculiX), material and an empty "
-        "mesh. The listed materials have typical values; pass custom_material for others. Next: "
-        "fem_add_constraint for supports and loads, fem_generate_mesh, fem_solve.",
+        "mesh. It uses the material from material_assign, one of the listed ones with typical "
+        "values, or custom_material. Next: fem_add_constraint for supports and "
+        "loads, fem_generate_mesh, fem_solve.",
         _schema(
             {
                 "document": _DOCUMENT,
@@ -758,7 +772,7 @@ _TOOLS = (
                 "material": {
                     "type": "string",
                     "enum": list(_MATERIALS),
-                    "description": "Defaults to steel_s235.",
+                    "description": "Defaults to the material of the object, else steel_s235.",
                 },
                 "custom_material": _schema(
                     {

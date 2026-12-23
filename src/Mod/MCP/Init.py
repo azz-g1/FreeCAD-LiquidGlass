@@ -26,6 +26,8 @@ _PROVIDER_MODULES: list[str] = [
     "mcpserver.tools_techdraw",
     "mcpserver.tools_draft",
     "mcpserver.tools_mesh",
+    "mcpserver.tools_material",
+    "mcpserver.tools_measure",
     "mcpserver.prompts",
     "mcpserver.tools_view",
     "mcpserver.tools_view_overlay",
@@ -48,6 +50,8 @@ _TEST_MODULES: list[str] = [
     "TestMcpTechDraw",
     "TestMcpDraft",
     "TestMcpMesh",
+    "TestMcpMaterial",
+    "TestMcpMeasure",
 ]
 
 

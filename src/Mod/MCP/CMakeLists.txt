@@ -14,6 +14,8 @@ SET(MCP_SRCS
     TestMcpGeoSight.py
     TestMcpIntegrationGui.py
     TestMcpLiveGui.py
+    TestMcpMaterial.py
+    TestMcpMeasure.py
     TestMcpMesh.py
     TestMcpPartAndIO.py
     TestMcpPartDesignCore.py
@@ -52,6 +54,8 @@ SET(MCP_PKG_SRCS
     mcpserver/tools_fem.py
     mcpserver/tools_inspect.py
     mcpserver/tools_io.py
+    mcpserver/tools_material.py
+    mcpserver/tools_measure.py
     mcpserver/tools_mesh.py
     mcpserver/tools_part.py
     mcpserver/tools_partdesign_core.py

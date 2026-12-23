@@ -421,6 +421,61 @@ class TestMcpShowDraftAndMesh(_LiveTestCase):
             self.call("draft_create_text", text="\u4e2d", size=10, font="Arial")
 
 
+class TestMcpShowMaterialAndMeasure(_LiveTestCase):
+    def box(self):
+        box = self.document.addObject("Part::Box", "Box")
+        box.Length = 30
+        self.document.recompute()
+        return box
+
+    def test_the_color_changes_only_if_wanted(self):
+        view = self.box().ViewObject
+        red = (1.0, 0.0, 0.0)
+        view.ShapeColor = red
+        self.call("material_assign", objects=["Box"], material="Aluminum-6061-T6")
+        self.assertEqual(view.ShapeColor[:3], red)
+        self.call(
+            "material_assign", objects=["Box"], material="Steel-S235JR", change_color=True
+        )
+        self.assertNotEqual(view.ShapeColor[:3], red)
+        self.document.undo()
+        self.assertEqual(view.ShapeColor[:3], red)
+        self.assertEqual(self.document.Box.ShapeMaterial.Name, "Aluminum-6061-T6")
+
+    def test_a_body_and_its_features_have_one_color(self):
+        body = self.document.addObject("PartDesign::Body", "Body")
+        block = body.newObject("PartDesign::AdditiveBox", "Block")
+        self.document.recompute()
+        block.ViewObject.ShapeColor = body.ViewObject.ShapeColor = (0.0, 1.0, 0.0)
+        for change_color, wanted in ((False, (0.0, 1.0, 0.0)), (True, (0.3, 0.3, 0.3))):
+            self.call(
+                "material_assign",
+                objects=["Body"],
+                material="Aluminum-6061-T6",
+                change_color=change_color,
+            )
+            for obj in (body, block):
+                for value, target in zip(obj.ViewObject.ShapeColor, wanted):
+                    self.assertAlmostEqual(value, target, 2)
+
+    def test_measurements_are_drawn_like_those_of_the_user(self):
+        self.box()
+        token = self.call("inspect_geometry", object="Box")["state_token"]
+        references = [
+            {"object": "Box", "subelement": face, "state_token": token}
+            for face in ("Face1", "Face2")
+        ]
+        name = self.call("measure_add", type="distance", references=references)["object"]
+        measurement = self.document.getObject(name)
+        self.assertTrue(measurement.ViewObject.Visibility)
+        self.assertIn("MeasureDistance", measurement.ViewObject.TypeId)
+        group = self.document.Measurements
+        self.assertEqual(group.ViewObject.TypeId, "MeasureGui::ViewProviderMeasureGroup")
+        self.assertEqual(group.Group, [measurement])
+        self.document.undo()
+        self.assertIsNone(self.document.getObject("Measurements"))
+
+
 class TestMcpShowResult(_LiveTestCase):
     """``fem_show_result`` after real jobs. The other FEM tests need no window."""
 
