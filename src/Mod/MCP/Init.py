@@ -26,6 +26,7 @@ _PROVIDER_MODULES: list[str] = [
     "mcpserver.tools_view_overlay",
 ]
 _TEST_MODULES: list[str] = [
+    "TestMcpAgents",
     "TestMcpCore",
     "TestMcpDispatch",
     "TestMcpDocument",

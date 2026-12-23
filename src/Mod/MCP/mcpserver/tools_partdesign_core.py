@@ -369,17 +369,22 @@ def _partdesign_pocket(arguments: dict) -> dict:
     return _extrude(arguments, "partdesign_pocket", "PartDesign::Pocket", subtractive=True)
 
 
-def _revolved(arguments: dict, tool: str, type_name: str, *, subtractive: bool) -> dict:
-    """Revolution or groove."""
-    profile = _profile(arguments)
+def _axis_reference(arguments: dict, profile: tuple) -> tuple:
+    """Return ``(object, subelement)`` of the axis that a sketch is turned around."""
     document, sketch, body = profile
     axis = arguments.get("axis", "V_Axis")
     if re.fullmatch(_SKETCH_AXIS, axis):
-        reference = (sketch, axis)
-    else:
-        reference = _reference(document, body, axis, arguments.get("state_token"), ("Edge",))
-        if not reference[1]:
-            _require_type(reference[0], _LINE_TYPES, "an axis; pass object:EdgeN or a datum line")
+        return sketch, axis
+    reference = _reference(document, body, axis, arguments.get("state_token"), ("Edge",))
+    if not reference[1]:
+        _require_type(reference[0], _LINE_TYPES, "an axis; pass object:EdgeN or a datum line")
+    return reference
+
+
+def _revolved(arguments: dict, tool: str, type_name: str, *, subtractive: bool) -> dict:
+    """Revolution or groove."""
+    profile = _profile(arguments)
+    reference = _axis_reference(arguments, profile)
     angle = float(arguments.get("angle", 360))
     midplane = arguments.get("midplane", False)
 
@@ -414,6 +419,44 @@ def _partdesign_revolve(arguments: dict) -> dict:
 
 def _partdesign_groove(arguments: dict) -> dict:
     return _revolved(arguments, "partdesign_groove", "PartDesign::Groove", subtractive=True)
+
+
+def _partdesign_helix(arguments: dict) -> dict:
+    profile = _profile(arguments)
+    given = tuple(name for name in ("pitch", "height", "turns") if name in arguments)
+    if len(given) != 2:
+        raise GuardError("INVALID_ARGUMENT", "a helix needs two of pitch, height and turns")
+    reference = _axis_reference(arguments, profile)
+    subtractive = arguments.get("subtractive", False)
+
+    def configure(feature) -> None:
+        feature.ReferenceAxis = (reference[0], [reference[1]])
+        feature.Mode = f"{given[0]}-{given[1]}-angle"
+        for name in given:
+            setattr(feature, name.capitalize(), float(arguments[name]))
+        feature.Angle = float(arguments.get("angle", 0))
+        feature.LeftHanded = arguments.get("left_handed", False)
+        feature.Reversed = arguments.get("reversed", False)
+
+    feature, result = _solid_feature(
+        arguments,
+        profile,
+        "partdesign_helix",
+        f"PartDesign::{'Subtractive' if subtractive else 'Additive'}Helix",
+        configure,
+        subtractive=subtractive,
+    )
+    return {
+        **result,
+        "axis": {"object": reference[0].Name, "subelement": reference[1] or None},
+        "pitch": feature.Pitch.Value,
+        "height": feature.Height.Value,
+        "turns": feature.Turns,
+        "angle": feature.Angle.Value,
+        "left_handed": feature.LeftHanded,
+        "reversed": feature.Reversed,
+        "subtractive": subtractive,
+    }
 
 
 def _partdesign_hole(arguments: dict) -> dict:
@@ -535,13 +578,14 @@ def _feature_schema(properties: dict, required: tuple[str, ...] = ()) -> dict:
     )
 
 
+_AXIS = _string(
+    "V_Axis (default), H_Axis or AxisN (construction line N) of the sketch, X_Axis, "
+    "Y_Axis or Z_Axis of the Body, a datum line, or object:EdgeN."
+)
 _REVOLVED_SCHEMA = _feature_schema(
     {
         "angle": {"type": "number", "exclusiveMinimum": 0, "maximum": 360, "default": 360},
-        "axis": _string(
-            "V_Axis (default), H_Axis or AxisN (construction line N) of the sketch, X_Axis, "
-            "Y_Axis or Z_Axis of the Body, a datum line, or object:EdgeN."
-        ),
+        "axis": _AXIS,
         "state_token": _TOKEN,
         "midplane": _MIDPLANE,
     }
@@ -624,6 +668,30 @@ _TOOLS = (
         _partdesign_groove,
         "Revolve a sketch of a Body around an axis and cut it from the solid.",
         _REVOLVED_SCHEMA,
+    ),
+    (
+        "partdesign_helix",
+        _partdesign_helix,
+        "Sweep a sketch of a Body along a helix around an axis in its plane, such as the wire of "
+        "a coil spring or a thread. Give two of pitch, height and turns; the pitch must be larger "
+        "than the profile. The profile lies beside the axis.",
+        _feature_schema(
+            {
+                "axis": _AXIS,
+                "state_token": _TOKEN,
+                "pitch": _length("Distance between two turns in mm."),
+                "height": _length("Height of the path in mm, without the size of the profile."),
+                "turns": {"type": "number", "exclusiveMinimum": 0, "maximum": 1000},
+                "angle": {
+                    "type": "number",
+                    "exclusiveMinimum": -89,
+                    "exclusiveMaximum": 89,
+                    "description": "Cone angle in deg; positive widens. Defaults to 0.",
+                },
+                "left_handed": _flag("Turn the other way."),
+                "subtractive": _flag("Cut instead of add."),
+            }
+        ),
     ),
     (
         "partdesign_hole",

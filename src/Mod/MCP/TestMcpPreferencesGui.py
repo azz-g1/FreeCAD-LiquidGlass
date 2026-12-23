@@ -438,12 +438,13 @@ class TestMcpPreferencesGui(unittest.TestCase):
             self.assertTrue(os.path.isabs(path), path)
         self.assertEqual((argv[2], argv[4]), ("--auth-file", "--runtime-file"))
 
-        # The commands of the other clients register this very command.
-        for client in (client_snippets.CLAUDE_CODE, client_snippets.CODEX, "Antigravity (agy)"):
+        # The commands of the other clients register this command and add a name.
+        names = {"Claude Code": "Claude", "Codex": "Codex", "Antigravity (agy)": "Antigravity"}
+        for client, name in names.items():
             text = client_snippets.client_snippet(client, self.manager.auth_store, 47110).text
             words = shlex.split(text)
             self.assertIn("freecad-native", words[: words.index("--")])
-            self.assertEqual(words[words.index("--") + 1 :], argv)
+            self.assertEqual(words[words.index("--") + 1 :], [*argv, "--client", name])
 
         requests = (
             {"jsonrpc": "2.0", "id": 1, "method": "tools/list"},

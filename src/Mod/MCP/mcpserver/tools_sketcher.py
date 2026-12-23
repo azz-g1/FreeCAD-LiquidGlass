@@ -79,14 +79,15 @@ _FORMS = {
     "Block": (_ONE,),
 }
 
-# type: (required fields, optional fields)
+# type: (required fields, optional fields). Every type also takes the common fields.
+_COMMON_FIELDS = ("construction", "auto_constraints")
 _GEOMETRY_FIELDS = {
     "line": (("start", "end"), ()),
-    "rectangle": (("width", "height"), ("center", "corner", "auto_constraints")),
+    "rectangle": (("width", "height"), ("center", "corner")),
     "circle": ((), ("center", "radius", "diameter")),
     "arc": (("radius", "start_angle", "end_angle"), ("center",)),
-    "slot": (("start", "end", "radius"), ("auto_constraints",)),
-    "regular_polygon": (("sides", "radius"), ("center", "rotation", "auto_constraints")),
+    "slot": (("start", "end", "radius"), ()),
+    "regular_polygon": (("sides", "radius"), ("center", "rotation")),
     "point": (("point",), ()),
     "fillet": (("first", "second", "radius"), ()),
     "external_geometry": (("reference",), ("state_token", "defining")),
@@ -326,13 +327,15 @@ def _check_fields(item: dict) -> None:
     kind = item["type"]
     required, optional = _GEOMETRY_FIELDS[kind]
     missing = [name for name in required if name not in item]
-    unknown = sorted(set(item) - {"type", "construction", *required, *optional})
+    unknown = sorted(set(item) - {"type", *_COMMON_FIELDS, *required, *optional})
     if missing or unknown:
         raise GuardError(
             "INVALID_GEOMETRY",
-            f"{kind} needs {list(required)} and accepts {list(optional)}; "
+            f"{kind} needs {list(required)} and accepts {[*optional, *_COMMON_FIELDS]}; "
             f"missing {missing}, not accepted {unknown}",
         )
+    if kind == "fillet" and not item.get("auto_constraints", True):
+        raise GuardError("INVALID_GEOMETRY", "FreeCAD always adds the constraints of a fillet")
     if kind == "circle" and ("radius" in item) == ("diameter" in item):
         raise GuardError("INVALID_GEOMETRY", "a circle needs either radius or diameter")
     if kind == "rectangle" and "center" in item and "corner" in item:
@@ -862,7 +865,11 @@ _GEOMETRY_ITEM = _schema(
         "sides": {"type": "integer", "minimum": 3, "maximum": 100},
         "first": {"type": "integer", "minimum": 0, "description": "First line of a fillet."},
         "second": {"type": "integer", "minimum": 0, "description": "Second line of a fillet."},
-        "auto_constraints": _flag("Add the constraints that keep the shape.", True),
+        "auto_constraints": _flag(
+            "Add the constraints that keep the shape of a rectangle, slot or regular polygon. "
+            "Lines, circles, arcs and points have none.",
+            True,
+        ),
         "reference": _string("External geometry: object:FaceN, object:EdgeN or object:VertexN."),
         "state_token": _TOKEN,
         "defining": _flag("External geometry that is part of the profile."),

@@ -402,6 +402,48 @@ class TestMcpSketcher(unittest.TestCase):
         arc = added["added"][1]["geometry"][0]
         self.assertEqual(self.info(sketch)["geometry"][arc]["type"], "ArcOfCircle")
 
+    def test_every_shape_takes_auto_constraints(self):
+        box = self.document.addObject("Part::Box", "Box")
+        self.document.recompute()
+        token = {"state_token": self.token(box.Name)}
+        shapes = (
+            {"type": "line", "start": [0, 0], "end": [10, 5]},
+            {"type": "circle", "radius": 5},
+            {"type": "arc", "radius": 5, "start_angle": 0, "end_angle": 90},
+            {"type": "point", "point": [1, 2]},
+            {"type": "external_geometry", "reference": f"{box.Name}:Edge1", **token},
+        )
+        for item in shapes:
+            for wanted in (True, False):
+                with self.subTest(item["type"], auto_constraints=wanted):
+                    sketch = self.ok("create_sketch", support=f"{box.Name}:Face6", **token)[
+                        "sketch"
+                    ]
+                    added = self.ok(
+                        "sketch_add_geometry",
+                        sketch=sketch,
+                        geometry=[{**item, "auto_constraints": wanted}],
+                    )
+                    self.assertEqual(len(added["added"][0]["geometry"]), 1)
+                    self.assertEqual(added["added"][0]["constraints"], [])
+
+        rectangle = {"type": "rectangle", "width": 20, "height": 10}
+        fillet = {"type": "fillet", "first": 0, "second": 1, "radius": 2}
+        sketch = self.ok("create_sketch")["sketch"]
+        self.ok("sketch_add_geometry", sketch=sketch, geometry=[rectangle])
+        before = self.state()
+        # FreeCAD always constrains a fillet, so leaving that out is not possible.
+        self.refused(
+            "INVALID_GEOMETRY",
+            "sketch_add_geometry",
+            sketch=sketch,
+            geometry=[{**fillet, "auto_constraints": False}],
+        )
+        self.assertEqual(self.state(), before)
+        self.ok(
+            "sketch_add_geometry", sketch=sketch, geometry=[{**fillet, "auto_constraints": True}]
+        )
+
     def test_report_of_a_reopened_document(self):
         sketch = self.ok("create_sketch")["sketch"]
         self.ok(

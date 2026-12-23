@@ -167,7 +167,7 @@ class _LiveTestCase(unittest.TestCase):
         config.save_settings(config.Settings(live_step_msec=100, **changes))
 
     def look(self):
-        pointer = live._pointer_widget
+        pointer = live._pointers.get(None)
         editing = FreeCADGui.getDocument(self.document.Name).getInEdit()
         sketch = self.document.getObject("Plate")
         pad = self.document.getObject("Pad")
@@ -234,6 +234,41 @@ class TestMcpLiveBuild(_LiveTestCase):
         self.assertTrue(facing and facing[-1], facing)
         self.assertTrue(drawn[-1], "the editor did not show the new geometry")
 
+    def test_a_part_under_the_ribbon_is_brought_out(self):
+        body = self.build()
+        view = FreeCADGui.getDocument(self.document.Name).activeView()
+        camera = view.getCameraNode()
+        corners = live._corners(body.Shape)
+        up = view.getCameraOrientation().multVec(FreeCAD.Vector(0, 1, 0))
+        top = max(corners, key=lambda point: point.dot(up))
+        # Move the part up in the view until its top is almost at the edge.
+        for _ in range(200):
+            position = FreeCAD.Vector(*camera.position.getValue().getValue())
+            camera.position.setValue(*(position - up * camera.height.getValue() * 0.01))
+            if view.getPointOnViewport(top)[1] > view.getSize()[1] * 0.96:
+                break
+        self.assertTrue(all(live._in_window(view, point) for point in corners))
+        if all(live._uncovered(view, point) for point in corners):
+            self.skipTest("nothing lies over the view here")
+        with live.tool_call(_context()):
+            live._aim(view, corners)
+            self.assertTrue(all(live._uncovered(view, point) for point in corners))
+
+            # What can be seen already stays where it is.
+            before = camera.position.getValue().getValue()
+            live._aim(view, corners)
+            self.assertEqual(camera.position.getValue().getValue(), before)
+
+    def test_a_copy_is_brought_into_view(self):
+        body = self.build()
+        view = FreeCADGui.getDocument(self.document.Name).activeView()
+        place = FreeCAD.Vector(5000, 0, 0)
+        self.assertIsNone(live._in_window(view, place))
+        self.seen.clear()
+        self.call("copy_object", object=body.Name, placements=[{"position": list(place)}])
+        self.assertIsNotNone(live._in_window(view, place))
+        self.assertTrue(any(step["caption"] for step in self.seen))
+
     def test_the_user_sees_every_step(self):
         self.assert_right(self.build())
         self.assertEqual(FreeCADGui.activeWorkbench().name(), "PartDesignWorkbench")
@@ -246,7 +281,7 @@ class TestMcpLiveBuild(_LiveTestCase):
         captions = {step["caption"] for step in self.seen} - {None}
         self.assertIn("rectangle", captions)
         self.assertGreater(len(captions), 3, captions)
-        _pump(lambda: not live._pointer_widget.isVisible(), 5)
+        _pump(lambda: not live._pointers[None].isVisible(), 5)
 
     def test_undo_takes_back_one_whole_step(self):
         self.build()

@@ -19,7 +19,7 @@ import weakref
 import FreeCAD
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from mcpserver import lifecycle
+from mcpserver import agents, lifecycle
 
 translate = FreeCAD.Qt.translate
 
@@ -129,6 +129,10 @@ class StatusIndicator(QtWidgets.QAbstractButton):
         status = manager.status()
         menu = QtWidgets.QMenu(self)
         menu.addAction(self.toolTip().splitlines()[0]).setEnabled(False)
+        if status["state"] == lifecycle.STATE_RUNNING:
+            for agent in agents.team.present():
+                if agent.id is not None:
+                    self._add_agent(menu, agent)
         menu.addSeparator()
         if status["state"] == lifecycle.STATE_RUNNING:
             if status["paused"]:
@@ -141,6 +145,25 @@ class StatusIndicator(QtWidgets.QAbstractButton):
         menu.addSeparator()
         menu.addAction(translate(_CONTEXT, "MCP Preferences…"), self._open_preferences)
         return menu
+
+    @staticmethod
+    def _add_agent(menu: QtWidgets.QMenu, agent) -> None:
+        """Name an agent that is at work, with the color of its pointer."""
+        picture = QtGui.QPixmap(32, 32)
+        picture.setDevicePixelRatio(2)
+        picture.fill(QtCore.Qt.transparent)
+        painter = QtGui.QPainter(picture)
+        painter.setRenderHint(QtGui.QPainter.Antialiasing)
+        painter.setPen(QtCore.Qt.NoPen)
+        painter.setBrush(QtGui.QColor(agent.color))
+        painter.drawEllipse(3, 3, 10, 10)
+        painter.end()
+        icon = QtGui.QIcon(picture)
+        # The menu would show the picture of a disabled entry in gray.
+        icon.addPixmap(picture, QtGui.QIcon.Disabled)
+        entry = menu.addAction(icon, agent.name)
+        entry.setEnabled(False)
+        entry.setIconVisibleInMenu(True)
 
     def _open_menu(self) -> None:
         menu = self.create_menu()

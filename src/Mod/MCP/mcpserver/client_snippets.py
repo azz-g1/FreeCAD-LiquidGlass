@@ -26,8 +26,9 @@ CLAUDE_CODE = "Claude Code"
 CODEX = "Codex"
 ANTIGRAVITY = "Antigravity (agy)"
 CLAUDE_DESKTOP = "Claude Desktop"
+TEAM = "All three (for OCH)"
 HTTP = "HTTP (env var)"
-CLIENTS = (CLAUDE_CODE, CODEX, ANTIGRAVITY, CLAUDE_DESKTOP, HTTP)
+CLIENTS = (CLAUDE_CODE, CODEX, ANTIGRAVITY, TEAM, CLAUDE_DESKTOP, HTTP)
 
 # The command that registers a stdio server, without the server command itself.
 _STDIO_PREFIXES = {
@@ -35,6 +36,8 @@ _STDIO_PREFIXES = {
     CODEX: ("codex", "mcp", "add", SERVER_NAME, "--"),
     ANTIGRAVITY: ("agy", "mcp", "add", SERVER_NAME, "--"),
 }
+# The names that FreeCAD shows at the pointers of these agents.
+_NAMES = {CLAUDE_CODE: "Claude", CODEX: "Codex", ANTIGRAVITY: "Antigravity"}
 
 
 class Snippet(NamedTuple):
@@ -112,7 +115,7 @@ def client_snippet(client: str, auth_store: config.AuthStore, port: int) -> Snip
     """
     if client == HTTP:
         return _commands_snippet(http_commands(port))
-    if client != CLAUDE_DESKTOP and client not in _STDIO_PREFIXES:
+    if client not in CLIENTS:
         raise ValueError(f"unknown client {client!r}")
     argv = bridge_argv(auth_store)
     if argv is None:
@@ -124,4 +127,8 @@ def client_snippet(client: str, auth_store: config.AuthStore, port: int) -> Snip
     if client == CLAUDE_DESKTOP:
         server = {"command": argv[0], "args": argv[1:]}
         return Snippet(json.dumps({"mcpServers": {SERVER_NAME: server}}, indent=2), (), True)
-    return _commands_snippet((_STDIO_PREFIXES[client] + tuple(argv),))
+    # OCH starts the three command-line agents with the setup that each has for itself.
+    chosen = tuple(_STDIO_PREFIXES) if client == TEAM else (client,)
+    return _commands_snippet(
+        tuple((*_STDIO_PREFIXES[name], *argv, "--client", _NAMES[name]) for name in chosen)
+    )

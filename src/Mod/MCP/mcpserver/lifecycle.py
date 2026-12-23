@@ -12,7 +12,7 @@ import os
 
 from PySide6 import QtCore
 
-from mcpserver import config, dispatcher, protocol, transport_http
+from mcpserver import agents, config, dispatcher, live, protocol, transport_http
 
 STATE_STOPPED = "stopped"
 STATE_RUNNING = "running"
@@ -106,6 +106,7 @@ class MCPServerManager:
             "busy": busy,
             "paused": self._state == STATE_RUNNING and self._dispatcher.paused,
             "activity": self._activity(busy),
+            "agents": [agent.name for agent in agents.team.present()],
             "protocol_versions": list(protocol.SUPPORTED_PROTOCOL_VERSIONS),
         }
 
@@ -180,6 +181,7 @@ class MCPServerManager:
             if self._dispatcher is None:
                 self._dispatcher = dispatcher.QtMainThreadDispatcher(self.auth_store)
                 self._dispatcher.on_activity = self._notify
+                self._dispatcher.on_waiting = live.approach
             self._server = transport_http.McpHttpServer(
                 protocol.McpProtocolEngine(tools, resources, prompts),
                 tools,

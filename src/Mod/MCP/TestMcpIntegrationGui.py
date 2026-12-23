@@ -359,13 +359,17 @@ class TestMcpIntegration(unittest.TestCase):
         self.assertEqual(reply["result"]["protocolVersion"], _LEGACY, reply)
 
     def ok(self, client, tool, /, **arguments):
-        """Return the ``structuredContent`` of a successful call."""
+        """Return the ``structuredContent`` of a successful call.
+
+        What it tells about the work of the other client differs between the two.
+        """
         result = client.call(tool, **arguments)
         self.assertFalse(result["isError"], f"{tool}: {result['content']}")
         (text,) = result["content"]
         self.assertEqual(text["type"], "text")
         self.assertEqual(json.loads(text["text"]), result["structuredContent"])
-        return result["structuredContent"]
+        content = result["structuredContent"]
+        return {name: content[name] for name in content if name != "work_of_others"}
 
     def refused(self, client, code, tool, /, **arguments):
         result = client.call(tool, **arguments)
@@ -790,7 +794,7 @@ class TestMcpIntegration(unittest.TestCase):
         self.assert_plate(plate, (50, 35, 10), 8)
 
         for client in (a, b, a, b):
-            self.ok(client, "undo", document=plate.document)
+            self.ok(client, "undo", document=plate.document, of_others=True)
         self.assertEqual(document.RedoCount, 4)
         self.assert_plate(plate, (40, 30, 8), 6)
         before = _document_state(document, plate.body)
@@ -806,7 +810,7 @@ class TestMcpIntegration(unittest.TestCase):
         self.assertEqual(document.RedoCount, 4)
         self.assertEqual(_document_state(document, plate.body), before)
         for client in (b, a, b, a):
-            self.ok(client, "redo", document=plate.document)
+            self.ok(client, "redo", document=plate.document, of_others=True)
         self.assertEqual(document.RedoCount, 0)
         _, topology, _ = self.assert_plate(plate, (50, 35, 10), 8)
 

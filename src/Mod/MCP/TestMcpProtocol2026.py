@@ -149,7 +149,9 @@ class _TestCase(unittest.TestCase):
                 },
             )
             response = connection.getresponse()
-            self.assertIsNone(response.headers["Mcp-Session-Id"])
+            # Only the handshake of 2025-11-25 hands out an id. 2026-07-28 has none.
+            if message.get("method") != "initialize":
+                self.assertIsNone(response.headers["Mcp-Session-Id"])
             data = response.read()
             return response.status, json.loads(data) if data else None
         finally:

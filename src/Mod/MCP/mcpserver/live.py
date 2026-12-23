@@ -2,8 +2,8 @@
 
 """Show the work of an MCP client in the window while it happens.
 
-A pointer drawn inside the main window goes to the tool that is used and then to
-the result, a sketch is open in its editor while it is drawn, and a new solid
+Each agent has a pointer with its name and color, drawn inside the main window. It goes
+to the tool that is used and then to the result, a sketch is open in its editor while it is drawn, and a new solid
 grows to its size. The pointer is a picture: the mouse of the user never moves,
 and the buttons are not pressed. The model is made by the tool itself.
 
@@ -24,13 +24,15 @@ import functools
 import math
 import time
 
-from mcpserver import config
+from mcpserver import agents, config
 
 MAX_SECONDS = 6.0
 # What one frame may cost before the growing of a solid is left out.
 _MAX_FRAME_SECONDS = 0.15
 _GROW_FRAMES = 8
 _HIDE_AFTER_MSEC = 1500
+# With several agents the pointers stay, to show who is working where.
+_REST_MSEC = 30000
 # The camera of the isometric view, as a quaternion.
 _ISOMETRIC = (0.424708, 0.17592, 0.339851, 0.820473)
 
@@ -48,6 +50,7 @@ _COMMANDS = {
     "partdesign_hole": (_PART_DESIGN, "PartDesign_Hole"),
     "partdesign_revolve": (_PART_DESIGN, "PartDesign_Revolution"),
     "partdesign_groove": (_PART_DESIGN, "PartDesign_Groove"),
+    "partdesign_helix": (_PART_DESIGN, "PartDesign_AdditiveHelix"),
     "partdesign_fillet": (_PART_DESIGN, "PartDesign_Fillet"),
     "partdesign_chamfer": (_PART_DESIGN, "PartDesign_Chamfer"),
     "partdesign_thickness": (_PART_DESIGN, "PartDesign_Thickness"),
@@ -57,6 +60,7 @@ _COMMANDS = {
     "partdesign_boolean": (_PART_DESIGN, "PartDesign_Boolean"),
     "part_create_primitive": ("PartWorkbench", "Part_Primitives"),
     "part_boolean": ("PartWorkbench", "Part_Boolean"),
+    "copy_object": (_PART_DESIGN, "Std_LinkMake"),
     "fem_create_analysis": (_FEM, "FEM_Analysis"),
     "fem_add_constraint": (_FEM, "FEM_ConstraintForce"),
     "fem_generate_mesh": (_FEM, "FEM_MeshGmshFromShape"),
@@ -67,7 +71,7 @@ _COMMANDS = {
 # When showing must end, as time.monotonic(), or None outside of a tool call.
 _ends: float | None = None
 _step_sec = 0.0
-_pointer_widget = None
+_pointers: dict[str | None, object] = {}  # by the id of the agent
 
 
 def _harmless(result=None):
@@ -157,7 +161,7 @@ def _wait(seconds: float) -> None:
 # The pointer
 
 
-def _create_pointer(window):
+def _create_pointer(window, agent):
     from PySide6 import QtCore, QtGui, QtWidgets
 
     class Pointer(QtWidgets.QWidget):
@@ -171,48 +175,143 @@ def _create_pointer(window):
             self.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents)
             self.setAttribute(QtCore.Qt.WA_NoSystemBackground)
             self.setFocusPolicy(QtCore.Qt.NoFocus)
+            self.color = QtGui.QColor(agent.color)
+            self._name = ""
             self._caption = ""
+            self._row = 0
             self.hiding = QtCore.QTimer(self)
             self.hiding.setSingleShot(True)
             self.hiding.timeout.connect(self.hide)
+            self.approaching = QtCore.QPropertyAnimation(self, b"pos", self)
+            self.approaching.setEasingCurve(QtCore.QEasingCurve.InOutSine)
+            self.approaching.finished.connect(self.make_room)
             self.hide()
 
         def caption(self) -> str:
             return self._caption
 
-        def say(self, text: str) -> None:
+        def name(self) -> str:
+            return self._name
+
+        def _bold(self):
+            font = self.font()
+            font.setBold(True)
+            return font
+
+        def say(self, text: str, name: str = "") -> None:
+            self._name = name
             self._caption = text
+            self._fit()
+
+        def _name_width(self) -> int:
+            if not self._name:
+                return 0
+            return QtGui.QFontMetrics(self._bold()).horizontalAdvance(self._name) + 7
+
+        def _fit(self) -> None:
             metrics = self.fontMetrics()
-            self.resize(metrics.horizontalAdvance(text) + 42, metrics.height() + 32)
+            width = metrics.horizontalAdvance(self._caption) + self._name_width()
+            self.resize(width + 42, (self._row + 1) * (metrics.height() + 11) + 21)
             self.update()
+
+        def bubble(self):
+            """The place of the caption, in the coordinates of this widget."""
+            height = self.fontMetrics().height() + 8
+            top = 21 + self._row * (height + 3)
+            return QtCore.QRectF(17, top, self.width() - 18, height)
+
+        def make_room(self) -> None:
+            """Put the caption below those of other pointers that are in its way."""
+            others = [
+                other.bubble().toRect().translated(other.pos())
+                for other in _pointers.values()
+                if other is not self and other.isVisible()
+            ]
+            row = self._row
+            for self._row in range(len(others) + 1):
+                place = self.bubble().toRect().translated(self.pos())
+                if not any(place.intersects(other) for other in others):
+                    break
+            if self._row != row:
+                self._fit()
 
         def paintEvent(self, event) -> None:
             painter = QtGui.QPainter(self)
             painter.setRenderHint(QtGui.QPainter.Antialiasing)
-            if self._caption:
-                height = self.fontMetrics().height() + 8
-                bubble = QtCore.QRectF(17, 21, self.width() - 18, height)
+            if self._caption or self._name:
+                bubble = self.bubble()
                 painter.setPen(QtCore.Qt.NoPen)
-                painter.setBrush(QtGui.QColor(20, 110, 230, 235))
-                painter.drawRoundedRect(bubble, height / 2, height / 2)
+                painter.setBrush(self.color)
+                painter.drawRoundedRect(bubble, bubble.height() / 2, bubble.height() / 2)
                 painter.setPen(QtCore.Qt.white)
-                painter.drawText(bubble, QtCore.Qt.AlignCenter, self._caption)
+                text = bubble.adjusted(12, 0, 0, 0)
+                align = QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter
+                if self._name:
+                    painter.setFont(self._bold())
+                    painter.drawText(text, align, self._name)
+                    painter.setFont(self.font())
+                    text.adjust(self._name_width(), 0, 0, 0)
+                painter.drawText(text, align, self._caption)
             painter.setPen(QtGui.QPen(QtCore.Qt.white, 1.4))
-            painter.setBrush(QtGui.QColor(20, 110, 230))
+            painter.setBrush(self.color)
             painter.drawPolygon(QtGui.QPolygonF([QtCore.QPointF(*p) for p in self._arrow]))
 
     return Pointer()
 
 
-def _pointer():
-    global _pointer_widget
-    if _pointer_widget is None:
+def _pointer(agent=None):
+    """Return the pointer of ``agent``, or of the one that is working."""
+    agent = agent or agents.current()
+    pointer = _pointers.get(agent.id)
+    if pointer is None:
         import FreeCADGui
 
         window = FreeCADGui.getMainWindow()
-        _pointer_widget = _create_pointer(window)
-        _pointer_widget.move(window.rect().center())
-    return _pointer_widget
+        pointer = _pointers[agent.id] = _create_pointer(window, agent)
+        pointer.move(window.rect().center())
+        # A client that runs once per task has a new id each time.
+        present = {other.id for other in agents.team.present()} | {agent.id}
+        for gone in [other for other in _pointers if other not in present]:
+            _pointers.pop(gone).deleteLater()
+    return pointer
+
+
+def _say(text: str) -> None:
+    agent = agents.current()
+    _pointer().say(text, "" if agent.id is None else agent.name)
+
+
+@_harmless()
+def approach(context) -> None:
+    """Send the pointer of an agent, whose request waits for another one, to its tool.
+
+    Returns at once: the pointer moves while the other tool shows its work.
+    """
+    import FreeCAD
+
+    if not FreeCAD.GuiUp or context.tool_name not in _COMMANDS:
+        return
+    settings = config.load_settings()
+    agent = agents.team.arrive(context.agent_id)
+    if not settings.live_build or agent.id == agents.current().id:
+        return
+    document = context.target_doc_name
+    if FreeCAD.ActiveDocument is None or document not in (None, FreeCAD.ActiveDocument.Name):
+        return
+    title, place = _command_place(_COMMANDS[context.tool_name][1])
+    pointer = _pointer(agent)
+    pointer.hiding.start(_REST_MSEC)  # the request could time out before its turn
+    pointer.say(f"{title or context.tool_name} …", "" if agent.id is None else agent.name)
+    pointer.show()
+    pointer.raise_()
+    if place is None:  # the button belongs to another workbench
+        pointer.make_room()
+        return
+    pointer.approaching.stop()
+    pointer.approaching.setDuration(settings.live_step_msec * 2)
+    pointer.approaching.setStartValue(pointer.pos())
+    pointer.approaching.setEndValue(place)
+    pointer.approaching.start()
 
 
 def _animate(step, seconds: float) -> None:
@@ -227,12 +326,16 @@ def _animate(step, seconds: float) -> None:
 def _glide(target, seconds: float) -> None:
     """Move the tip of the pointer to ``target``, a QPoint in the main window."""
     pointer = _pointer()
+    pointer.approaching.stop()
     pointer.hiding.stop()
     pointer.show()
     pointer.raise_()
     start = pointer.pos()
     _animate(lambda part: pointer.move(start + (target - start) * part), seconds)
     pointer.move(target)
+    for other in (pointer, *_pointers.values()):
+        if other.isVisible():  # there can be room again where this one was
+            other.make_room()
 
 
 def _in_window(view, point):
@@ -250,6 +353,18 @@ def _in_window(view, point):
         round(x * area.width() / width), round((height - y) * area.height() / height)
     )
     return area.mapTo(FreeCADGui.getMainWindow(), local)
+
+
+def _uncovered(view, point) -> bool:
+    """Return whether ``point`` is in the view and no panel or ribbon lies over it."""
+    import FreeCADGui
+
+    place = _in_window(view, point)
+    if place is None:
+        return False
+    area = view.graphicsView()
+    top = FreeCADGui.getMainWindow().childAt(place)
+    return top is None or top is area or area.isAncestorOf(top)
 
 
 def _command_place(command: str):
@@ -273,6 +388,16 @@ def _command_place(command: str):
     return title, None
 
 
+def _beside_others():
+    """Return how far the working agent stays from a place that belongs to no tool."""
+    from PySide6 import QtCore
+
+    ids = [agent.id for agent in agents.team.present()]
+    if agents.current().id not in ids:
+        return QtCore.QPoint()
+    return QtCore.QPoint(0, round((ids.index(agents.current().id) - (len(ids) - 1) / 2) * 60))
+
+
 # ---------------------------------------------------------------------------
 # Used by the tools
 
@@ -290,11 +415,12 @@ def announce(document, tool: str) -> None:
         FreeCADGui.activateWorkbench(workbench)
         _wait(0.05)
     title, place = _command_place(command)
-    _pointer().say(title or tool)
+    _say(title or tool)
     if place is None:
         # The button is in a menu or hidden: do not point at another one.
         window = FreeCADGui.getMainWindow()
         place = view.graphicsView().mapTo(window, view.graphicsView().rect().center())
+        place += _beside_others()
     _glide(place, _step_sec)
     _wait(_step_sec / 3)
 
@@ -319,7 +445,7 @@ def _open_editor(sketch) -> bool:
     gui_document = FreeCADGui.getDocument(sketch.Document.Name)
     if FreeCADGui.Control.activeDialog() or gui_document.getInEdit() is not None:
         return False
-    _pointer().say(sketch.Label)
+    _say(sketch.Label)
     gui_document.setEdit(sketch.Name)
     if gui_document.getInEdit() is None:
         return False
@@ -344,7 +470,7 @@ def drawn(sketch, kind: str, numbers: list) -> None:
     if view is None:
         return
     sketch.solve()  # the editor draws new geometry only then, as after its own tools
-    _pointer().say(kind.replace("_", " "))
+    _say(kind.replace("_", " "))
     placement = sketch.getGlobalPlacement()
     turn = None if _turned(view, placement.Rotation) else placement.Rotation
     _aim(view, [placement.multVec(point) for point in _extent(sketch)], turn)
@@ -377,14 +503,14 @@ def _extent(sketch) -> list:
 def _aim(view, points: list, turn=None) -> None:
     """Move the camera until ``points`` are well in the view, and to the rotation ``turn``.
 
-    Nothing happens if they are in the view already and there is no ``turn``.
+    Nothing happens if all can be seen already and there is no ``turn``.
     """
     import FreeCAD
 
     camera = view.getCameraNode()
     if not points or not hasattr(camera, "height"):  # a perspective has none
         return
-    if turn is None and None not in [_in_window(view, point) for point in points]:
+    if turn is None and all(_uncovered(view, point) for point in points):
         return
     start = view.getCameraOrientation()
     end = turn or start
@@ -517,9 +643,11 @@ def reveal(document, created: set) -> None:
     shapes = [
         obj.Shape
         for obj in document.Objects
-        if obj.Name in created and obj.isDerivedFrom("Part::Feature") and not obj.Shape.isNull()
+        if obj.Name in created
+        and (obj.isDerivedFrom("Part::Feature") or obj.isDerivedFrom("App::Link"))
+        and getattr(obj, "Shape", None)
     ]
-    shapes = [shape for shape in shapes if shape.Solids]
+    shapes = [shape for shape in shapes if not shape.isNull() and shape.Solids]
     if shapes:
         _frame(document, shapes[-1])
         place = _in_window(view, shapes[-1].BoundBox.Center)
@@ -530,5 +658,7 @@ def reveal(document, created: set) -> None:
 
 @_harmless()
 def _hide_later() -> None:
-    if _pointer_widget is not None:
-        _pointer_widget.hiding.start(_HIDE_AFTER_MSEC)
+    pointer = _pointers.get(agents.current().id)
+    if pointer is not None:
+        alone = len(agents.team.present()) < 2
+        pointer.hiding.start(_HIDE_AFTER_MSEC if alone else _REST_MSEC)

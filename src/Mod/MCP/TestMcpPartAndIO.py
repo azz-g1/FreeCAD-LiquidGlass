@@ -32,6 +32,7 @@ from mcpserver import (
 
 _PART_TOOLS = {"part_boolean", "part_create_primitive", "part_modify"}
 _OBJECT_TOOLS = {
+    "copy_object",
     "create_varset",
     "set_appearance",
     "set_object_properties",
@@ -278,6 +279,40 @@ class TestMcpPartAndIO(unittest.TestCase):
         result = self.call("part_create_primitive", type="Sphere", angle1=-200)
         self.assertTrue(result["isError"])
         self.assertIsNone(self.object("Sphere001"))
+
+    def test_copies_follow_the_original(self):
+        body = self.document.addObject("PartDesign::Body", "Piston")
+        box = self.document.addObject("PartDesign::AdditiveBox", "Crown")
+        body.addObject(box)
+        box.Length = box.Width = box.Height = 10
+        self.document.recompute()
+        undo = self.document.UndoCount
+        result = self.ok(
+            "copy_object",
+            object="Piston",
+            placements=[
+                {"position": [50, 0, 0]},
+                {"position": [100, 0, -5], "yaw_pitch_roll": [0, 0, 180]},
+            ],
+        )
+        self.assertEqual(self.document.UndoCount, undo + 1)
+        names = [copy["object"] for copy in result["copies"]]
+        self.assertEqual(len(set(names)), 2)
+        for name, corner in zip(names, ((50, 0, 0), (100, -10, -15))):
+            bounds = Part.getShape(self.document.getObject(name)).BoundBox
+            for value, wanted in zip((bounds.XMin, bounds.YMin, bounds.ZMin), corner):
+                self.assertAlmostEqual(value, wanted)
+        box.Height = 20
+        self.document.recompute()
+        copied = Part.getShape(self.document.getObject(names[0]))
+        self.assertAlmostEqual(copied.Volume, 2000)
+        self.ok("inspect_geometry", object=names[0])
+
+        self.refused("INVALID_ARGUMENT", "copy_object", object=names[0], placements=[{}])
+        self.refused("INSIDE_BODY", "copy_object", object="Crown", placements=[{}])
+        self.document.undo()
+        self.document.undo()
+        self.assertIsNone(self.document.getObject(names[0]))
 
     def test_other_booleans(self):
         first = self.box(10, 10, 10)

@@ -4,8 +4,12 @@
 
 ``POST /mcp`` carries one JSON-RPC message and is answered with
 ``application/json``, or with ``202`` and no body when there is nothing to
-answer. There are no sessions and no server-sent events, so every other method
-is ``405``.
+answer. There are no server-sent events, so every other method is ``405``.
+
+``initialize`` is answered with an ``Mcp-Session-Id``. It only tells the clients
+apart, see ``agents``: the server keeps no state that a request depends on, and one
+without the header, or with an unknown one, is served all the same. ``DELETE`` with
+the header says that the client is done.
 
 Every request must name this server in ``Host``, must not come from a web page of
 another origin, and must carry the bearer token. All of that is checked before
@@ -33,7 +37,7 @@ import threading
 import time
 from collections.abc import Callable
 
-from mcpserver import config, protocol
+from mcpserver import agents, config, protocol
 
 MAX_BODY_BYTES = 4 * 1024 * 1024
 
@@ -56,6 +60,7 @@ _LOGGED_METHODS = frozenset(
 )
 
 # The methods that need Mcp-Name, and the parameter it mirrors.
+_SESSION_HEADER = "Mcp-Session-Id"
 _NAMED_METHODS = {"tools/call": "name", "resources/read": "uri", "prompts/get": "name"}
 _HEADER_TEXT = re.compile(r"[\t -~]*")
 _BASE64_PREFIX = "=?base64?"
@@ -212,6 +217,9 @@ class _RequestHandler(http.server.BaseHTTPRequestHandler):
             return self._reject(401, {"WWW-Authenticate": "Bearer"})
         if self.path != config.ENDPOINT_PATH:
             return self._reject(404)
+        if self.command == "DELETE" and (agent_id := self._agent_id()) is not None:
+            agents.team.leave(agent_id)
+            return self._reject(200)
         if self.command != "POST":
             return self._reject(405, {"Allow": "POST"})
 
@@ -249,6 +257,9 @@ class _RequestHandler(http.server.BaseHTTPRequestHandler):
             return None
         value = values[0].strip(" \t")
         return value if _HEADER_TEXT.fullmatch(value) else None
+
+    def _agent_id(self) -> str | None:
+        return agents.valid_id(self._header_value(_SESSION_HEADER))
 
     def _check_request_metadata(self, request: dict) -> None:
         """Raise ``McpError`` unless a 2026-07-28 request can be run."""
@@ -327,7 +338,19 @@ class _RequestHandler(http.server.BaseHTTPRequestHandler):
         if stateless or header == protocol.STATELESS_PROTOCOL_VERSION:
             version = protocol.STATELESS_PROTOCOL_VERSION
         owner.log(f"{version} request: {label}")
-        response = owner.dispatch(payload, method, token, token_version, version)
+        agent_id = self._agent_id()
+        headers = None
+        if agent_id is None and stateless:
+            info = protocol.request_meta(request).get(protocol.META_CLIENT_INFO)
+            agent_id = agents.shared_id(info.get("name")) if isinstance(info, dict) else None
+        elif agent_id is None and is_request and method == "initialize":
+            params = request.get("params")
+            info = params.get("clientInfo") if isinstance(params, dict) else None
+            agent_id = agents.make_id(info.get("name") if isinstance(info, dict) else None)
+            headers = {_SESSION_HEADER: agent_id}
+        if is_request and agent_id is not None:
+            agents.team.arrive(agent_id)
+        response = owner.dispatch(payload, method, token, token_version, version, agent_id)
         if response is None:
             return self._reply(202)
         # Only a message that is not valid JSON-RPC has no id to answer to.
@@ -335,7 +358,7 @@ class _RequestHandler(http.server.BaseHTTPRequestHandler):
             response.get("id") is None
             and response.get("error", {}).get("code") == protocol.INVALID_REQUEST
         )
-        self._reply(400 if invalid else 200, response)
+        self._reply(400 if invalid else 200, response, headers)
 
 
 class McpHttpServer:
@@ -414,6 +437,7 @@ class McpHttpServer:
         token: str,
         token_version: int,
         protocol_version: str,
+        agent_id: str | None,
     ) -> protocol.RequestContext:
         params = payload.get("params") if isinstance(payload, dict) else None
         params = params if isinstance(params, dict) else {}
@@ -438,6 +462,7 @@ class McpHttpServer:
             target_doc_name=document,
             deadline=time.monotonic() + self._request_timeout_sec,
             protocol_version=protocol_version,
+            agent_id=agent_id,
         )
 
     def dispatch(
@@ -447,9 +472,12 @@ class McpHttpServer:
         token: str,
         token_version: int,
         protocol_version: str = protocol.PROTOCOL_VERSION,
+        agent_id: str | None = None,
     ) -> dict | None:
         """Give one authenticated message to the engine."""
-        context = self._context(payload, method, token, token_version, protocol_version)
+        context = self._context(
+            payload, method, token, token_version, protocol_version, agent_id
+        )
 
         def run():
             return self._engine.handle(payload, context)

@@ -45,12 +45,13 @@ STATELESS_PROTOCOL_VERSION = "2026-07-28"
 SUPPORTED_PROTOCOL_VERSIONS = (STATELESS_PROTOCOL_VERSION, PROTOCOL_VERSION)
 
 META_PROTOCOL_VERSION = "io.modelcontextprotocol/protocolVersion"
+META_CLIENT_INFO = "io.modelcontextprotocol/clientInfo"
 META_CLIENT_CAPABILITIES = "io.modelcontextprotocol/clientCapabilities"
 META_SERVER_INFO = "io.modelcontextprotocol/serverInfo"
 # Request metadata that 2025-11-25 does not have, besides the protocol version.
 _STATELESS_META_KEYS = (
     META_CLIENT_CAPABILITIES,
-    "io.modelcontextprotocol/clientInfo",
+    META_CLIENT_INFO,
     "io.modelcontextprotocol/logLevel",
 )
 
@@ -98,6 +99,7 @@ class RequestContext:
     target_doc_name: str | None
     deadline: float
     protocol_version: str
+    agent_id: str | None = None  # see mcpserver.agents
 
 
 def error_response(request_id: object, code: int, message: str, data: object = None) -> dict:

@@ -10,7 +10,7 @@ every build.
 import importlib.util
 from pathlib import Path
 
-from mcpserver import config, guards, protocol
+from mcpserver import agents, config, guards, protocol
 from mcpserver.guards import GuardError
 
 _UNITS = {"length": "mm", "angle": "deg"}
@@ -40,15 +40,22 @@ def _gui_document(document):
 
 
 def get_document(name: str | None = None):
-    """Return the open document ``name``, or the active one without a name."""
+    """Return the open document ``name``, or the active one without a name.
+
+    While several agents work, one without a name gets the document it used last:
+    another agent can have activated a different one.
+    """
     import FreeCAD
 
     if name is None:
-        if FreeCAD.ActiveDocument is None:
-            raise GuardError("NO_ACTIVE_DOCUMENT", "there is no active document")
-        return FreeCAD.ActiveDocument
+        name = agents.own_document()
+        if name not in FreeCAD.listDocuments():
+            if FreeCAD.ActiveDocument is None:
+                raise GuardError("NO_ACTIVE_DOCUMENT", "there is no active document")
+            name = FreeCAD.ActiveDocument.Name
     if name not in FreeCAD.listDocuments():
         raise GuardError("DOCUMENT_NOT_FOUND", f"no open document is named {name}")
+    agents.current().document = name
     return FreeCAD.getDocument(name)
 
 
@@ -140,6 +147,8 @@ def _create_document(arguments: dict) -> dict:
     options = {"label": arguments["label"]} if "label" in arguments else {}
     document = FreeCAD.newDocument(arguments.get("name", "Unnamed"), **options)
     FreeCAD.setActiveDocument(document.Name)
+    agents.current().document = document.Name
+    agents.team.record(agents.current(), document.Name, "create_document")
     return _describe(document)
 
 
@@ -156,6 +165,7 @@ def _open_document(arguments: dict) -> dict:
             and Path(document.FileName).resolve() == target
         ):
             FreeCAD.setActiveDocument(document.Name)
+            agents.current().document = document.Name
             return {**_describe(document), "already_open": True, "opened_documents": []}
 
     guards.check_document_archive(target)
@@ -166,6 +176,8 @@ def _open_document(arguments: dict) -> dict:
         for name in set(FreeCAD.listDocuments()) - before:
             FreeCAD.closeDocument(name)
         raise GuardError("OPEN_FAILED", f"{target} could not be opened: {error}") from error
+    agents.current().document = document.Name
+    agents.team.record(agents.current(), document.Name, "open_document")
     return {
         **_describe(document),
         "already_open": False,
@@ -195,6 +207,7 @@ def _close_document(arguments: dict) -> dict:
         )
     name = document.Name
     FreeCAD.closeDocument(name)
+    agents.team.record(agents.current(), name, "close_document")
     return {"closed": name, "active_document": _active_name()}
 
 
@@ -223,10 +236,19 @@ def _step_history(arguments: dict, redo: bool) -> dict:
     if not (document.RedoCount if redo else document.UndoCount):
         raise GuardError(f"NOTHING_TO_{verb.upper()}", f"there is nothing to {verb}")
     step = (document.RedoNames if redo else document.UndoNames)[0]
+    owner = agents.step_owner(step)
+    if owner not in (None, agents.current().name) and not arguments.get("of_others", False):
+        raise GuardError(
+            "STEP_OF_ANOTHER_AGENT",
+            f"the step to {verb} was made by {owner}; ask them, or pass of_others=true if the "
+            "user wants it",
+            {"agent": owner, "transaction": step},
+        )
     if redo:
         document.redo()
     else:
         document.undo()
+    agents.team.record(agents.current(), document.Name, f"{verb} of {step}")
     return {
         "document": document.Name,
         "operation": verb,
@@ -259,7 +281,13 @@ def _get_server_status(arguments: dict) -> dict:
         workspace = config.load_settings().allowed_workspace or None
     except config.ConfigError:
         workspace = None
+    you = agents.current().name
+    present = [
+        {"name": agent.name, "you": agent.name == you, "doing": agent.tool}
+        for agent in agents.team.present()
+    ]
     return {
+        "agents": present,
         "server": lifecycle.MCPServerManager.instance().status(),
         "gui": bool(FreeCAD.GuiUp),
         # True while a task dialog or edit mode keeps changes from running.
@@ -388,6 +416,7 @@ _ALLOW_CLEAR_REDO = _flag(
     "Allow the change although it discards the redo history. The history is lost even if the "
     "change then fails and is rolled back."
 )
+_OF_OTHERS = _flag("Allow it although another agent made that step.")
 
 
 def _schema(properties: dict | None = None, required: tuple[str, ...] = ()) -> dict:
@@ -464,20 +493,26 @@ _TOOLS = (
         "Recompute a document and report the objects that fail.",
         _schema({"document": _DOCUMENT}),
     ),
-    ("undo", _undo, True, "Undo the last transaction.", _schema({"document": _DOCUMENT})),
+    (
+        "undo",
+        _undo,
+        True,
+        "Undo the last transaction.",
+        _schema({"document": _DOCUMENT, "of_others": _OF_OTHERS}),
+    ),
     (
         "redo",
         _redo,
         True,
         "Redo the last undone transaction.",
-        _schema({"document": _DOCUMENT}),
+        _schema({"document": _DOCUMENT, "of_others": _OF_OTHERS}),
     ),
     (
         "get_server_status",
         _get_server_status,
         False,
-        "State of the server and of FreeCAD: active document, whether the user is busy editing, "
-        "and the available modules.",
+        "State of the server and of FreeCAD: the agents at work, active document, whether the "
+        "user is busy editing, and the available modules.",
         _schema(),
     ),
     (

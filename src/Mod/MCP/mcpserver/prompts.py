@@ -35,6 +35,13 @@ Simulation: fem_create_analysis, fem_add_constraint, fem_generate_mesh, fem_solv
 fem_get_status after the last two until the job is done. State the assumed material, supports and
 loads with every result, and that a simulation does not replace a test.
 
+Other agents can work in the same FreeCAD at the same time; get_server_status names them. Calls run
+one after the other, so nothing is lost, but the model can change between two of your calls:
+work_of_others in a result tells what the others changed since your last one. Share the work: give
+every agent its own body or part, name objects clearly, and do not change or delete what another
+agent made unless that was agreed. Name the document in every call. undo refuses the step of another
+agent. After changes by others, read a shape again before you use its faces or edges.
+
 A BUSY answer means the user is editing in FreeCAD: wait or ask them, do not work around it.
 PAUSED means the user stopped you for now: do not retry in a loop, wait until they tell you.
 Running Python code is not offered.

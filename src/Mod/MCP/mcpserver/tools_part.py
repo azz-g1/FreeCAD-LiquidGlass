@@ -579,6 +579,44 @@ def _set_placement(arguments: dict) -> dict:
     return {**result, "placement": _placement(obj.Placement)}
 
 
+def _copy_object(arguments: dict) -> dict:
+    """Add links to an object, all as one undo step."""
+    document = get_document(arguments.get("document"))
+    source = get_object(document, arguments["object"])
+    if source.isDerivedFrom("App::Link"):
+        raise GuardError("INVALID_ARGUMENT", f"{source.Name} is a copy; copy its original")
+    if not source.hasExtension("App::GeoFeatureGroupExtension"):
+        _shaped(document, source.Name)
+    container = _container([source])
+    placements = [_new_placement(spec, source.Placement) for spec in arguments["placements"]]
+
+    def change():
+        invalid_before = guards.invalid_objects(document)
+        copies = []
+        for placement in placements:
+            link = document.addObject("App::Link", arguments.get("name", f"{source.Name}Copy"))
+            if container is not None:
+                container.addObject(link)
+            link.LinkedObject = source
+            link.Placement = placement
+            copies.append(link)
+        count = _recompute(document, invalid_before, {link.Name for link in copies})
+        return copies, count
+
+    (copies, count), summary = _mutate(arguments, document, "copy_object", change)
+    return {
+        "document": document.Name,
+        "source": source.Name,
+        "copies": [
+            {"object": link.Name, "label": link.Label, "placement": _placement(link.Placement)}
+            for link in copies
+        ],
+        "units": _UNITS,
+        **summary,
+        "recompute_count": count,
+    }
+
+
 def _set_object_properties(arguments: dict) -> dict:
     document = get_document(arguments.get("document"))
     obj = get_object(document, arguments["object"])
@@ -907,6 +945,28 @@ _OBJECT_TOOLS = (
         _set_placement,
         "Move an object. Position or rotation that is left out stays as it is.",
         _tool_schema({"object": _OBJECT, "placement": _PLACEMENT}, ("object", "placement")),
+    ),
+    (
+        "copy_object",
+        _copy_object,
+        "Repeat a Body, App::Part or Part object at other places, as one undo step: one copy "
+        "for each placement. The copies are links, so they follow every change of the original. "
+        "Use it for equal parts such as pistons, valves or bolts.",
+        _tool_schema(
+            {
+                "object": _OBJECT,
+                "placements": {
+                    "type": "array",
+                    "items": _PLACEMENT,
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "description": "Placement of each copy. What one leaves out is as in the "
+                    "original.",
+                },
+                "name": _string("Wanted internal name of the copies; FreeCAD numbers them."),
+            },
+            ("object", "placements"),
+        ),
     ),
     (
         "set_object_properties",

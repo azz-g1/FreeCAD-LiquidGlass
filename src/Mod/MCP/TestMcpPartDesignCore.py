@@ -29,6 +29,7 @@ _TOOLS = {
     "create_datum_plane",
     "create_datum_point",
     "partdesign_groove",
+    "partdesign_helix",
     "partdesign_hole",
     "partdesign_pad",
     "partdesign_pocket",
@@ -299,6 +300,48 @@ class TestMcpPartDesignCore(unittest.TestCase):
         self.assertEqual(self.object(body).Tip.Name, groove["feature"])
         # The ring between the radii 8 and 10, 4 high, is gone.
         self.assert_solid(body, (20, 20, 20), 1856.0 * math.pi)
+
+    def test_helix_makes_a_spring_and_cuts_a_thread(self):
+        # The wire of a coil spring: a circle beside the vertical axis of its sketch.
+        body = self.ok("create_body")["body"]
+        wire = {"type": "circle", "center": [8.5, 1.5], "radius": 1.5}
+        sketch = self.sketch(body, [wire], support="XZ_Plane")
+        for arguments in ({}, {"pitch": 8}, {"pitch": 8, "height": 48, "turns": 6}):
+            self.refused("INVALID_ARGUMENT", "partdesign_helix", sketch=sketch, **arguments)
+        self.refused(
+            "NO_BASE_SOLID", "partdesign_helix", sketch=sketch, height=48, turns=6, subtractive=True
+        )
+        volume = 2.25 * math.pi * 2 * math.pi * 8.5 * 6
+        for given in ({"height": 48, "turns": 6}, {"pitch": 8, "height": 48}):
+            result = self.ok("partdesign_helix", sketch=sketch, **given)
+            self.assertEqual(self.object(result["feature"]).TypeId, "PartDesign::AdditiveHelix")
+            self.assertAlmostEqual(result["pitch"], 8, places=6)
+            self.assertAlmostEqual(result["turns"], 6, places=6)
+            self.assertAlmostEqual(result["height"], 48, places=6)
+            self.assertEqual(result["solid_count"], 1)
+            self.assertAlmostEqual(result["volume"], volume, delta=volume * 0.005)
+            box = self.object(body).Shape.optimalBoundingBox(False)
+            self.assertAlmostEqual(box.ZMin, 0, places=2)
+            self.assertAlmostEqual(box.ZMax, 51, places=2)
+            self.assertAlmostEqual(box.XMax, 10, places=2)
+            body = self.ok("create_body")["body"]
+            sketch = self.sketch(body, [wire], support="XZ_Plane")
+
+        body = self.ok("create_body")["body"]
+        circle = {"type": "circle", "center": [0, 0], "radius": 10}
+        self.ok("partdesign_pad", sketch=self.sketch(body, [circle]), length=30)
+        corners = ([9, 5], [11, 4], [11, 6])
+        notch = [{"type": "line", "start": corners[i - 1], "end": corners[i]} for i in range(3)]
+        sketch = self.sketch(body, notch, support="XZ_Plane")
+        result = self.ok(
+            "partdesign_helix", sketch=sketch, pitch=4, turns=4, left_handed=True, subtractive=True
+        )
+        feature = self.object(result["feature"])
+        self.assertEqual(feature.TypeId, "PartDesign::SubtractiveHelix")
+        self.assertTrue(feature.LeftHanded)
+        self.assertEqual(result["solid_count"], 1)
+        # Half of the notch height is in the cylinder: a triangle 1 deep and 1 high.
+        self.assertAlmostEqual(result["volume_change"], -0.5 * 2 * math.pi * 29 / 3 * 4, delta=2)
 
     def test_face_references_need_the_current_state_token(self):
         body, _base, pad = self.padded_plate()

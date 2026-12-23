@@ -235,6 +235,8 @@ class QtMainThreadDispatcher(QtCore.QObject):
         self._paused = False
         # Called on the main thread when a call starts or ends.
         self.on_activity: Callable[[], None] | None = None
+        # Called on the main thread, during a call, with the context of one that waits.
+        self.on_waiting: Callable[[protocol.RequestContext], None] | None = None
         self._opening = _Opening()
         self._owner_thread = threading.get_ident()
 
@@ -328,6 +330,8 @@ class QtMainThreadDispatcher(QtCore.QObject):
         shared = QtMainThreadDispatcher
         if shared._executing:
             shared._held_back.append((self, item))
+            if self.on_waiting is not None:
+                self.on_waiting(item.context)
             return
         shared._executing = True
         try:

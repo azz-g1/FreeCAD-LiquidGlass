@@ -42,7 +42,7 @@ import zlib
 from collections.abc import Callable
 from pathlib import Path
 
-from mcpserver import config, live, protocol
+from mcpserver import agents, config, live, protocol
 
 MAX_LINK_DEPTH = 8
 MAX_ARCHIVES = 32
@@ -75,13 +75,20 @@ class GuardError(Exception):
 
 
 def tool_handler(handler: Callable) -> Callable:
-    """Turn ``handler(arguments) -> dict`` into an MCP tool handler."""
+    """Turn ``handler(arguments) -> dict`` into an MCP tool handler.
+
+    The result also tells what other agents have changed in the meantime.
+    """
 
     @functools.wraps(handler)
     def run(arguments: dict, context) -> protocol.ToolResult:
         try:
-            with live.tool_call(context):
-                return protocol.ToolResult(handler(arguments))
+            with agents.working(context) as agent, live.tool_call(context):
+                result = handler(arguments)
+                news = agents.team.news(agent)
+                if news is not None:
+                    result = {**result, "work_of_others": news}
+                return protocol.ToolResult(result)
         except GuardError as error:
             return protocol.ToolResult.error(error.message, error.code, error.details)
 
@@ -604,12 +611,13 @@ def transacted_mutation(
 def _run_transaction(document, tool_name: str, mutate, tolerated) -> tuple[object, dict, set]:
     invalid_before = invalid_objects(document)
     names_before = {obj.Name for obj in document.Objects}
-    document.openTransaction(f"MCP: {tool_name}")
+    document.openTransaction(agents.step_name(tool_name))
     if document.getBookedTransactionID() == 0:
         raise GuardError("TRANSACTION_UNAVAILABLE", "FreeCAD did not open a transaction")
     try:
         value = mutate()
         created = {obj.Name for obj in document.Objects} - names_before
+        changed = created | {obj.Name for obj in document.Objects if "Touched" in obj.State}
         summary = recompute_and_inspect(
             document, invalid_before=invalid_before, created=created, tolerated=tolerated
         )
@@ -636,4 +644,5 @@ def _run_transaction(document, tool_name: str, mutate, tolerated) -> tuple[objec
             code, message, details = "MUTATION_FAILED", f"{type(error).__name__}: {error}", {}
         details.update(history_counts(document), rolled_back=rolled_back)
         raise GuardError(code, message, details) from error
+    agents.team.record(agents.current(), document.Name, tool_name, changed)
     return value, summary, created

@@ -19,6 +19,10 @@ A request that names its protocol version in ``params._meta``, and
 ``server/discover``, is sent with the headers that MCP 2026-07-28 requires to
 mirror the body. Other messages get the version that ``initialize`` negotiated.
 
+Every request carries an ``Mcp-Session-Id``, by which FreeCAD tells several clients
+apart and shows their names. The name is that of ``--client``, or else the one that the
+client gives itself. FreeCAD is told when the client is done.
+
 The token is only ever sent to ``http://127.0.0.1:<port>/mcp``: proxies are not
 used and redirects are not followed.
 
@@ -32,6 +36,7 @@ import json
 import math
 import os
 import re
+import secrets
 import sys
 import urllib.error
 import urllib.request
@@ -47,6 +52,8 @@ _ENDPOINT = re.compile(r"http://127\.0\.0\.1:([0-9]{1,5})/mcp")
 _TOKEN = re.compile(r"[!-~]+")
 
 _STATELESS_VERSION = "2026-07-28"
+_CLIENT_META = "io.modelcontextprotocol/clientInfo"
+_GOODBYE_TIMEOUT_SEC = 2
 _VERSION_META = "io.modelcontextprotocol/protocolVersion"
 # The methods that need Mcp-Name, and the parameter it mirrors.
 _NAMED_METHODS = {"tools/call": "name", "resources/read": "uri", "prompts/get": "name"}
@@ -217,6 +224,39 @@ class Bridge:
         self._options = options
         self._opener = _build_opener()
         self._protocol_version: str | None = None
+        self._session_id: str | None = None
+        if options.client is not None:
+            self._introduce(options.client)
+
+    def _introduce(self, name: str) -> None:
+        """Make the id of this client, in the form that ``mcpserver.agents`` reads."""
+        slug = re.sub(r"[^a-z0-9]+", "-", name.lower())[:40].strip("-")
+        self._session_id = f"{slug or 'client'}.{secrets.token_hex(8)}"
+
+    def _notice_client(self, message: object) -> None:
+        """Take the name of the client from the first message that has it."""
+        params = message.get("params") if isinstance(message, dict) else None
+        if self._session_id is not None or not isinstance(params, dict):
+            return
+        meta = params.get("_meta")
+        info = params.get("clientInfo") if message.get("method") == "initialize" else None
+        if info is None and isinstance(meta, dict):
+            info = meta.get(_CLIENT_META)
+        if isinstance(info, dict) and isinstance(info.get("name"), str):
+            self._introduce(info["name"])
+
+    def leave(self) -> None:
+        """Tell the server that the client is done. It does not matter if that fails."""
+        if self._session_id is None:
+            return
+        try:
+            url, token = _endpoint(self._options)
+            request = urllib.request.Request(url, method="DELETE")
+            request.add_header("Mcp-Session-Id", self._session_id)
+            request.add_unredirected_header("Authorization", f"Bearer {token}")
+            self._opener.open(request, timeout=_GOODBYE_TIMEOUT_SEC).close()
+        except (BridgeError, OSError, http.client.HTTPException):
+            pass
 
     def _post(self, body: bytes, message: object) -> dict | None:
         """Send one message and return the JSON-RPC reply, if there is one."""
@@ -227,6 +267,9 @@ class Bridge:
         headers = _mirrored_headers(message)
         if not headers and self._protocol_version is not None:
             headers = {"MCP-Protocol-Version": self._protocol_version}
+        self._notice_client(message)
+        if self._session_id is not None:
+            headers = {**headers, "Mcp-Session-Id": self._session_id}
         for name, value in headers.items():
             request.add_header(name, value)
         request.add_unredirected_header("Authorization", f"Bearer {token}")
@@ -294,6 +337,7 @@ def _parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--runtime-file", help="absolute path of mcp_runtime.json")
     parser.add_argument("--url", help="endpoint, http://127.0.0.1:<port>/mcp")
     parser.add_argument("--token-env", help="environment variable that holds the token")
+    parser.add_argument("--client", help="name of the client, shown in FreeCAD")
     options = parser.parse_args(argv)
     files = (options.auth_file, options.runtime_file)
     explicit = (options.url, options.token_env)
@@ -318,6 +362,7 @@ def main(argv: list[str] | None = None) -> int:
     except (BrokenPipeError, KeyboardInterrupt):
         # The client is gone. Keep the interpreter from flushing into the pipe.
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+    bridge.leave()
     return 0
 
 

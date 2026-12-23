@@ -3,6 +3,8 @@
 SET(MCP_SRCS
     Init.py
     InitGui.py
+    TestMcpAgents.py
+    TestMcpAgentsGui.py
     TestMcpCore.py
     TestMcpDispatch.py
     TestMcpDocument.py
@@ -26,6 +28,7 @@ SET(MCP_SRCS
 # for all of FreeCAD.
 SET(MCP_PKG_SRCS
     mcpserver/__init__.py
+    mcpserver/agents.py
     mcpserver/client_snippets.py
     mcpserver/config.py
     mcpserver/dispatcher.py
