@@ -1,0 +1,183 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+
+"""The server instructions and the curated MCP prompts."""
+
+from mcpserver import protocol
+
+INSTRUCTIONS = """\
+This server drives a running FreeCAD. Lengths are in mm and angles in deg.
+
+Work in the sight loop: read geometric data -> act -> read geometric data -> capture a visual
+screenshot, section or annotation. Read before you change (get_document_tree, get_object_info,
+inspect_geometry, inspect_subelements, get_sketch_info). After a change, check the numbers and the
+reported errors, then look: capture_viewport or capture_multiview show the model, and
+slice_geometry gives a section. The capture tools exist only when FreeCAD runs with its graphical
+interface; without it, verify with measurements.
+
+state_token: names such as Face3 or Edge7 can point at something else after any change. Take them
+from inspect_subelements together with the state_token of that shape and pass both. If a token is
+refused as stale, inspect again; never guess or reuse an old token.
+
+A change to the model (objects, sketches, features, parameters, imports) is one undo step and is
+rolled back if the recompute fails. If the document has redo history, such a change is refused: pass
+allow_clear_redo=true only when losing that history is intended, because it is lost even if the
+change fails. Camera and selection updates (set_camera_view, set_selection, clear_selection) and
+captures are not model changes: they make no undo step and keep the redo history.
+
+Workspace: files are opened, saved, imported and exported only inside the allowed workspace set by
+the user in the preferences. Relative paths are relative to it. Do not overwrite an existing file
+unless the user wants that.
+
+Live building: the user can watch FreeCAD while you build. Make a model as a person would: one
+sketch or feature per call, in the order of the work, so that every step can be followed.
+
+Simulation: fem_create_analysis, fem_add_constraint, fem_generate_mesh, fem_solve, and
+fem_get_status after the last two until the job is done. State the assumed material, supports and
+loads with every result, and that a simulation does not replace a test.
+
+A BUSY answer means the user is editing in FreeCAD: wait or ask them, do not work around it.
+PAUSED means the user stopped you for now: do not retry in a loop, wait until they tell you.
+Running Python code is not offered.
+"""
+
+
+def _argument(arguments: dict, name: str, fallback: str) -> str:
+    return arguments.get(name, "").strip() or fallback
+
+
+def _parametric_part_workflow(arguments: dict, context) -> str:
+    goal = _argument(arguments, "description", "the part I describe next")
+    return f"""\
+Model this part parametrically in FreeCAD: {goal}
+
+1. Call get_server_status and list_documents; create a document if none fits.
+2. Put the driving dimensions in a VarSet (create_varset) and bind them with set_expression, so
+   that no dimension is typed twice.
+3. Build with create_body, sketches and PartDesign features, or with Part primitives and booleans
+   for simple solids.
+4. After each feature, read the result (get_object_info, inspect_geometry) and fix errors before
+   going on.
+5. Look at it with capture_multiview if available, and compare with the intended dimensions.
+6. Change one parameter, check that the model follows, and set it back.
+"""
+
+
+def _sketch_and_pad_workflow(arguments: dict, context) -> str:
+    profile = _argument(arguments, "profile", "the profile I describe next")
+    length = _argument(arguments, "length", "the length I give next")
+    return f"""\
+Make a solid from a sketch in FreeCAD. Profile: {profile}. Pad length (mm): {length}.
+
+1. create_body, then create_sketch on a plane of that body.
+2. Draw the closed profile with sketch_add_geometry.
+3. Constrain it with sketch_add_constraints; name the driving dimensions.
+4. get_sketch_info: the sketch should be fully constrained, without conflicting or redundant
+   constraints.
+5. partdesign_pad the sketch.
+6. inspect_geometry and check_geometry on the result, then capture_viewport with view
+   "isometric" if available.
+"""
+
+
+def _inspect_and_fix_model(arguments: dict, context) -> str:
+    problem = _argument(arguments, "problem", "find whatever is wrong")
+    return f"""\
+Inspect the open FreeCAD model and repair it: {problem}
+
+1. get_document_tree and recompute_document: note the objects that fail and their messages.
+2. For each, from the root cause onwards: get_object_info, get_sketch_info for sketches,
+   check_geometry for shapes, measure_distance and check_interference where parts meet.
+3. Look at the model with capture_multiview if available.
+4. Tell me what is wrong and what you would change before deleting or replacing anything.
+5. Make one change at a time and verify it with the same readings. Use undo if it made things
+   worse.
+"""
+
+
+def _prepare_for_manufacturing_export(arguments: dict, context) -> str:
+    target = _argument(arguments, "format", "STEP")
+    process = _argument(arguments, "process", "not specified; ask me if it matters")
+    return f"""\
+Prepare the open FreeCAD model for manufacturing and export it as {target}. Process: {process}.
+
+1. get_document_tree: identify the final solids, not the intermediate features.
+2. check_geometry on each: every shape must be a valid, closed solid. check_interference between
+   parts that must not overlap.
+3. Verify the critical dimensions with inspect_geometry and measure_distance (mm).
+4. For the process, point out thin walls, small holes and sharp inner corners you can measure.
+5. Look at the parts with capture_multiview if available.
+6. export_model into the allowed workspace only after the checks pass; report the file, what was
+   exported and anything you could not verify.
+"""
+
+
+def _simulate_strength(arguments: dict, context) -> str:
+    loads = _argument(arguments, "loads", "ask me for the supports, loads and material")
+    return f"""\
+Simulate the strength of the open FreeCAD part. Conditions: {loads}
+
+1. get_document_tree and check_geometry: the part must be one valid solid.
+2. fem_create_analysis with the material.
+3. inspect_geometry for the faces and the state_token, then fem_add_constraint for each support
+   and load. Check the direction that a force reports.
+4. fem_generate_mesh, then fem_get_status until it is done.
+5. fem_solve, then fem_get_status until it is done.
+6. Repeat 4 and 5 with half the element size. If the largest stress still grows clearly, say so:
+   at a sharp inner corner or a clamped edge it has no true value.
+7. fem_show_result and capture_viewport if available.
+8. Report the largest stress and displacement with their places, the safety factor, and what was
+   assumed.
+"""
+
+
+# (name, title, description, handler, arguments)
+_PROMPTS = (
+    (
+        "parametric_part_workflow",
+        "Model a parametric part",
+        "Build a part driven by named parameters and verify it.",
+        _parametric_part_workflow,
+        (protocol.PromptArgument("description", "What the part is and its dimensions."),),
+    ),
+    (
+        "sketch_and_pad_workflow",
+        "Sketch and pad",
+        "Make a fully constrained sketch and pad it into a solid.",
+        _sketch_and_pad_workflow,
+        (
+            protocol.PromptArgument("profile", "Shape of the profile and its dimensions."),
+            protocol.PromptArgument("length", "Pad length in mm."),
+        ),
+    ),
+    (
+        "inspect_and_fix_model",
+        "Inspect and fix a model",
+        "Find what fails in the open model and repair it step by step.",
+        _inspect_and_fix_model,
+        (protocol.PromptArgument("problem", "What seems to be wrong."),),
+    ),
+    (
+        "prepare_for_manufacturing_export",
+        "Prepare for manufacturing",
+        "Check the solids and export them for manufacturing.",
+        _prepare_for_manufacturing_export,
+        (
+            protocol.PromptArgument("format", "STEP, STL or BREP."),
+            protocol.PromptArgument("process", "Manufacturing process, such as FDM or milling."),
+        ),
+    ),
+    (
+        "simulate_strength",
+        "Simulate the strength of a part",
+        "Run a FEM analysis of the open part and judge the result.",
+        _simulate_strength,
+        (protocol.PromptArgument("loads", "Supports, loads and material."),),
+    ),
+)
+
+
+def register(tools, resources, prompts) -> None:
+    """Register the prompts and set the server instructions."""
+    prompts.set_instructions(INSTRUCTIONS)
+    for name, title, description, handler, arguments in _PROMPTS:
+        prompts.register(protocol.PromptSpec(name, handler, description, arguments, title))

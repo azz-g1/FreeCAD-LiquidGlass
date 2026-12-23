@@ -113,6 +113,10 @@ if(BUILD_SURFACE)
   add_subdirectory(Surface)
 endif(BUILD_SURFACE)
 
+if(BUILD_MCP)
+    add_subdirectory(MCP)
+endif(BUILD_MCP)
+
 if(BUILD_MEASURE)
     add_subdirectory(Measure)
 endif(BUILD_MEASURE)

@@ -40,6 +40,8 @@ TitleBar::TitleBar(QMainWindow* window)
 {
     row->setContentsMargins(0, 0, 0, 0);
     row->setSpacing(1);
+    // Python modules find the row by this name to add a tool.
+    tools->setObjectName(QStringLiteral("titleBarTools"));
     title->setObjectName(QStringLiteral("windowTitle"));
     title->setTextFormat(Qt::PlainText);
     status->setTextFormat(Qt::PlainText);

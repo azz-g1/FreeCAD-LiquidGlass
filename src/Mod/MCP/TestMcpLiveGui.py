@@ -1,0 +1,359 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+
+"""GUI tests of the status rectangle and of building a model in front of the user.
+
+Run them in the desktop application with its own, empty user directory, as the
+docstring of ``TestMcpIntegrationGui`` describes, and with the main window in view:
+what is not visible is not shown step by step.
+"""
+
+import concurrent.futures
+import json
+import tempfile
+import threading
+import time
+import unittest
+
+import FreeCAD
+import FreeCADGui
+from PySide6 import QtCore, QtWidgets
+
+import TestMcpIntegrationGui
+from mcpserver import config, lifecycle, live, protocol, status_indicator
+
+_TIMEOUT = 60
+_PLATE = [
+    {"type": "rectangle", "corner": [0, 0], "width": 40, "height": 20},
+    {"type": "circle", "center": [20, 10], "radius": 5},
+]
+
+
+def _context(token="", version=0):
+    return protocol.RequestContext(
+        token=token,
+        token_version=version,
+        method="tools/call",
+        tool_name=None,
+        mutates=False,
+        target_doc_name=None,
+        deadline=time.monotonic() + _TIMEOUT,
+        protocol_version="",
+    )
+
+
+def _pump(finished, timeout_sec=_TIMEOUT):
+    deadline = time.monotonic() + timeout_sec
+    while not finished():
+        if time.monotonic() > deadline:
+            raise AssertionError(f"not finished after {timeout_sec} seconds")
+        QtCore.QCoreApplication.processEvents()
+        time.sleep(0.002)
+
+
+class TestMcpStatusIndicator(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.manager = lifecycle.MCPServerManager(
+            config.AuthStore(temporary.name), log=lambda message: None
+        )
+        self.addCleanup(self.manager.stop)
+        self.window = QtWidgets.QMainWindow()
+        self.addCleanup(self.window.deleteLater)
+        self.window.show()
+
+    def color(self, indicator):
+        # Beside the text.
+        return indicator.grab().toImage().pixelColor(8, 8).name()
+
+    def test_the_main_window_has_one_beside_undo(self):
+        window = FreeCADGui.getMainWindow()
+        (indicator,) = window.findChildren(QtWidgets.QWidget, status_indicator.OBJECT_NAME)
+        self.assertTrue(indicator.isVisible())
+        tools = window.findChild(QtWidgets.QWidget, "titleBarTools")
+        if tools is None:
+            self.assertIs(indicator.parentWidget(), window.statusBar())
+            return
+        self.assertIs(indicator.parentWidget(), tools)
+        others = [
+            button for button in tools.findChildren(QtWidgets.QToolButton) if button.isVisible()
+        ]
+        self.assertTrue(others)
+        gap = min(button.x() for button in others) - indicator.geometry().right()
+        self.assertGreaterEqual(gap, 20)
+
+    def test_colors_follow_the_server(self):
+        indicator = status_indicator.install(self.window, self.manager)
+        colors = status_indicator.COLORS
+        self.assertEqual(self.color(indicator), colors["off"])
+        self.manager.start(0)
+        self.assertEqual(self.color(indicator), colors["idle"])
+        self.manager.pause()
+        self.assertEqual(self.color(indicator), colors["paused"])
+        self.manager.resume()
+        self.assertEqual(self.color(indicator), colors["idle"])
+
+        seen = []
+        token = self.manager.auth_store.get_or_create_token()
+        context = _context(token, self.manager.auth_store.verify_token(token)[1])
+        done = concurrent.futures.Future()
+
+        def call():
+            try:
+                done.set_result(
+                    self.manager._dispatcher(context, lambda: seen.append(self.color(indicator)))
+                )
+            except BaseException as error:
+                done.set_exception(error)
+
+        threading.Thread(target=call, daemon=True).start()
+        _pump(done.done)
+        done.result()
+        self.assertEqual(seen, [colors["working"]])
+        # It stays green for a moment, so that a short call can be seen.
+        self.assertEqual(self.color(indicator), colors["working"])
+        _pump(lambda: indicator.activity() == "idle", status_indicator.LINGER_MSEC / 1000 + 2)
+        self.manager.stop()
+        self.assertEqual(self.color(indicator), colors["off"])
+
+    def test_menu_controls_the_server(self):
+        indicator = status_indicator.install(self.window, self.manager)
+
+        def choose(index):
+            actions = [a for a in indicator.create_menu().actions() if a.isEnabled() and a.text()]
+            actions[index].trigger()
+
+        self.manager.start(0)
+        choose(0)
+        self.assertEqual(indicator.activity(), "paused")
+        choose(0)
+        self.assertEqual(indicator.activity(), "idle")
+        choose(1)
+        self.assertEqual(indicator.activity(), "off")
+
+    def test_a_deleted_indicator_is_forgotten(self):
+        indicator = status_indicator.StatusIndicator(self.manager)
+        self.assertEqual(len(self.manager._listeners), 1)
+        indicator.deleteLater()
+        QtCore.QCoreApplication.sendPostedEvents(indicator, QtCore.QEvent.DeferredDelete)
+        self.assertEqual(self.manager._listeners, [])
+        self.manager.start(0)
+
+
+class _LiveTestCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        registries = (
+            protocol.ToolRegistry(),
+            protocol.ResourceRegistry(),
+            protocol.PromptRegistry(),
+        )
+        protocol.load_registered_providers(*registries)
+        cls.engine = protocol.McpProtocolEngine(*registries)
+
+    def setUp(self):
+        self.addCleanup(config.save_settings, config.load_settings())
+        self.settings(live_build=True)
+        self.document = FreeCAD.newDocument("McpLive")
+        self.document.UndoMode = 1
+        self.addCleanup(FreeCAD.closeDocument, self.document.Name)
+        self.seen = []  # what the window showed at each repaint
+        self.watch = QtCore.QTimer()
+        self.watch.timeout.connect(self.look)
+        self.watch.start(5)
+        self.addCleanup(self.watch.stop)
+
+    def settings(self, **changes):
+        config.save_settings(config.Settings(live_step_msec=100, **changes))
+
+    def look(self):
+        pointer = live._pointer_widget
+        editing = FreeCADGui.getDocument(self.document.Name).getInEdit()
+        sketch = self.document.getObject("Plate")
+        pad = self.document.getObject("Pad")
+        self.seen.append(
+            {
+                "caption": pointer.caption() if pointer and pointer.isVisible() else None,
+                "editing": editing is not None,
+                "geometry": sketch.GeometryCount if sketch else 0,
+                "length": round(pad.Length.Value, 3) if pad else None,
+            }
+        )
+
+    def call(self, tool, **arguments):
+        response = self.engine.handle(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": tool, "arguments": arguments},
+            },
+            _context(),
+        )
+        self.assertIn("result", response, response)
+        result = response["result"]
+        self.assertFalse(result["isError"], json.dumps(result["structuredContent"]))
+        return result["structuredContent"]
+
+
+class TestMcpLiveBuild(_LiveTestCase):
+    def build(self):
+        body = self.call("create_body")["body"]
+        sketch = self.call("create_sketch", body=body, support="XY_Plane", name="Plate")["sketch"]
+        undo = self.document.UndoCount
+        self.call("sketch_add_geometry", sketch=sketch, geometry=_PLATE)
+        self.assertEqual(self.document.UndoCount, undo + 1)
+        self.call("partdesign_pad", sketch=sketch, length=10, name="Pad")
+        self.assertEqual(self.document.UndoCount, undo + 2)
+        return self.document.getObject(body)
+
+    def assert_right(self, body):
+        self.assertAlmostEqual(body.Shape.Volume, 10 * (800 - 25 * 3.141592653589793), places=4)
+        self.assertEqual(self.document.Pad.Length.Value, 10)
+        self.assertIsNone(FreeCADGui.getDocument(self.document.Name).getInEdit())
+        self.assertFalse(self.document.HasPendingTransaction)
+
+    def test_a_sketch_is_seen_from_the_front(self):
+        body = self.call("create_body")["body"]
+        self.call("create_sketch", body=body, support="XZ_Plane", name="Plate")
+        view = FreeCADGui.getDocument(self.document.Name).activeView()
+        rotation = self.document.Plate.Placement.Rotation
+        window = FreeCADGui.getMainWindow()
+        facing, drawn = [], []
+
+        def look():
+            if self.document.Plate.GeometryCount == 5 and self.document.HasPendingTransaction:
+                points = [FreeCAD.Vector(x, 0, z) for x in (0, 40) for z in (0, 20)]
+                inside = all(live._in_window(view, point) for point in points)
+                solver = [label.text() for label in window.findChildren(QtWidgets.QLabel)]
+                drawn.append("Empty sketch" not in " ".join(solver))
+                facing.append(inside and view.getCameraOrientation().isSame(rotation, 1e-3))
+
+        self.watch.timeout.connect(look)
+        self.call("sketch_add_geometry", sketch="Plate", geometry=_PLATE)
+        self.assertTrue(facing and facing[-1], facing)
+        self.assertTrue(drawn[-1], "the editor did not show the new geometry")
+
+    def test_the_user_sees_every_step(self):
+        self.assert_right(self.build())
+        self.assertEqual(FreeCADGui.activeWorkbench().name(), "PartDesignWorkbench")
+        # The rectangle was there before the circle, with the sketch open.
+        drawn = {step["geometry"] for step in self.seen if step["editing"]}
+        self.assertTrue({4, 5} <= drawn, drawn)
+        lengths = [step["length"] for step in self.seen if step["length"] is not None]
+        self.assertGreater(len(set(lengths)), 4, lengths)
+        self.assertTrue(all(0 < length <= 10 for length in lengths), lengths)
+        captions = {step["caption"] for step in self.seen} - {None}
+        self.assertIn("rectangle", captions)
+        self.assertGreater(len(captions), 3, captions)
+        _pump(lambda: not live._pointer_widget.isVisible(), 5)
+
+    def test_undo_takes_back_one_whole_step(self):
+        self.build()
+        self.document.undo()
+        self.assertIsNone(self.document.getObject("Pad"))
+        self.assertEqual(self.document.Plate.GeometryCount, 5)
+        self.document.undo()
+        self.assertEqual(self.document.Plate.GeometryCount, 0)
+
+    def test_off_shows_nothing_and_builds_the_same(self):
+        self.settings(live_build=False)
+        self.assert_right(self.build())
+        self.assertFalse(any(step["editing"] for step in self.seen))
+        self.assertEqual(
+            {step["length"] for step in self.seen} - {None, 10}, set(), "no steps in between"
+        )
+
+    def test_a_refused_change_leaves_nothing_open(self):
+        body = self.call("create_body")["body"]
+        self.call("create_sketch", body=body, support="XY_Plane", name="Plate")
+        self.call("sketch_add_geometry", sketch="Plate", geometry=[_PLATE[0]])
+        # Opposite sides do not meet.
+        corner = {"type": "fillet", "first": 0, "second": 2, "radius": 1}
+        # The circle is drawn before the fillet fails.
+        history = self.document.UndoCount
+        with self.assertRaises(AssertionError):
+            self.call("sketch_add_geometry", sketch="Plate", geometry=[_PLATE[1], corner])
+        self.assertIn(5, {step["geometry"] for step in self.seen if step["editing"]})
+        self.assertEqual(self.document.Plate.GeometryCount, 4)
+        self.assertEqual(self.document.UndoCount, history)
+
+        # Refused before it starts, so the editor must not even open.
+        self.document.undo()
+        self.seen.clear()
+        with self.assertRaises(AssertionError):
+            self.call("sketch_add_geometry", sketch="Plate", geometry=[_PLATE[1]])
+        self.assertEqual(self.document.RedoCount, 1)
+        self.assertFalse(any(step["editing"] for step in self.seen))
+        self.assertIsNone(FreeCADGui.getDocument(self.document.Name).getInEdit())
+
+
+class TestMcpShowResult(_LiveTestCase):
+    """``fem_show_result`` after real jobs. The other FEM tests need no window."""
+
+    def solve(self, **arguments):
+        self.settings(live_build=False)
+        beam = self.document.addObject("Part::Box", "Beam")
+        beam.Length, beam.Width, beam.Height = 100, 14, 10
+        self.document.recompute()
+        analysis = self.call("fem_create_analysis", object="Beam", **arguments)["analysis"]
+        token = self.call("inspect_geometry", object="Beam")["state_token"]
+        faces = {round(f.CenterOfMass.x): n for n, f in enumerate(beam.Shape.Faces, 1)}
+        load = {"analysis": analysis, "state_token": token}
+        self.call("fem_add_constraint", type="fixed", references=[f"Beam:Face{faces[0]}"], **load)
+        if not arguments:
+            self.call(
+                "fem_add_constraint",
+                type="force",
+                references=[f"Beam:Face{faces[100]}"],
+                force=100,
+                direction=[0, 0, -1],
+                **load,
+            )
+        for tool in ("fem_generate_mesh", "fem_solve"):
+            self.call(tool, analysis=analysis)
+            _pump(lambda: self.call("fem_get_status", analysis=analysis)["state"] == "done")
+        return analysis
+
+    def visible(self):
+        kinds = ("Part::Feature", "Fem::FemMeshObject", "Fem::FemPostObject")
+        shapes = [o for o in self.document.Objects if any(map(o.isDerivedFrom, kinds))]
+        return [o.Name for o in shapes if o.Visibility]
+
+    def test_static_result(self):
+        analysis = self.solve()
+        shown = self.call("fem_show_result", analysis=analysis)
+        self.assertEqual(self.visible(), [shown["shown"]])
+        pipeline = self.document.getObject(shown["shown"])
+        self.assertTrue(pipeline.isDerivedFrom("Fem::FemPostPipeline"))
+        self.assertEqual(pipeline.ViewObject.Field, "von Mises Stress")
+        for _ in range(2):  # the filter is made once and used again
+            shown = self.call(
+                "fem_show_result", analysis=analysis, field="displacement", deformation_scale=20
+            )
+        self.assertEqual(self.visible(), [shown["shown"]])
+        warp = self.document.getObject(shown["shown"])
+        self.assertEqual((warp.Factor, warp.Vector), (20, "Displacement"))
+        self.assertEqual(warp.ViewObject.Field, "Displacement Magnitude")
+        self.assertEqual(len(pipeline.Group), 1)
+        shown = self.call("fem_show_result", analysis=analysis)
+        self.assertEqual(self.visible(), [pipeline.Name])
+
+    def test_second_eigenmode(self):
+        analysis = self.solve(analysis_type="frequency", eigenmodes=2)
+        results = self.call("fem_get_status", analysis=analysis)["results"]
+        shown = self.call(
+            "fem_show_result", analysis=analysis, field="displacement", eigenmode=2
+        )
+        self.assertEqual(shown["result"], results[1]["object"])
+        pipeline = self.document.getObject(shown["shown"])
+        first, second = (result["frequency"] for result in results)
+        # The beam is 1.4 times as wide as it is high.
+        self.assertLess(abs(second / first / 1.4 - 1), 0.05)
+        frame = FreeCAD.Units.Quantity(pipeline.Frame).getValueAs("Hz").Value
+        self.assertLess(abs(frame / second - 1), 0.01)
+
+
+def run_and_exit(report_path: str | None = None) -> None:
+    """Run these tests, write the report and quit, as ``TestMcpIntegrationGui`` does."""
+    TestMcpIntegrationGui.run_and_exit(report_path, __name__)
