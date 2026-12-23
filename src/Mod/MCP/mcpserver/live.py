@@ -39,6 +39,10 @@ _ISOMETRIC = (0.424708, 0.17592, 0.339851, 0.820473)
 # tool: (workbench or None to stay in the current one, command)
 _PART_DESIGN = "PartDesignWorkbench"
 _FEM = "FemWorkbench"
+_ASSEMBLY = "AssemblyWorkbench"
+_TECHDRAW = "TechDrawWorkbench"
+_DRAFT = "DraftWorkbench"
+_MESH = "MeshWorkbench"
 _COMMANDS = {
     "create_body": (_PART_DESIGN, "PartDesign_Body"),
     "create_datum_plane": (_PART_DESIGN, "PartDesign_Plane"),
@@ -66,6 +70,30 @@ _COMMANDS = {
     "fem_generate_mesh": (_FEM, "FEM_MeshGmshFromShape"),
     "fem_solve": (_FEM, "FEM_SolverRun"),
     "fem_show_result": (_FEM, "FEM_ResultShow"),
+    "assembly_create": (_ASSEMBLY, "Assembly_CreateAssembly"),
+    "assembly_add_components": (_ASSEMBLY, "Assembly_Insert"),
+    "assembly_ground": (_ASSEMBLY, "Assembly_ToggleGrounded"),
+    "assembly_add_joint": (_ASSEMBLY, "Assembly_CreateJointRevolute"),
+    "assembly_rigid_group": (_ASSEMBLY, "Assembly_CreateJointRigidGroup"),
+    "assembly_solve": (_ASSEMBLY, "Assembly_SolveAssembly"),
+    "assembly_simulate": (_ASSEMBLY, "Assembly_CreateSimulation"),
+    "techdraw_create_page": (_TECHDRAW, "TechDraw_PageTemplate"),
+    "techdraw_add_views": (_TECHDRAW, "TechDraw_View"),
+    "techdraw_add_section": (_TECHDRAW, "TechDraw_SectionView"),
+    "techdraw_add_detail": (_TECHDRAW, "TechDraw_DetailView"),
+    "techdraw_add_dimension": (_TECHDRAW, "TechDraw_Dimension"),
+    "techdraw_add_text": (_TECHDRAW, "TechDraw_Annotation"),
+    "draft_create_curve": (_DRAFT, "Draft_Wire"),
+    "draft_create_text": (_DRAFT, "Draft_ShapeString"),
+    "draft_array": (_DRAFT, "Draft_OrthoArray"),
+    "draft_to_sketch": (_DRAFT, "Draft_Draft2Sketch"),
+    "draft_annotate": (_DRAFT, "Draft_Dimension"),
+    "mesh_from_object": (_MESH, "Mesh_FromPartShape"),
+    "mesh_repair": (_MESH, "Mesh_HarmonizeNormals"),
+    "mesh_modify": (_MESH, "Mesh_Smoothing"),
+    "mesh_boolean": (_MESH, "Mesh_Union"),
+    "mesh_to_solid": ("PartWorkbench", "Part_ShapeFromMesh"),
+    "spreadsheet_write": ("SpreadsheetWorkbench", "Spreadsheet_CreateSheet"),
 }
 
 # When showing must end, as time.monotonic(), or None outside of a tool call.
@@ -125,8 +153,8 @@ def _seconds_left() -> float:
     return 0.0 if _ends is None else _ends - time.monotonic()
 
 
-def _view(document):
-    """Return the 3D view that the user sees of ``document``, or None."""
+def _shown(document):
+    """Return the view that the user sees of ``document``, such as a drawing, or None."""
     if _seconds_left() <= 0:
         return None
     import FreeCADGui
@@ -137,8 +165,22 @@ def _view(document):
         return None
     if not window.isVisible() or window.isMinimized():
         return None
-    view = active.activeView()
+    return active.activeView()
+
+
+def _view(document):
+    """Return the 3D view that the user sees of ``document``, or None."""
+    view = _shown(document)
     return view if hasattr(view, "getPointOnViewport") else None
+
+
+def _leave_drawing(document) -> None:
+    """Show the model again after a drawing page was in front."""
+    import FreeCADGui
+
+    views = FreeCADGui.getDocument(document.Name).mdiViewsOfType("Gui::View3DInventor")
+    if views and _shown(document) is not None and _view(document) is None:
+        FreeCADGui.getMainWindow().setActiveWindow(views[0])
 
 
 # ---------------------------------------------------------------------------
@@ -405,12 +447,13 @@ def _beside_others():
 @_harmless()
 def announce(document, tool: str) -> None:
     """Go to the workbench and the button that a user would take for ``tool``."""
-    view = _view(document)
-    if view is None or tool not in _COMMANDS:
+    if tool not in _COMMANDS or _shown(document) is None:
         return
     import FreeCADGui
 
     workbench, command = _COMMANDS[tool]
+    if workbench != _TECHDRAW:
+        _leave_drawing(document)
     if FreeCADGui.activeWorkbench().name() != workbench:
         FreeCADGui.activateWorkbench(workbench)
         _wait(0.05)
@@ -419,7 +462,8 @@ def announce(document, tool: str) -> None:
     if place is None:
         # The button is in a menu or hidden: do not point at another one.
         window = FreeCADGui.getMainWindow()
-        place = view.graphicsView().mapTo(window, view.graphicsView().rect().center())
+        area = window.centralWidget()
+        place = area.mapTo(window, area.rect().center())
         place += _beside_others()
     _glide(place, _step_sec)
     _wait(_step_sec / 3)
@@ -565,6 +609,13 @@ def pause(document) -> None:
         _wait(_step_sec)
 
 
+@_harmless()
+def show_frame(document, seconds: float) -> None:
+    """Show one frame of a motion for ``seconds``."""
+    if _view(document) is not None:
+        _wait(seconds)
+
+
 def grow(document, feature, name: str | None) -> None:
     """Let the new ``feature`` grow to the value that its property ``name`` has.
 
@@ -615,8 +666,21 @@ def _corners(shape) -> list:
     ]
 
 
+def _visible_geometry(obj):
+    """Return the shape or mesh to look at; None for sketches and what has no geometry."""
+    if obj.isDerivedFrom("Mesh::Feature"):
+        return obj.Mesh if obj.Mesh.CountFacets else None
+    if not (obj.isDerivedFrom("Part::Feature") or obj.isDerivedFrom("App::Link")):
+        return None
+    shape = getattr(obj, "Shape", None)
+    if shape is None or shape.isNull():
+        return None
+    # Curves and texts of Draft are Part objects, a sketch is not.
+    return shape if shape.Solids or obj.TypeId.startswith("Part::") else None
+
+
 def _frame(document, shape, corners=None) -> None:
-    """Show all of ``shape``, and the first solid of a document from an isometric side."""
+    """Show all of ``shape``, and the first body of a document from an isometric side."""
     import FreeCAD
 
     view = _view(document)
@@ -625,12 +689,12 @@ def _frame(document, shape, corners=None) -> None:
     solids = [
         obj
         for obj in document.Objects
-        if obj.isDerivedFrom("Part::Feature")
+        if not obj.isDerivedFrom("App::Link")
         and not obj.isDerivedFrom("PartDesign::Body")
-        and not obj.Shape.isNull()
-        and obj.Shape.Solids
+        and _visible_geometry(obj) is not None
     ]
-    _aim(view, corners or _corners(shape), FreeCAD.Rotation(*_ISOMETRIC) if len(solids) <= 1 else None)
+    first = FreeCAD.Rotation(*_ISOMETRIC) if len(solids) <= 1 else None
+    _aim(view, corners or _corners(shape), first)
 
 
 @_harmless()
@@ -640,14 +704,8 @@ def reveal(document, created: set) -> None:
     if view is None:
         _hide_later()
         return
-    shapes = [
-        obj.Shape
-        for obj in document.Objects
-        if obj.Name in created
-        and (obj.isDerivedFrom("Part::Feature") or obj.isDerivedFrom("App::Link"))
-        and getattr(obj, "Shape", None)
-    ]
-    shapes = [shape for shape in shapes if not shape.isNull() and shape.Solids]
+    shapes = [_visible_geometry(obj) for obj in document.Objects if obj.Name in created]
+    shapes = [shape for shape in shapes if shape is not None]
     if shapes:
         _frame(document, shapes[-1])
         place = _in_window(view, shapes[-1].BoundBox.Center)

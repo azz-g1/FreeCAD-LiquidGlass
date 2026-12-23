@@ -35,6 +35,25 @@ Simulation: fem_create_analysis, fem_add_constraint, fem_generate_mesh, fem_solv
 fem_get_status after the last two until the job is done. State the assumed material, supports and
 loads with every result, and that a simulation does not replace a test.
 
+Motion: assembly_create, then one assembly_add_joint after the other from the grounded component
+outwards, then assembly_simulate with check_pairs for the parts that could collide. Group parts that
+move as one with assembly_rigid_group first. Use one assembly for each machine.
+
+Sizes: spreadsheet_write keeps the main sizes in one place; give them an alias and bind dimensions
+to them with set_expression.
+
+Drawing: techdraw_create_page, techdraw_add_views, techdraw_get_info for the numbers of edges, then
+techdraw_add_dimension, sections and details. Look at the page with techdraw_capture and correct
+what covers something else before techdraw_export.
+
+Curves, text and copies: draft_create_curve, draft_create_text for engraving, draft_array for many
+copies of anything outside a Body. import_model reads DXF and SVG lines, draft_to_sketch makes a
+sketch of them. For laser cutting: draft_lay_flat, then export_model to a DXF file.
+
+Meshes, such as an STL file: mesh_inspect first, then mesh_repair until it is one closed solid,
+then mesh_modify or mesh_boolean. mesh_to_solid gives a Part solid for exact work; use it for
+meshes with few facets. Before printing a part, check it with mesh_from_object and mesh_inspect.
+
 Other agents can work in the same FreeCAD at the same time; get_server_status names them. Calls run
 one after the other, so nothing is lost, but the model can change between two of your calls:
 work_of_others in a result tells what the others changed since your last one. Share the work: give

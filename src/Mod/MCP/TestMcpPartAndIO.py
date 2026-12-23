@@ -687,7 +687,7 @@ class TestMcpPartAndIO(unittest.TestCase):
 
         self.refused("FILE_EXISTS", "export_model", objects=[box], path="taken.brep")
         self.refused("UNSUPPORTED_FORMAT", "export_model", objects=[box], path="a.txt")
-        self.refused("UNSUPPORTED_FORMAT", "import_model", path="a.obj")
+        self.refused("UNSUPPORTED_FORMAT", "import_model", path="a.off")
         self.refused("FILE_NOT_FOUND", "import_model", path="none.brep")
         self.ok("export_model", objects=[box], path="taken.brep", overwrite=True)
         self.assertNotEqual((self.workspace / "taken.brep").read_bytes(), b"keep")

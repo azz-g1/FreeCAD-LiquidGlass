@@ -323,6 +323,104 @@ class TestMcpLiveBuild(_LiveTestCase):
         self.assertIsNone(FreeCADGui.getDocument(self.document.Name).getInEdit())
 
 
+class TestMcpShowMotion(_LiveTestCase):
+    def look(self):
+        super().look()
+        arm = self.document.getObject("Arm")
+        if arm is not None:
+            self.seen[-1]["angle"] = round(arm.Placement.Rotation.Angle, 3)
+
+    def test_motion_is_shown_and_ends_where_it_began(self):
+        for name, size in (("Base", (40, 40, 5)), ("Arm", (60, 10, 5))):
+            box = self.document.addObject("Part::Box", name)
+            box.Length, box.Width, box.Height = size
+        self.document.Arm.Placement.Base.z = 5
+        self.document.recompute()
+        assembly = self.call("assembly_create", components=["Base", "Arm"], ground="Base")
+        joint = self.call(
+            "assembly_add_joint",
+            assembly=assembly["assembly"],
+            type="Revolute",
+            first={"object": "Base"},
+            second={"object": "Arm"},
+            at={"point": [5, 5, 5], "axis": [0, 0, 1]},
+        )["joint"]
+        # The tree shows them like joints that the user makes.
+        for obj in self.document.Joints.Group:
+            self.assertIn("Assembly_", obj.ViewObject.Proxy.getIcon())
+        gui_document = FreeCADGui.getDocument(self.document.Name)
+        gui_document.Modified = False
+        undo = self.document.UndoCount
+        self.seen.clear()
+        self.call(
+            "assembly_simulate",
+            assembly=assembly["assembly"],
+            motions=[{"joint": joint, "speed": 90}],
+            steps=20,
+        )
+        angles = {step["angle"] for step in self.seen}
+        self.assertGreater(len(angles), 10)
+        self.assertAlmostEqual(max(angles), 1.571, 2)
+        self.assertEqual(self.document.Arm.Placement.Rotation.Angle, 0)
+        self.assertFalse(gui_document.Modified)
+        self.assertEqual(self.document.UndoCount, undo)
+        self.assertIsNone(self.document.getObject("McpSimulation"))
+
+
+class TestMcpShowDrawing(_LiveTestCase):
+    def test_page_is_in_front_until_the_model_goes_on(self):
+        def shown():
+            return hasattr(FreeCADGui.activeDocument().activeView(), "getPointOnViewport")
+
+        self.document.addObject("Part::Box", "Box")
+        self.document.recompute()
+        page = self.call("techdraw_create_page")["page"]
+        self.assertFalse(shown())
+        self.seen.clear()
+        view = self.call("techdraw_add_views", page=page, objects=["Box"], direction=[0, 0, 1])
+        self.assertFalse(shown())
+        self.assertEqual(FreeCADGui.activeWorkbench().name(), "TechDrawWorkbench")
+        self.assertTrue(live._pointers[None].isVisible())
+        self.assertEqual(len(view["views"]), 1)
+        self.call("create_body")
+        self.assertTrue(shown())
+
+
+class TestMcpShowDraftAndMesh(_LiveTestCase):
+    def test_new_curves_arrays_and_meshes_are_in_view(self):
+        def in_view(name):
+            obj = self.document.getObject(name)
+            box = (obj.Mesh if hasattr(obj, "Mesh") else obj.Shape).BoundBox
+            view = FreeCADGui.activeDocument().activeView()
+            x, y = view.getPointOnViewport(box.Center)
+            width, height = view.getSize()
+            return 0 < x < width and 0 < y < height
+
+        FreeCADGui.Selection.clearSelection()
+        text = self.call(
+            "draft_create_text",
+            text="V4",
+            size=10,
+            depth=2,
+            placement={"position": [900, 0, 0]},
+        )["object"]
+        self.assertTrue(in_view(text))
+        self.assertEqual(FreeCADGui.activeWorkbench().name(), "DraftWorkbench")
+        array = self.call(
+            "draft_array", type="grid", object=text, counts=[1, 3, 1], spacing=[0, 20, 0]
+        )["object"]
+        self.assertTrue(in_view(array))
+        # Draft selects what it makes; the selection belongs to the user.
+        self.assertEqual(FreeCADGui.Selection.getSelection(), [])
+        mesh = self.call("mesh_from_object", object=array)["object"]
+        self.assertTrue(in_view(mesh))
+        self.assertEqual(FreeCADGui.activeWorkbench().name(), "MeshWorkbench")
+
+    def test_letters_that_a_font_lacks_are_refused(self):
+        with self.assertRaisesRegex(AssertionError, "GLYPH_MISSING"):
+            self.call("draft_create_text", text="\u4e2d", size=10, font="Arial")
+
+
 class TestMcpShowResult(_LiveTestCase):
     """``fem_show_result`` after real jobs. The other FEM tests need no window."""
 

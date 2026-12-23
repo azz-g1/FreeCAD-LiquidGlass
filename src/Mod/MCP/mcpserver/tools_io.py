@@ -10,7 +10,8 @@ link placement applied. A file is written as a whole or not at all, and without
 Import reads only the one file that was checked. STEP, IGES and BREP are read as
 geometry by ``Part``, without the names, colors and assembly structure of the
 file: the reader of ``Import`` that keeps them also opens the files a STEP file
-refers to, wherever they are.
+refers to, wherever they are. The lines of DXF and SVG files are read in a hidden
+document, so that their layers, blocks and texts do not fill the one of the user.
 
 ``Part``, ``Import``, ``Mesh`` and ``MeshPart`` are optional and only imported
 inside a call.
@@ -37,9 +38,16 @@ _IMPORT_FORMATS = {
     ".igs": "IGES",
     ".brep": "BREP",
     ".stl": "STL",
+    ".obj": "OBJ",
+    ".3mf": "3MF",
+    ".ply": "PLY",
+    ".dxf": "DXF",
+    ".svg": "SVG",
 }
-_EXPORT_FORMATS = {**_IMPORT_FORMATS, ".obj": "OBJ"}
-_MESH_FORMATS = ("STL", "OBJ")
+# Not SVG: techdraw_export draws one, with lines that a program can print.
+_EXPORT_FORMATS = {name: kind for name, kind in _IMPORT_FORMATS.items() if kind != "SVG"}
+_MESH_FORMATS = ("STL", "OBJ", "3MF", "PLY")
+_DXF_OPTIONS = "BaseApp/Preferences/Mod/MCP/DxfImport"
 _LINEAR_DEFLECTION = 0.1
 _ANGULAR_DEFLECTION = 28.5
 
@@ -123,6 +131,9 @@ def _write_shape(kind: str, objects: list, shapes: list, temporary: str) -> None
             exporter.export(objects, temporary, legacy=False, keepPlacement=True)
             return
     part = _module("Part")
+    if kind == "DXF":
+        _module("Import").writeDXFShape([resolved.shape for resolved in shapes], temporary)
+        return
     shape = shapes[0].shape if len(shapes) == 1 else part.makeCompound([s.shape for s in shapes])
     writer = {"STEP": shape.exportStep, "IGES": shape.exportIges, "BREP": shape.exportBrep}
     writer[kind](temporary)
@@ -186,6 +197,15 @@ def _export_model(arguments: dict) -> dict:
         if "linear_deflection" in arguments or "angular_deflection" in arguments:
             raise GuardError("INVALID_ARGUMENT", f"{kind} is exact and takes no deflection")
         shapes = [_resolved_shape(document, obj.Name) for obj in objects]
+        if kind == "DXF" and any(
+            max(abs(resolved.shape.BoundBox.ZMin), abs(resolved.shape.BoundBox.ZMax)) > 1e-6
+            for resolved in shapes
+        ):
+            raise GuardError(
+                "NOT_FLAT",
+                "a DXF file takes flat shapes in the XY plane; draft_lay_flat makes one from a "
+                "face, techdraw_export writes a drawing of a solid",
+            )
 
         def write(temporary: str) -> None:
             _write_shape(kind, objects, shapes, temporary)
@@ -237,9 +257,53 @@ def _describe(obj) -> dict:
     return entry
 
 
+def _lines_of(target: Path, kind: str):
+    """Return all lines of a DXF or SVG file as one shape."""
+    part = _module("Part")
+    active = FreeCAD.ActiveDocument
+    hidden = FreeCAD.newDocument("McpImport", hidden=True, temp=True)
+    try:
+        FreeCAD.setActiveDocument(hidden.Name)
+        if kind == "DXF":
+            options = FreeCAD.ParamGet(f"User parameter:{_DXF_OPTIONS}")
+            options.SetInt("DxfImportMode", 3)  # one shape instead of blocks and copies of them
+            options.SetBool("dxfUseDraftVisGroups", False)
+            _module("Import").readDXF(
+                str(target), hidden.Name, True, f"User parameter:{_DXF_OPTIONS}"
+            )
+        else:
+            _module("importSVG").insert(str(target), hidden.Name)
+        # Blocks are kept in these groups apart from the places where they are used.
+        shapes = [
+            obj.Shape.copy()
+            for obj in hidden.Objects
+            if _has_content(obj)
+            and not any(
+                user.Name in ("_BlockDefinitions", "_UnreferencedBlocks") for user in obj.InList
+            )
+        ]
+    except Exception as error:
+        raise GuardError("IMPORT_FAILED", f"{target} could not be imported: {error}") from error
+    finally:
+        FreeCAD.closeDocument(hidden.Name)
+        if active is not None:
+            FreeCAD.setActiveDocument(active.Name)
+    if not shapes:
+        raise GuardError("IMPORT_FAILED", f"{target} holds no lines that can be imported")
+    return shapes[0] if len(shapes) == 1 else part.makeCompound(shapes)
+
+
 def _reader(document, target: Path, kind: str, name: str | None):
     """Return ``read()``, which adds the content of ``target`` to ``document``."""
-    if kind == "STL":
+    if kind in ("DXF", "SVG"):
+        lines = _lines_of(target, kind)
+
+        def read() -> None:
+            document.addObject("Part::Feature", name or target.stem).Shape = lines
+
+        return read
+
+    if kind in _MESH_FORMATS:
         mesh_module = _module("Mesh")
 
         def read() -> None:
@@ -329,8 +393,8 @@ _TOOLS = (
     (
         "export_model",
         _export_model,
-        "Export objects to a STEP, IGES, BREP, STL or OBJ file inside the allowed workspace. "
-        "The directory must exist.",
+        "Export objects to a STEP, IGES, BREP, STL, OBJ, 3MF, PLY or DXF file inside the allowed "
+        "workspace. DXF takes flat shapes in the XY plane. The directory must exist.",
         _schema(
             {
                 "document": _DOCUMENT,
@@ -342,8 +406,8 @@ _TOOLS = (
                     "description": "Internal names of the objects.",
                 },
                 "path": _string(
-                    "File ending in .step, .stp, .iges, .igs, .brep, .stl or .obj, absolute or "
-                    "relative to the workspace."
+                    "File ending in .step, .stp, .iges, .igs, .brep, .stl, .obj, .3mf, .ply or "
+                    ".dxf, absolute or relative to the workspace."
                 ),
                 "overwrite": _flag(
                     "Replace a file that already has this name. Also needed on a volume without "
@@ -352,13 +416,13 @@ _TOOLS = (
                 "linear_deflection": {
                     "type": "number",
                     "exclusiveMinimum": 0,
-                    "description": f"STL and OBJ only, in mm. Defaults to {_LINEAR_DEFLECTION}.",
+                    "description": f"Mesh files only, in mm. Defaults to {_LINEAR_DEFLECTION}.",
                 },
                 "angular_deflection": {
                     "type": "number",
                     "exclusiveMinimum": 0,
                     "maximum": 90,
-                    "description": f"STL and OBJ only, in deg. Defaults to {_ANGULAR_DEFLECTION}.",
+                    "description": f"Mesh files only, in deg. Defaults to {_ANGULAR_DEFLECTION}.",
                 },
             },
             ("objects", "path"),
@@ -367,15 +431,16 @@ _TOOLS = (
     (
         "import_model",
         _import_model,
-        "Import a STEP, IGES, BREP or STL file of the allowed workspace into a document, as one "
-        "undo step. The result is one object: names, colors, assembly structure and external "
-        "references of a STEP or IGES file are not read.",
+        "Import a STEP, IGES, BREP, STL, OBJ, 3MF, PLY, DXF or SVG file of the allowed workspace "
+        "into a document, as one undo step. The result is one object: names, colors, assembly "
+        "structure and external references are not read, nor the texts of a DXF file. "
+        "draft_to_sketch makes a sketch from DXF and SVG lines.",
         _schema(
             {
                 "document": _DOCUMENT,
                 "path": _string(
-                    "File ending in .step, .stp, .iges, .igs, .brep or .stl, absolute or "
-                    "relative to the workspace."
+                    "File ending in .step, .stp, .iges, .igs, .brep, .stl, .obj, .3mf, .ply, "
+                    ".dxf or .svg, absolute or relative to the workspace."
                 ),
                 "name": _string("Wanted object name. Defaults to the file name."),
                 "allow_clear_redo": _flag(
