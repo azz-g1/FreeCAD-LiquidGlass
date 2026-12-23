@@ -569,6 +569,49 @@ class TestMcpShowSurface(_LiveTestCase):
         self.assertEqual(len(self.document.Objects), 0)
 
 
+class TestMcpShowBuilding(_LiveTestCase):
+    def test_a_house_is_built_beside_the_active_level_of_the_user(self):
+        made = self.call(
+            "bim_create_building",
+            levels=[
+                {"label": "Ground", "height": 3000},
+                {"label": "First", "height": 2800, "floor_thickness": 200},
+            ],
+        )
+        ground, first = (self.document.getObject(level["level"]) for level in made["levels"])
+        self.assertEqual(FreeCADGui.activeWorkbench().name(), "BIMWorkbench")
+        # Its greeting waits for an answer; it stays for the user's own first visit.
+        settings = FreeCAD.ParamGet("User parameter:BaseApp/Preferences/Mod/BIM")
+        self.assertTrue(settings.GetBool("FirstTime", True))
+        view = FreeCADGui.getDocument(self.document.Name).ActiveView
+        view.setActiveObject("Arch", ground)
+        field = [[0, 0], [8000, 0], [8000, 6000], [0, 6000]]
+        stairs = self.call("bim_add_stairs", level=ground.Name, start=[500, 5000])
+        hole = stairs["hole_needed_in_slab_above"]
+        self.call("bim_add_slab", level=first.Name, points=field, holes=[hole], thickness=200)
+        around = {"points": field, "closed": True, "side": "inside", "thickness": 200}
+        wall = self.call("bim_add_wall", level=first.Name, **around)["object"]
+        size = {"type": "window_double", "width": 1500, "height": 1200}
+        window = self.call("bim_add_opening", wall=wall, at=[4000, 0], **size)["object"]
+        self.call("bim_add_roof", level=first.Name, points=field, type="gable", walls=[wall])
+        self.call("bim_add_space", level=first.Name, at=[4000, 3000], label="Hall")
+        # Nothing went to the level that the user works in, and no line lies about.
+        self.assertEqual([obj.IfcType for obj in ground.Group], ["Stair"])
+        self.assertEqual(len(first.Group), 4)
+        for obj in self.document.Objects:
+            shape = getattr(obj, "Shape", None)
+            if shape and not shape.isNull() and not shape.Solids:
+                self.assertFalse(obj.Visibility, obj.Name)
+        self.assertFalse(FreeCADGui.Control.activeDialog())
+        plan = self.call("bim_make_plan", level=first.Name)
+        self.assertGreater(plan["edge_counts"][0], 20)
+        self.assertEqual(self.call("bim_get_info")["findings"], [])
+        self.assertTrue(self.document.getObject(window).ViewObject.Visibility)
+        while self.document.UndoCount:
+            self.document.undo()
+        self.assertEqual(len(self.document.Objects), 0)
+
+
 class TestMcpShowResult(_LiveTestCase):
     """``fem_show_result`` after real jobs. The other FEM tests need no window."""
 

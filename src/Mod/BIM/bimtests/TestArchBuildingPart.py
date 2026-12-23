@@ -88,6 +88,25 @@ class TestArchBuildingPart(TestArchBase.TestArchBase):
         self.assertIsNotNone(building, "makeBuilding failed to create a building object.")
         self.assertEqual(building.Label, "TestBuilding", "Building label is incorrect.")
 
+    def test_moved_floor_moves_a_hosted_child_once(self):
+        """A roof that trims a wall of the same floor must not move twice with it."""
+        import Draft
+
+        points = [App.Vector(*point) for point in ((0, 0), (8000, 0), (8000, 6000), (0, 6000))]
+        wall = Arch.makeWall(Draft.make_wire(points, closed=True, face=False), height=5000)
+        outline = Draft.make_wire([p + App.Vector(0, 0, 3000) for p in points], closed=True)
+        App.ActiveDocument.recompute()
+        roof = Arch.makeRoof(outline, angles=[30.0, 90.0, 30.0, 90.0], run=[9000.0, 0.0] * 2)
+        roof.MoveWithHost = wall.MoveWithHost = True
+        floor = Arch.makeFloor([wall, roof])
+        Arch.removeComponents([roof], host=wall)
+        App.ActiveDocument.recompute()
+        before = roof.Shape.BoundBox.ZMin, wall.Shape.Volume
+        floor.Placement.Base.z = 500
+        App.ActiveDocument.recompute()
+        self.assertAlmostEqual(roof.Shape.BoundBox.ZMin, before[0] + 500, 3)
+        self.assertAlmostEqual(wall.Shape.Volume / before[1], 1, 6)
+
     def test_convertFloors(self):
         """Test the convertFloors function."""
         operation = "Testing convertFloors..."

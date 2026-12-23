@@ -36,6 +36,7 @@ import tempfile
 import FreeCAD
 import Arch
 import ArchCommands
+import ArchComponent
 import ArchIFC
 import Draft
 import DraftVecUtils
@@ -376,6 +377,7 @@ class BuildingPart(ArchIFC.IfcProduct):
                     deltar = None
                 children = self.getMovableChildren(obj)
                 children = utils._modifiers_filter_objects(children, False)
+                children = self.withoutHosted(children)
                 for child in children:
                     if deltar:
                         child.Placement.rotate(
@@ -423,6 +425,16 @@ class BuildingPart(ArchIFC.IfcProduct):
                 if hasattr(child, "Placement"):
                     result.append(child)
         return result
+
+    def withoutHosted(self, children):
+        "leave out what another child moves with itself, so that it is not moved twice"
+
+        hosted = set()
+        for child in children:
+            proxy = getattr(child, "Proxy", None)
+            if isinstance(proxy, ArchComponent.Component):
+                hosted.update(proxy.getMovableChildren(child))
+        return [child for child in children if child not in hosted]
 
     def getArea(self, obj):
         "computes the area of this floor by adding its inner spaces"

@@ -45,6 +45,7 @@ _DRAFT = "DraftWorkbench"
 _MESH = "MeshWorkbench"
 _CAM = "CAMWorkbench"
 _SURFACE = "SurfaceWorkbench"
+_BIM = "BIMWorkbench"
 _COMMANDS = {
     "create_body": (_PART_DESIGN, "PartDesign_Body"),
     "create_datum_plane": (_PART_DESIGN, "PartDesign_Plane"),
@@ -107,6 +108,16 @@ _COMMANDS = {
     "surface_extend": (_SURFACE, "Surface_ExtendFace"),
     "surface_blend_curve": (_SURFACE, "Surface_BlendCurve"),
     "surface_sew": ("PartWorkbench", "Part_Builder"),
+    "bim_create_building": (_BIM, "Arch_Building"),
+    "bim_add_wall": (_BIM, "Arch_Wall"),
+    "bim_add_opening": (_BIM, "Arch_Window"),
+    "bim_add_slab": (_BIM, "BIM_Slab"),
+    "bim_add_columns": (_BIM, "BIM_Column"),
+    "bim_add_beam": (_BIM, "BIM_Beam"),
+    "bim_add_roof": (_BIM, "Arch_Roof"),
+    "bim_add_stairs": (_BIM, "Arch_Stairs"),
+    "bim_add_space": (_BIM, "Arch_Space"),
+    "bim_make_plan": (_BIM, "Arch_SectionPlane"),
     "spreadsheet_write": ("SpreadsheetWorkbench", "Spreadsheet_CreateSheet"),
 }
 
@@ -458,6 +469,25 @@ def _beside_others():
 # Used by the tools
 
 
+@contextlib.contextmanager
+def _without_greeting():
+    """Keep the greeting of the BIM workbench for the user's own first visit.
+
+    It is a dialog that waits for an answer, so the call of the agent would not end.
+    """
+    import FreeCAD
+
+    settings = FreeCAD.ParamGet("User parameter:BaseApp/Preferences/Mod/BIM")
+    greets = settings.GetBool("FirstTime", True)
+    if greets:
+        settings.SetBool("FirstTime", False)
+    try:
+        yield
+    finally:
+        if greets:
+            settings.SetBool("FirstTime", True)
+
+
 @_harmless()
 def announce(document, tool: str) -> None:
     """Go to the workbench and the button that a user would take for ``tool``."""
@@ -469,7 +499,8 @@ def announce(document, tool: str) -> None:
     if workbench != _TECHDRAW:
         _leave_drawing(document)
     if FreeCADGui.activeWorkbench().name() != workbench:
-        FreeCADGui.activateWorkbench(workbench)
+        with _without_greeting():
+            FreeCADGui.activateWorkbench(workbench)
         _wait(0.05)
     title, place = _command_place(command)
     _say(title or tool)

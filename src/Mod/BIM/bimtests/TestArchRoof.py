@@ -171,3 +171,13 @@ class TestArchRoof(TestArchBase.TestArchBase):
         App.ActiveDocument.recompute()
         vol_new = wall.Shape.Volume
         self.assertNotEqual(vol, vol_new, "Roof sub volume is incorrect")
+
+    def test_roof_subtraction_with_host(self):
+        """The IFC exporter names the host whose hole it wants, as it does for windows."""
+        points = [App.Vector(0, 0), App.Vector(8000, 0), App.Vector(8000, 6000)]
+        wire = Draft.make_wire([*points, App.Vector(0, 6000)], closed=True)
+        App.ActiveDocument.recompute()
+        roof = Arch.makeRoof(wire, angles=[30.0], run=[9000.0])
+        App.ActiveDocument.recompute()
+        volume = roof.Proxy.getSubVolume(roof, host=None).Volume
+        self.assertAlmostEqual(volume / roof.Proxy.getSubVolume(roof).Volume, 1, 6)

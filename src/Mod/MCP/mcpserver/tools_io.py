@@ -43,11 +43,14 @@ _IMPORT_FORMATS = {
     ".ply": "PLY",
     ".dxf": "DXF",
     ".svg": "SVG",
+    ".ifc": "IFC",
 }
 # Not SVG: techdraw_export draws one, with lines that a program can print.
 _EXPORT_FORMATS = {name: kind for name, kind in _IMPORT_FORMATS.items() if kind != "SVG"}
 _MESH_FORMATS = ("STL", "OBJ", "3MF", "PLY")
 _DXF_OPTIONS = "BaseApp/Preferences/Mod/MCP/DxfImport"
+# Reading takes about a second for each MB, and FreeCAD stands still for that long.
+_MAX_IFC_BYTES = 20_000_000
 _LINEAR_DEFLECTION = 0.1
 _ANGULAR_DEFLECTION = 28.5
 
@@ -139,6 +142,26 @@ def _write_shape(kind: str, objects: list, shapes: list, temporary: str) -> None
     writer[kind](temporary)
 
 
+def _write_building(document, objects: list, temporary: str) -> None:
+    """Write an IFC file. The exporter works in the active document."""
+    exporter = _module("importers.exportIFC")
+    active = FreeCAD.ActiveDocument
+    FreeCAD.setActiveDocument(document.Name)
+    try:
+        exporter.export(objects, temporary)
+    finally:
+        if active is not None:
+            FreeCAD.setActiveDocument(active.Name)
+
+
+def _ifc_elements(target: Path) -> dict:
+    """Read a written IFC file again and count what it holds."""
+    counts: dict = {}
+    for item in _module("ifcopenshell").open(str(target)).by_type("IfcProduct"):
+        counts[item.is_a()] = counts.get(item.is_a(), 0) + 1
+    return counts
+
+
 def _publish(target: Path, write, overwrite: bool) -> None:
     """``guards.publish_file``, which only replaces a file if ``overwrite`` is true.
 
@@ -196,6 +219,12 @@ def _export_model(arguments: dict) -> dict:
     else:
         if "linear_deflection" in arguments or "angular_deflection" in arguments:
             raise GuardError("INVALID_ARGUMENT", f"{kind} is exact and takes no deflection")
+    if kind == "IFC":
+
+        def write(temporary: str) -> None:
+            _write_building(document, objects, temporary)
+
+    elif kind not in _MESH_FORMATS:
         shapes = [_resolved_shape(document, obj.Name) for obj in objects]
         if kind == "DXF" and any(
             max(abs(resolved.shape.BoundBox.ZMin), abs(resolved.shape.BoundBox.ZMax)) > 1e-6
@@ -217,6 +246,7 @@ def _export_model(arguments: dict) -> dict:
         "format": kind,
         "byte_size": target.stat().st_size,
         "objects": [obj.Name for obj in objects],
+        **({"ifc_elements": _ifc_elements(target)} if kind == "IFC" else {}),
         **deflections,
         "units": _UNITS,
     }
@@ -314,6 +344,23 @@ def _reader(document, target: Path, kind: str, name: str | None):
 
         return read
 
+    if kind == "IFC":
+        importer = _module("importers.importIFC")
+        if target.stat().st_size > _MAX_IFC_BYTES:
+            raise GuardError("TOO_LARGE", f"{target} is larger than {_MAX_IFC_BYTES // 10**6} MB")
+
+        def read() -> None:
+            active = FreeCAD.ActiveDocument
+            # It names a document but builds in the active one.
+            FreeCAD.setActiveDocument(document.Name)
+            try:
+                importer.insert(str(target), document.Name)
+                document.recompute()
+            finally:
+                FreeCAD.setActiveDocument(active.Name if active else document.Name)
+
+        return read
+
     # Not Import.insert: it follows external STEP references, and finds nothing in IGES.
     part = _module("Part")
 
@@ -393,8 +440,9 @@ _TOOLS = (
     (
         "export_model",
         _export_model,
-        "Export objects to a STEP, IGES, BREP, STL, OBJ, 3MF, PLY or DXF file inside the allowed "
-        "workspace. DXF takes flat shapes in the XY plane. The directory must exist.",
+        "Export objects to a STEP, IGES, BREP, STL, OBJ, 3MF, PLY, DXF or IFC file inside the "
+        "allowed workspace. DXF takes flat shapes in the XY plane. For IFC pass the site or the "
+        "building; the answer counts what the file holds. The directory must exist.",
         _schema(
             {
                 "document": _DOCUMENT,
@@ -431,16 +479,17 @@ _TOOLS = (
     (
         "import_model",
         _import_model,
-        "Import a STEP, IGES, BREP, STL, OBJ, 3MF, PLY, DXF or SVG file of the allowed workspace "
-        "into a document, as one undo step. The result is one object: names, colors, assembly "
-        "structure and external references are not read, nor the texts of a DXF file. "
+        "Import a STEP, IGES, BREP, STL, OBJ, 3MF, PLY, DXF, SVG or IFC file of the allowed "
+        "workspace into a document, as one undo step. IFC gives the building with its levels and "
+        "elements, the others one object: names, colors, assembly structure and external "
+        "references are not read, nor the texts of a DXF file. "
         "draft_to_sketch makes a sketch from DXF and SVG lines.",
         _schema(
             {
                 "document": _DOCUMENT,
                 "path": _string(
                     "File ending in .step, .stp, .iges, .igs, .brep, .stl, .obj, .3mf, .ply, "
-                    ".dxf or .svg, absolute or relative to the workspace."
+                    ".dxf, .svg or .ifc, absolute or relative to the workspace."
                 ),
                 "name": _string("Wanted object name. Defaults to the file name."),
                 "allow_clear_redo": _flag(
