@@ -73,14 +73,9 @@ const QStringList& commonToolBars()
     return names;
 }
 
-int quickIconSize()
+int ribbonIconSize()
 {
     return ToolBarManager::getInstance()->toolBarIconSize() * 5 / 6;
-}
-
-int smallIconSize()
-{
-    return ToolBarManager::getInstance()->toolBarIconSize() * 2 / 3;
 }
 
 /// A tool of the ribbon.
@@ -107,7 +102,7 @@ public:
             setMenu(source->menu());
             setPopupMode(source->popupMode());
         }
-        const int size = kind == Quick ? quickIconSize() : smallIconSize();
+        const int size = ribbonIconSize();
         setIconSize(QSize(size, size));
         setToolButtonStyle(named ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly);
         if (named) {
@@ -353,7 +348,7 @@ private:
             return nullptr;
         }
         auto host = new QToolBar(parent);
-        host->setIconSize(QSize(smallIconSize(), smallIconSize()));
+        host->setIconSize(QSize(ribbonIconSize(), ribbonIconSize()));
         Application::Instance->commandManager().addTo(command.constData(), host);
         return host;
     }
@@ -686,7 +681,7 @@ void RibbonBar::createFixedParts()
     // The ribbon keeps its height, no matter which tools it shows.
     constexpr int rowPadding = 6;
     constexpr int captionHeight = 18;
-    groupArea->setMinimumHeight(rowsPerColumn * (smallIconSize() + rowPadding) + captionHeight);
+    groupArea->setMinimumHeight(rowsPerColumn * (ribbonIconSize() + rowPadding) + captionHeight);
     groupRow = new QHBoxLayout(groupArea);
     groupRow->setContentsMargins(0, 0, 0, 0);
     groupRow->setSpacing(lineGap);

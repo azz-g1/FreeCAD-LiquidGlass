@@ -43,6 +43,8 @@
 #include <Base/ConsoleObserver.h>
 
 #include "BitmapFactory.h"
+#include "MainWindow.h"
+#include "SvgIconEngine.h"
 
 using namespace Gui;
 
@@ -423,8 +425,29 @@ QPixmap BitmapFactoryInst::findPixmapNoFallback(const char* name) const
     return icon;
 }
 
+QString BitmapFactoryInst::findSvgFile(const QString& name) const
+{
+    const QString inSearchPath = QStringLiteral("icons:") + name;
+    for (const auto& path : {name, inSearchPath, inSearchPath + QLatin1String(".svg")}) {
+        const QFileInfo file(path);
+        if (file.isFile()) {
+            const bool isSvg = file.suffix().compare(QLatin1String("svg"), Qt::CaseInsensitive) == 0;
+            return isSvg ? file.filePath() : QString();
+        }
+    }
+    return {};
+}
+
 QIcon Gui::BitmapFactoryInst::iconFromDefaultTheme(const char* name, const QIcon& fallback)
 {
+    // The ribbon of the glass interface shows icons in other sizes than the pixmaps have.
+    if (getMainWindow() && getMainWindow()->property("liquidGlass").toBool()) {
+        const QString svgFile = findSvgFile(QString::fromUtf8(name));
+        if (!svgFile.isEmpty()) {
+            return QIcon(new SvgIconEngine(svgFile));
+        }
+    }
+
     QIcon icon;
     const QPixmap px = findPixmapNoFallback(name);
 

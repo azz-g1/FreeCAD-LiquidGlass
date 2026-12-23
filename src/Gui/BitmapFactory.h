@@ -166,6 +166,8 @@ private:
     bool loadPixmap(const QString& path, QPixmap&) const;
     QPixmap findPixmapNoFallback(const char* name) const;
     QString findInExternalTheme(const QString& name) const;
+    /// Returns the SVG file that loading the pixmap \a name would use, if it is one
+    QString findSvgFile(const QString& name) const;
     void restoreCustomPaths();
     void configureUseIconTheme();
     void configureExternalTheme();

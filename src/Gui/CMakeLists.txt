@@ -1342,6 +1342,7 @@ SET(FreeCADGui_CPP_SRCS
     Control.cpp
     SpaceballEvent.cpp
     StatusBarLabel.cpp
+    SvgIconEngine.cpp
     PreferencePackManager.cpp
     ProgramInformation.cpp
     Thumbnail.cpp
@@ -1401,6 +1402,7 @@ SET(FreeCADGui_SRCS
     ManualAlignment.h
     StartupProcess.h
     StatusBarLabel.h
+    SvgIconEngine.h
     TransactionObject.h
     ToolHandler.h
     StyleParameters/Value.h
