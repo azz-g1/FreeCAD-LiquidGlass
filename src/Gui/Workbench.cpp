@@ -786,6 +786,9 @@ MenuItem* StdWorkbench::setupMenuBar() const
           << "Std_LinkSelectActions"
           << "Std_TreeViewActions"
           << "Std_ViewStatusBar";
+    if (getMainWindow()->ribbon()) {
+        *view << "Std_FocusRibbon";
+    }
 
     // Tools
     auto tool = new MenuItem(menuBar);

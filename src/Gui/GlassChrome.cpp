@@ -256,6 +256,7 @@ GlassChrome::GlassChrome(QMainWindow* window, QMdiArea* mdiArea)
         }
     }
     qApp->installEventFilter(this);
+    GlassBackdrop::watchDisplayOptions(this, [this]() { scheduleRefresh(); });
 }
 
 GlassChrome::~GlassChrome() = default;

@@ -17,7 +17,9 @@
 #include "Application.h"
 #include "Command.h"
 #include "MainWindow.h"
+#include "MDIView.h"
 #include "RibbonBar.h"
+#include "RibbonKeyboard.h"
 #include "GlassChrome.h"
 #include "SegmentedControl.h"
 #include "SideScroller.h"
@@ -41,6 +43,16 @@ constexpr int rowsPerColumn = 4;
 // A caption gets this much space, even if its tools need less.
 constexpr int maxCaption = 90;
 constexpr int captionPadding = 12;
+
+// The parts of the ribbon that Tab stops at, in this order
+enum KeyboardArea
+{
+    TitleArea,
+    WorkbenchArea,
+    QuickArea,
+    TabArea,
+    ToolArea
+};
 
 // This tool bar holds the settings of Draft and BIM instead of commands. It moves into the
 // first row of the ribbon as it is.
@@ -100,7 +112,6 @@ public:
     {
         setDefaultAction(action);
         setAutoRaise(true);
-        setFocusPolicy(Qt::NoFocus);
         setProperty("ribbonSize", named ? QStringLiteral("named") : QStringLiteral("small"));
         if (source && source->menu()) {
             // The button of the tool bar owns the menu and keeps it up to date.
@@ -247,8 +258,9 @@ public:
         Full     // whole names
     };
 
-    RibbonGroup(QToolBar* source, const QString& title, QWidget* parent)
+    RibbonGroup(QToolBar* source, const QString& title, RibbonKeyboard* keyboard, QWidget* parent)
         : QWidget(parent)
+        , keyboard(keyboard)
         , source(source)
         , title(title)
         , caption(new QToolButton(this))
@@ -270,7 +282,9 @@ public:
         caption->setToolTip(source->windowTitle());
         caption->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         caption->setAutoRaise(true);
-        caption->setFocusPolicy(Qt::NoFocus);
+        // The visible text can be cut off.
+        caption->setAccessibleName(source->windowTitle());
+        keyboard->add(caption, ToolArea);
         caption->setPopupMode(QToolButton::InstantPopup);
         caption->setMenu(menu);
         fill(Full);
@@ -345,7 +359,9 @@ private:
     {
         auto widget = source->widgetForAction(action);
         if (auto button = qobject_cast<QToolButton*>(widget)) {
-            return new RibbonButton(action, button, RibbonButton::Named, parent, textWidth);
+            auto tool = new RibbonButton(action, button, RibbonButton::Named, parent, textWidth);
+            keyboard->add(tool, ToolArea);
+            return tool;
         }
         // Commands with a widget of their own can only create it inside of a tool bar.
         const QByteArray command = commandOf(action).toUtf8();
@@ -355,6 +371,10 @@ private:
         auto host = new QToolBar(parent);
         host->setIconSize(QSize(smallIconSize(), smallIconSize()));
         Application::Instance->commandManager().addTo(command.constData(), host);
+        const auto inside = host->findChildren<QToolButton*>();
+        for (auto button : inside) {
+            keyboard->add(button, ToolArea);
+        }
         return host;
     }
 
@@ -440,6 +460,7 @@ private:
         }
     }
 
+    RibbonKeyboard* keyboard;
     QToolBar* source;
     QString title;
     QWidget* tools[Full + 1] = {};
@@ -453,6 +474,7 @@ private:
 RibbonBar::RibbonBar(MainWindow* window)
     : QToolBar(window)
     , window(window)
+    , keyboard(new RibbonKeyboard(this))
     , hiddenBars(new QWidget(this))
     , content(new RibbonContent(this))
 {
@@ -468,6 +490,41 @@ RibbonBar::RibbonBar(MainWindow* window)
     addWidget(content);
 
     connect(window, &MainWindow::workbenchActivated, this, &RibbonBar::setWorkbench);
+    keyboard->setFallback([window]() {
+        if (auto view = window->activeWindow()) {
+            view->setFocus();
+        }
+    });
+    connect(keyboard, &RibbonKeyboard::focusMoved, this, [this](QWidget* widget) {
+        if (groupArea && groupArea->isAncestorOf(widget)) {
+            // Clear of the buttons that lie over the ends
+            const int margin = SideScroller::buttonSpace() / 2;
+            const int left = widget->mapTo(groupArea, QPoint(0, 0)).x();
+            scroller->showRange(left - margin, left + widget->width() + margin);
+        }
+    });
+}
+
+void RibbonBar::toggleFocus()
+{
+    if (keyboard->focused()) {
+        keyboard->leave();
+    }
+    else {
+        keyboard->enter(TabArea);
+    }
+}
+
+/// Runs \a change, which may take away the tool that has the focus. Qt would give the focus to any
+/// other tool then, and the next key would use that one.
+void RibbonBar::keepFocus(const std::function<void()>& change)
+{
+    const QPointer<QWidget> focused = keyboard->focused();
+    const bool inside = focused;
+    change();
+    if (inside && (!focused || !focused->isVisible())) {
+        keyboard->leave();
+    }
 }
 
 QWidget* RibbonBar::stash() const
@@ -586,7 +643,7 @@ QToolBar* RibbonBar::commandBar(const QString& title, const QStringList& command
     return bar;
 }
 
-void RibbonBar::addQuickButtons(QHBoxLayout* row, const QStringList& commands)
+void RibbonBar::addQuickButtons(QHBoxLayout* row, const QStringList& commands, int area)
 {
     auto bar = commandBar(QString(), commands);
     const auto actions = bar->actions();
@@ -595,7 +652,10 @@ void RibbonBar::addQuickButtons(QHBoxLayout* row, const QStringList& commands)
             row->addSpacing(8);
         }
         else if (auto source = qobject_cast<QToolButton*>(bar->widgetForAction(action))) {
-            row->addWidget(new RibbonButton(action, source, RibbonButton::Quick, row->parentWidget() ? row->parentWidget() : content));
+            auto parent = row->parentWidget() ? row->parentWidget() : content;
+            auto button = new RibbonButton(action, source, RibbonButton::Quick, parent);
+            keyboard->add(button, area);
+            row->addWidget(button);
         }
     }
 }
@@ -632,6 +692,7 @@ void RibbonBar::createFixedParts()
         box->setSizeAdjustPolicy(QComboBox::AdjustToContents);
         // The style sheet needs more room beside the text than the box asks for.
         box->setProperty("ribbonSize", QStringLiteral("workbench"));
+        keyboard->add(box, WorkbenchArea);
     }
     leftSide->addWidget(selectorBar, 0, Qt::AlignVCenter);
     leftSide->addSpacing(lineGap);
@@ -639,7 +700,8 @@ void RibbonBar::createFixedParts()
         leftSide,
         {QStringLiteral("Std_New"),
          QStringLiteral("Std_Open"),
-         QStringLiteral("Std_Save")}
+         QStringLiteral("Std_Save")},
+        QuickArea
     );
     structureTools = new QWidget(content);
     auto structureRow = new QHBoxLayout(structureTools);
@@ -655,13 +717,18 @@ void RibbonBar::createFixedParts()
          QStringLiteral("Std_DrawStyle"),
          QStringLiteral("Separator"),
          QStringLiteral("Std_Measure"),
-         QStringLiteral("Std_MassProperties")}
+         QStringLiteral("Std_MassProperties")},
+        QuickArea
     );
     leftSide->addSpacing(lineGap);
     leftSide->addStretch(1);
     tabs = new SegmentedControl(content);
     tabs->setSegments({workbenchTitle, tr("View"), tr("Tools")});
     tabs->setCurrentIndex(tab);
+    const auto segments = tabs->findChildren<QToolButton*>();
+    for (auto segment : segments) {
+        keyboard->add(segment, TabArea);
+    }
     connect(tabs, &SegmentedControl::activated, this, &RibbonBar::setTab);
     quickRow->addWidget(tabs, 0, Qt::AlignVCenter);
     quickRow->addLayout(rightSide, 1);
@@ -673,7 +740,8 @@ void RibbonBar::createFixedParts()
     if (auto titleBar = window->titleBar()) {
         addQuickButtons(
             titleBar->toolRow(),
-            {QStringLiteral("Std_Undo"), QStringLiteral("Std_Redo"), QStringLiteral("Std_Refresh")}
+            {QStringLiteral("Std_Undo"), QStringLiteral("Std_Redo"), QStringLiteral("Std_Refresh")},
+            TitleArea
         );
     }
 
@@ -792,9 +860,13 @@ void RibbonBar::schedule()
 void RibbonBar::update()
 {
     scheduled = false;
-    if (!tabs) {
-        return;
+    if (tabs) {
+        keepFocus([this]() { updateGroups(); });
     }
+}
+
+void RibbonBar::updateGroups()
+{
     collect();
 
     auto structure = order.contains(structureToolBar())
@@ -867,7 +939,7 @@ void RibbonBar::update()
             group->setTitle(title);
         }
         else {
-            group = new RibbonGroup(bar, title, groupArea);
+            group = new RibbonGroup(bar, title, keyboard, groupArea);
         }
         groupRow->insertWidget(position++, group);
         group->setVisible(!group->isEmpty());
@@ -901,6 +973,7 @@ void RibbonBar::fillStructureTools(QToolBar* bar)
         if (auto source = qobject_cast<QToolButton*>(bar->widgetForAction(action));
             source && !action->isSeparator()) {
             auto button = new RibbonButton(action, source, RibbonButton::Quick, structureTools);
+            keyboard->add(button, QuickArea);
             structureTools->layout()->addWidget(button);
         }
     }
@@ -971,7 +1044,7 @@ bool RibbonBar::eventFilter(QObject* object, QEvent* event)
 {
     if (object == content) {
         if (event->type() == QEvent::Resize) {
-            fitGroups();
+            keepFocus([this]() { fitGroups(); });
         }
         if ((event->type() == QEvent::Resize || event->type() == QEvent::LayoutRequest)
             && structureBar && hasRoomForStructure() == structureTools->isHidden()) {

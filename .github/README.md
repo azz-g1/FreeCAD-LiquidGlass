@@ -74,6 +74,10 @@ The drawing page stays white on purpose.
 - A ribbon shows every tool with its icon and name, in groups. It scrolls sideways when the window is too narrow.
 - Tabs switch between the tools of the workbench, View and Tools. Tools that every workbench has are icons in the first row.
 
+**Accessibility**
+- The ribbon works with the keyboard. F6 goes to its tabs and back. The arrow keys move between tools, Tab moves on to the next part, Space or Return uses a tool, Option-Down opens its menu and Escape returns to the 3D view.
+- With *Reduce transparency* in the system settings, all glass becomes opaque right away.
+
 **Side panels**
 - Model, Tasks, View and Data are in a floating box with round corners and matching tabs.
 - The property table is fully unfolded and has clearer rows. The fields for editing values are translucent.
@@ -119,7 +123,7 @@ package/bundle/osx/custom/create_dmg.sh
 | Files | Purpose |
 | --- | --- |
 | `src/Gui/GlassChrome.*`, `GlassChromeMac.mm` | Glass behind windows, panels and menus |
-| `src/Gui/RibbonBar.*`, `SideScroller.*` | Ribbon and sideways scrolling |
+| `src/Gui/RibbonBar.*`, `RibbonKeyboard.*`, `SideScroller.*` | Ribbon, its use with the keyboard, and sideways scrolling |
 | `src/Gui/TitleBar.*`, `DocumentTabs.*`, `SegmentedControl.*` | Title bar, document tabs and panel tabs |
 | `src/Gui/View3DInventorViewer.*`, `SoCoverageBlendElement.*` | Translucent background of the 3D view |
 | `src/Gui/Navigation/AppleMouseNavigationStyle.cpp` | Navigation style for the Apple mouse |

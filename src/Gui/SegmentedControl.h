@@ -10,6 +10,7 @@
 
 class QDockWidget;
 class QHBoxLayout;
+class QKeyEvent;
 class QLabel;
 class QToolButton;
 
@@ -31,14 +32,24 @@ public:
     int currentIndex() const;
     /// Selects a segment without emitting activated().
     void setCurrentIndex(int index);
+    /// Decides whether Tab stops at the selected segment. It does by default.
+    void setKeyboardReachable(bool on);
+    /// Gives the focus of the keyboard to the selected segment.
+    void focusCurrent();
+
+    bool eventFilter(QObject* object, QEvent* event) override;
 
 Q_SIGNALS:
     /// The user picked a segment.
     void activated(int index);
 
 private:
+    void updateFocusPolicies();
+    bool pressKey(QKeyEvent* event);
+
     QButtonGroup buttons;
     QHBoxLayout* row;
+    bool reachable = true;
 };
 
 /** Title bar of a glass panel. Panels that share a place are offered as segments, in one row with
