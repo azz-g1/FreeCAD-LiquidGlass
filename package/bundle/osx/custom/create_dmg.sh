@@ -42,6 +42,8 @@ sed -n '/^# delete unnecessary stuff/,/^# copy resources/p' "$osx/create_bundle.
 [ "$(wc -l < strip.sh)" -gt 20 ]
 source ./strip.sh
 rm strip.sh
+# The MCP server gives the agents that start a program the path of bin/python3.
+ln -s python "$conda_env/bin/python3"
 # The Quick Look extensions belong to the identifier of the official app, which provides them.
 rm -rf "$conda_env/PlugIns" "$conda_env/Library"
 # Leftovers of the machines that built the conda packages.

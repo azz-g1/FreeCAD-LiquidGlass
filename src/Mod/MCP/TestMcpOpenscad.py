@@ -185,9 +185,11 @@ class TestMcpOpenscad(_OpenscadTestCase):
 
     def test_import_scad(self):
         program = self.folder.parent / "openscad"
+        script = self.folder.parent / "openscad.py"
+        # The path of Python can hold spaces, which the first line of a script cannot.
+        program.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{script}" "$@"\n')
         # Writes a cube of the wanted size, as the program would for this model.
-        program.write_text(
-            f"#!{sys.executable}\n"
+        script.write_text(
             "import sys\n"
             "arguments = sys.argv[1:]\n"
             "source = open(arguments[-1]).read()\n"
