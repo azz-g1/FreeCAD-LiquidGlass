@@ -18,11 +18,13 @@
 #include "Command.h"
 #include "MainWindow.h"
 #include "RibbonBar.h"
-#include "GlassChrome.h"
 #include "SegmentedControl.h"
 #include "SideScroller.h"
-#include "TitleBar.h"
 #include "ToolBarManager.h"
+#ifdef Q_OS_MACOS
+# include "GlassChrome.h"
+# include "TitleBar.h"
+#endif
 
 using namespace Gui;
 
@@ -670,12 +672,14 @@ void RibbonBar::createFixedParts()
     // The same place in every workbench that has these settings
     settingsRow = new QHBoxLayout;
     rightSide->addLayout(settingsRow);
+#ifdef Q_OS_MACOS
     if (auto titleBar = window->titleBar()) {
         addQuickButtons(
             titleBar->toolRow(),
             {QStringLiteral("Std_Undo"), QStringLiteral("Std_Redo"), QStringLiteral("Std_Refresh")}
         );
     }
+#endif
 
     // Second row: groups
     auto toolRow = new QHBoxLayout;
@@ -880,7 +884,9 @@ void RibbonBar::update()
     groupArea->setUpdatesEnabled(true);
     if (switched) {
         switched = false;
+#ifdef Q_OS_MACOS
         GlassChrome::fadeIn(groupArea);
+#endif
     }
 }
 
