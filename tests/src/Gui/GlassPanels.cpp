@@ -132,8 +132,14 @@ private Q_SLOTS:
         window->show();
         auto detach = model->titleBarWidget()->findChild<QToolButton*>("panelDetach");
 
+        headerOf(model)->refresh();
+        QCOMPARE(detach->property("windowButton").toString(), QStringLiteral("detach"));
+        const QString detachTip = detach->toolTip();
         detach->click();
         QVERIFY(model->isFloating());
+        headerOf(model)->refresh();
+        QCOMPARE(detach->property("windowButton").toString(), QStringLiteral("attach"));
+        QVERIFY(detach->toolTip() != detachTip);
         detach->click();
         QVERIFY(!model->isFloating());
 
@@ -141,6 +147,28 @@ private Q_SLOTS:
         headerOf(model)->refresh();
         QVERIFY(detach->isHidden());
         QVERIFY(model->titleBarWidget()->findChild<QToolButton*>("panelClose")->isHidden());
+    }
+
+    void test_PointerShowsTheSignsOfBothButtons()  // NOLINT
+    {
+        auto model = addPanel("Model");
+        window->show();
+        auto header = model->titleBarWidget();
+        auto close = header->findChild<QToolButton*>("panelClose");
+        auto detach = header->findChild<QToolButton*>("panelDetach");
+        QVERIFY(close->x() < detach->x());
+        QVERIFY(!close->toolTip().isEmpty());
+
+        const QPointF at(5, 5);
+        QEnterEvent enter(at, at, at);
+        QCoreApplication::sendEvent(close->parentWidget(), &enter);
+        QVERIFY(close->property("lit").toBool());
+        QVERIFY(detach->property("lit").toBool());
+
+        QEvent leave(QEvent::Leave);
+        QCoreApplication::sendEvent(close->parentWidget(), &leave);
+        QVERIFY(!close->property("lit").toBool());
+        QVERIFY(!detach->property("lit").toBool());
     }
 
     void test_GlassTakesOverTheWindow()  // NOLINT

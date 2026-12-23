@@ -349,6 +349,16 @@ DlgPreferencesImp::DlgPreferencesImp(QWidget* parent, Qt::WindowFlags fl)
     // remove unused help button
     setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
 
+    if (getMainWindow() && getMainWindow()->property("liquidGlass").toBool()) {
+        // The list is a box of its own on the glass, with the same distance to the edges as the
+        // page beside it, and not a darker side of the window.
+        ui->sidebar->setStyleSheet(QStringLiteral("#sidebar { background-color: transparent; }"));
+        const QMargins margins = ui->content->contentsMargins();
+        ui->verticalLayout_4->setContentsMargins(margins.left(), margins.top(), 0, margins.bottom());
+        ui->actions->setContentsMargins(0, ui->content->spacing(), 0, 0);
+        ui->sidebar->setMaximumWidth(ui->sidebar->maximumWidth() + margins.left());
+    }
+
     // Initialize search controller
     m_searchController = std::make_unique<PreferencesSearchController>(this, this);
 
@@ -729,6 +739,7 @@ void DlgPreferencesImp::activateGroupPage(const QString& group, int index)
             ui->groupWidgetStack->setCurrentWidget(pageStackWidget);
             pageStackWidget->setCurrentIndex(index);
 
+            showCurrentPageInTree();
             updatePageDependentWidgets();
 
             return;
@@ -761,10 +772,22 @@ void DlgPreferencesImp::activateGroupPageByPageName(const QString& group, const 
                 }
             }
 
+            showCurrentPageInTree();
             updatePageDependentWidgets();
 
             return;
         }
+    }
+}
+
+/**
+ * Marks the active page in the tree. Without a current item the tree would take its first
+ * one when it gets the focus, and the dialog would then change to that page.
+ */
+void DlgPreferencesImp::showCurrentPageInTree()
+{
+    if (auto* page = getCurrentPage()) {
+        ui->groupsTreeView->setCurrentIndex(page->index());
     }
 }
 

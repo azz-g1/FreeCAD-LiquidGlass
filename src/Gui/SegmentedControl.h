@@ -64,6 +64,7 @@ public:
 
     /// Shows which panels share the place of this one.
     void refresh();
+    bool eventFilter(QObject* object, QEvent* event) override;
     /// Counts the panels in the order they were created.
     int number() const
     {
@@ -71,11 +72,15 @@ public:
     }
 
 private:
+    /// Shows the signs of both window buttons while the pointer is at one of them.
+    void lightButtons(bool on);
+
     QDockWidget* panel;
     SegmentedControl* segments;
     QLabel* title;
-    QToolButton* detach;
+    QWidget* buttons;
     QToolButton* close;
+    QToolButton* detach;
     int creationNumber;
     QList<QDockWidget*> group;
 };

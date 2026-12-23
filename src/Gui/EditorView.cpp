@@ -168,7 +168,9 @@ EditorView::EditorView(TextEdit* editor, QWidget* parent)
 /** Destroys the object and frees any allocated resources */
 EditorView::~EditorView()
 {
-    Gui::getMainWindow()->hideHints();
+    if (auto window = Gui::getMainWindow()) {
+        window->hideHints();
+    }
 
     d->activityTimer->stop();
     // to avoid the assert introduced a debug version of Qt >6.3. See QTBUG-105473
@@ -197,7 +199,10 @@ void EditorView::showEvent(QShowEvent* event)
 
 void EditorView::hideEvent(QHideEvent* event)
 {
-    Gui::getMainWindow()->hideHints();
+    // The main window hides its children while it is being destroyed.
+    if (auto window = Gui::getMainWindow()) {
+        window->hideHints();
+    }
 
     MDIView::hideEvent(event);
 }
@@ -799,7 +804,15 @@ SearchBar::SearchBar(QWidget* parent)
     horizontalLayout->setSpacing(3);
 
     closeButton = new QToolButton(this);
-    closeButton->setIcon(style()->standardIcon(QStyle::SP_DialogCloseButton));
+    if (getMainWindow()->property("liquidGlass").toBool()) {
+        // The style sheet draws it like the button of a window.
+        closeButton->setProperty("windowButton", QStringLiteral("close"));
+        closeButton->setFixedSize(20, 20);
+    }
+    else {
+        closeButton->setIcon(style()->standardIcon(QStyle::SP_DialogCloseButton));
+    }
+    closeButton->setToolTip(tr("Close the search bar"));
     closeButton->setAutoRaise(true);
     connect(closeButton, &QToolButton::clicked, this, &SearchBar::deactivate);
 

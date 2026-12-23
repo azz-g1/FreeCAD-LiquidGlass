@@ -11,6 +11,7 @@
 #include <QMainWindow>
 #include <QPointer>
 #include <QSignalBlocker>
+#include <QStyle>
 #include <QToolButton>
 
 #include "SegmentedControl.h"
@@ -190,6 +191,17 @@ int placeOf(const QDockWidget* panel)
 
 int panelCount = 0;
 
+/// Sets a property that the style sheet looks at.
+void setStyleProperty(QWidget* widget, const char* name, const QVariant& value)
+{
+    if (widget->property(name) != value) {
+        widget->setProperty(name, value);
+        widget->style()->unpolish(widget);
+        widget->style()->polish(widget);
+        widget->update();
+    }
+}
+
 }  // namespace
 
 PanelHeader::PanelHeader(QDockWidget* panel)
@@ -197,8 +209,9 @@ PanelHeader::PanelHeader(QDockWidget* panel)
     , panel(panel)
     , segments(new SegmentedControl(this))
     , title(new QLabel(this))
-    , detach(new QToolButton(this))
-    , close(new QToolButton(this))
+    , buttons(new QWidget(this))
+    , close(new QToolButton(buttons))
+    , detach(new QToolButton(buttons))
     , creationNumber(panelCount++)
 {
     auto row = new QHBoxLayout(this);
@@ -206,15 +219,23 @@ PanelHeader::PanelHeader(QDockWidget* panel)
     row->setSpacing(6);
     row->addWidget(segments, 1);
     row->addWidget(title, 1);
-    row->addWidget(detach);
-    row->addWidget(close);
+    row->addWidget(buttons);
+
+    // In the order of macOS
+    auto buttonRow = new QHBoxLayout(buttons);
+    buttonRow->setContentsMargins(0, 0, 0, 0);
+    buttonRow->setSpacing(3);
+    buttonRow->addWidget(close);
+    buttonRow->addWidget(detach);
+    buttons->installEventFilter(this);
 
     // The style sheet gives these their icons.
     detach->setObjectName(QStringLiteral("panelDetach"));
-    detach->setToolTip(tr("Detach or attach this panel"));
     close->setObjectName(QStringLiteral("panelClose"));
+    close->setProperty("windowButton", QStringLiteral("close"));
     close->setToolTip(tr("Close this panel"));
-    for (auto button : {detach, close}) {
+    close->setAccessibleName(close->toolTip());
+    for (auto button : {close, detach}) {
         button->setFocusPolicy(Qt::NoFocus);
         button->setFixedSize(20, 20);
     }
@@ -249,6 +270,21 @@ PanelHeader::PanelHeader(QDockWidget* panel)
     refresh();
 }
 
+bool PanelHeader::eventFilter(QObject* object, QEvent* event)
+{
+    if (object == buttons && (event->type() == QEvent::Enter || event->type() == QEvent::Leave)) {
+        lightButtons(event->type() == QEvent::Enter);
+    }
+    return QWidget::eventFilter(object, event);
+}
+
+void PanelHeader::lightButtons(bool on)
+{
+    for (auto button : {close, detach}) {
+        setStyleProperty(button, "lit", on);
+    }
+}
+
 void PanelHeader::refresh()
 {
     group.clear();
@@ -281,6 +317,16 @@ void PanelHeader::refresh()
     // Panels behind others are not hidden, but parked outside of the window.
     segments->setKeyboardReachable(panel->geometry().right() >= 0);
     title->setVisible(!shared);
+    const bool floating = panel->isFloating();
+    setStyleProperty(
+        detach,
+        "windowButton",
+        floating ? QStringLiteral("attach") : QStringLiteral("detach")
+    );
+    detach->setToolTip(floating ? tr("Attach this panel") : tr("Detach this panel"));
+    detach->setAccessibleName(detach->toolTip());
+    // The panel may have moved away from the pointer without a word.
+    lightButtons(buttons->underMouse());
     detach->setVisible(panel->features().testFlag(QDockWidget::DockWidgetFloatable));
     close->setVisible(panel->features().testFlag(QDockWidget::DockWidgetClosable));
 }

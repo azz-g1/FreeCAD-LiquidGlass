@@ -707,7 +707,8 @@ void WorkbenchGroup::addTo(QWidget* widget)
         menu = menu->addMenu(action()->text());
         menu->addActions(getEnabledWbActions());
 
-        connect(this, &WorkbenchGroup::workbenchListRefreshed, this, [menu](QList<QAction*> actions) {
+        // The menu is deleted when the menu bar is rebuilt, and the connection must end with it.
+        connect(this, &WorkbenchGroup::workbenchListRefreshed, menu, [menu](QList<QAction*> actions) {
             menu->clear();
             menu->addActions(actions);
         });

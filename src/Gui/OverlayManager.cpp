@@ -312,6 +312,12 @@ struct OverlayInfo
 
     void restore()
     {
+        // With Liquid Glass the overlay mode is off. A panel that is put into an overlay anyway, as
+        // the Tasks panel is by default, would be drawn below its own glass. Leaving here also
+        // keeps the saved overlays for the other themes.
+        if (getMainWindow()->property("liquidGlass").toBool()) {
+            return;
+        }
         tabWidget->restore(hGrp);
         for (int i = 0, c = tabWidget->count(); i < c; ++i) {
             auto dock = tabWidget->dockWidget(i);

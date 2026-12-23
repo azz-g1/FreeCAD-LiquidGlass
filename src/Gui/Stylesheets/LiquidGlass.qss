@@ -266,23 +266,90 @@ Gui--PanelHeader QLabel {
   font-weight: 600;
 }
 
-Gui--PanelHeader > QToolButton {
-  background-color: @GlassFill;
-  border: 1px solid @GlassLine;
-  border-radius: 10px;
-  padding: 3px;
+/* Round, colored buttons as in the title bars of macOS. The pointer brings out what they do:
+ * red closes, green detaches or attaches. PanelHeader sets "lit" while the pointer is at one of
+ * its buttons, so that both show their signs.
+ */
+QToolButton[windowButton],
+QToolButton[windowButton]:hover,
+QToolButton[windowButton]:pressed {
+  background-color: transparent;
+  border: none;
+  padding: 2px;
 }
 
-Gui--PanelHeader > QToolButton:hover {
-  background-color: @GlassFillPressed;
+QToolButton[windowButton="close"] {
+  image: url(qss:@IconsLocationFolderName/window-close.svg);
 }
 
-Gui--PanelHeader > QToolButton#panelClose {
-  image: url(qss:@IconsLocationFolderName/close-@StylesheetIconsColor.svg);
+QToolButton[windowButton="close"]:hover,
+QToolButton[windowButton="close"][lit="true"] {
+  image: url(qss:@IconsLocationFolderName/window-close-hover.svg);
 }
 
-Gui--PanelHeader > QToolButton#panelDetach {
-  image: url(qss:@IconsLocationFolderName/undock-@StylesheetIconsColor.svg);
+QToolButton[windowButton="close"]:pressed {
+  image: url(qss:@IconsLocationFolderName/window-close-pressed.svg);
+}
+
+QToolButton[windowButton="detach"],
+QToolButton[windowButton="attach"] {
+  image: url(qss:@IconsLocationFolderName/window-detach.svg);
+}
+
+QToolButton[windowButton="detach"]:hover,
+QToolButton[windowButton="detach"][lit="true"] {
+  image: url(qss:@IconsLocationFolderName/window-detach-hover.svg);
+}
+
+QToolButton[windowButton="detach"]:pressed {
+  image: url(qss:@IconsLocationFolderName/window-detach-pressed.svg);
+}
+
+QToolButton[windowButton="attach"]:hover,
+QToolButton[windowButton="attach"][lit="true"] {
+  image: url(qss:@IconsLocationFolderName/window-attach-hover.svg);
+}
+
+QToolButton[windowButton="attach"]:pressed {
+  image: url(qss:@IconsLocationFolderName/window-attach-pressed.svg);
+}
+
+/* The same buttons where Qt draws them: tabs and panels outside of the main window */
+QTabBar::close-button,
+QDockWidget QTabBar::close-button,
+QDockWidget::close-button {
+  image: url(qss:@IconsLocationFolderName/window-close.svg);
+}
+
+QTabBar::close-button,
+QDockWidget QTabBar::close-button {
+  width: 14px;
+  height: 14px;
+  margin: 0 5px 0 0;
+}
+
+QTabBar::close-button:hover,
+QDockWidget QTabBar::close-button:hover,
+QDockWidget::close-button:hover {
+  image: url(qss:@IconsLocationFolderName/window-close-hover.svg);
+}
+
+QTabBar::close-button:pressed,
+QDockWidget QTabBar::close-button:pressed,
+QDockWidget::close-button:pressed {
+  image: url(qss:@IconsLocationFolderName/window-close-pressed.svg);
+}
+
+QDockWidget::float-button {
+  image: url(qss:@IconsLocationFolderName/window-detach.svg);
+}
+
+QDockWidget::float-button:hover {
+  image: url(qss:@IconsLocationFolderName/window-detach-hover.svg);
+}
+
+QDockWidget::float-button:pressed {
+  image: url(qss:@IconsLocationFolderName/window-detach-pressed.svg);
 }
 
 /* The panel headers show these tabs. */
@@ -462,15 +529,6 @@ QFrame#documentTabs QTabBar::tab:top:selected {
   margin: 0 1px;
   padding: 3px 10px;
   font-weight: normal;
-}
-
-/* Gray would not show on the box of the selected tab. */
-QFrame#documentTabs QTabBar::close-button {
-  image: url(qss:@IconsLocationFolderName/close-@StylesheetIconsColor.svg);
-}
-
-QFrame#documentTabs QTabBar::close-button:hover {
-  image: url(qss:@IconsLocationFolderName/close-red.svg);
 }
 
 QFrame#documentTabs QTabBar::tab:top:!selected:hover {
@@ -661,6 +719,11 @@ QDialog[liquidGlass="true"] QTabBar::tab:hover {
 QDialog[liquidGlass="true"] QTabBar::tab:selected,
 QDialog[liquidGlass="true"] QTabBar::tab:top:selected {
   background-color: @GlassFillPressed;
+}
+
+/* The list of settings pages. The highlight keeps clear of the edge. */
+QDialog[liquidGlass="true"] QTreeView#groupsTreeView {
+  padding: 6px;
 }
 
 /* Buttons, choices and sliders -------------------------------------------- */

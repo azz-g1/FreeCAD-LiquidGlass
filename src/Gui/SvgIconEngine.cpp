@@ -33,6 +33,10 @@ void SvgIconEngine::paint(QPainter* painter, const QRect& rect, QIcon::Mode mode
 
 QPixmap SvgIconEngine::pixmap(const QSize& size, QIcon::Mode mode, QIcon::State /*state*/)
 {
+    // A button that has no space yet asks for this.
+    if (size.isEmpty()) {
+        return {};
+    }
     // All icons are square. The drawing must not be stretched if the space is not.
     const int side = qMin(size.width(), size.height());
     const QString cacheKey = QStringLiteral("SvgIcon_%1_%2").arg(side).arg(fileName);

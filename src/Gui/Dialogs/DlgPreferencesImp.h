@@ -340,6 +340,7 @@ private:
     void restartIfRequired();
 
     void updatePageDependentWidgets();
+    void showCurrentPageInTree();
 
     QPixmap loadIconForGroup(const std::string& name) const;
 
