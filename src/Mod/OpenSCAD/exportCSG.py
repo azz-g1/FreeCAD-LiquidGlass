@@ -45,36 +45,10 @@ params = FreeCAD.ParamGet("User parameter:BaseApp/Preferences/Mod/OpenSCAD")
 fa = params.GetFloat('exportFa', 12.0)
 fs = params.GetFloat('exportFs', 2.0)
 conv = params.GetInt('exportConvexity', 10)
-fafs = '$fa = %f, $fs = %f' % (fa, fs)
 convexity = 'convexity = %d' % conv
 #***************************************************************************
 # Radius values not fixed for value apart from cylinder & Cone
 # no doubt there will be a problem when they do implement Value
-
-def center(b):
-    if b == 2:
-        return 'true'
-    else:
-        return 'false'
-
-
-def check_multmatrix(csg, ob, x, y, z):
-    b = FreeCAD.Vector(x,y,z)
-    if ob.Placement.isNull():
-        return 0 # center = false no mm
-    elif ob.Placement.Rotation.isNull() and \
-        (ob.Placement.Base - b).Length < 1e-6:
-        return 2 # center = true and no mm
-    else:
-        m = ob.Placement.toMatrix()
-        # adjust position for center displacements
-        csg.write("multmatrix([["+str(m.A11)+", "+str(m.A12)+", "+str(m.A13)+",\
-            "+str(m.A14)+"], ["\
-             +str(m.A21)+", "+str(m.A22)+", "+str(m.A23)+", "+str(m.A24)+"], ["\
-             +str(m.A31)+", "+str(m.A32)+", "+str(m.A33)+", "+str(m.A34)+"], [\
-             0, 0, 0, 1]]){\n")
-        return 1 # center = false and mm
-
 
 def mesh2polyhedron(mesh):
     pointstr = ','.join(['[%f,%f,%f]' % tuple(vec) for vec in mesh.Topology[0]])
@@ -99,176 +73,231 @@ def shape2polyhedron(shape):
         Deflection = params.GetFloat('meshdeflection', 0.0)))
 
 
-def process_object(csg,ob):
-    print("Placement")
-    print("Pos   : "+str(ob.Placement.Base))
-    print("axis  : "+str(ob.Placement.Rotation.Axis))
-    print("angle : "+str(ob.Placement.Rotation.Angle))
+def number(value):
+    """Write a number, or a quantity in mm or deg, as short as possible without a loss."""
+    value = float(getattr(value, "Value", value))
+    if abs(value) < 1e-12:
+        return "0"
+    return ("%.12f" % value).rstrip("0").rstrip(".")
 
-    if ob.TypeId == "Part::Sphere":
-        print("Sphere Radius : "+str(ob.Radius))
-        check_multmatrix(csg, ob, 0, 0, 0)
-        csg.write("sphere($fn = 0, "+fafs+", r = "+str(ob.Radius)+");\n")
 
-    elif ob.TypeId == "Part::Box":
-        print("cube : ("+ str(ob.Length)+","+str(ob.Width)+","+str(ob.Height)+")")
-        mm = check_multmatrix(csg,ob,-ob.Length/2,-ob.Width/2,-ob.Height/2)
-        csg.write("cube (size = ["+str(ob.Length.Value)+", "+str(ob.Width.Value)+", "+str(ob.Height.Value)+"], center = "+center(mm)+");\n")
-        if mm == 1 : csg.write("}\n")
+def vector(values):
+    return "[" + ", ".join(number(value) for value in values) + "]"
 
-    elif ob.TypeId == "Part::Cylinder":
-        print("cylinder : Height "+str(ob.Height) + " Radius "+str(ob.Radius))
-        mm = check_multmatrix(csg, ob, 0, 0, -ob.Height/2)
-        csg.write("cylinder($fn = 0, "+fafs+", h = "+str(ob.Height.Value) + ", r1 = "+str(ob.Radius.Value)+\
-                  ", r2 = " + str(ob.Radius.Value) + ", center = "+center(mm)+");\n")
-        if mm == 1 : csg.write("}\n")
 
-    elif ob.TypeId == "Part::Cone":
-        print("cone : Height "+str(ob.Height) + " Radius1 "+str(ob.Radius1)+" Radius2 "+str(ob.Radius2))
-        mm = check_multmatrix(csg, ob, 0, 0, -ob.Height/2)
-        csg.write("cylinder($fn = 0, "+fafs+", h = "+str(ob.Height.Value)+ ", r1 = "+str(ob.Radius1.Value)+\
-                  ", r2 = "+str(ob.Radius2.Value)+", center = "+center(mm)+");\n")
-        if mm == 1 : csg.write("}\n")
+class Writer:
+    """Writes objects with the operations of OpenSCAD, and as polyhedra where it has none."""
 
-    elif ob.TypeId == "Part::Torus":
-        print("Torus")
-        print(ob.Radius1)
-        print(ob.Radius2)
-        if ob.Angle3 == 360.00:
-            mm = check_multmatrix(csg, ob, 0, 0, 0)
-            csg.write("rotate_extrude("+convexity+", $fn = 0, "+fafs+")\n")
-            csg.write("multmatrix([[1, 0, 0, "+str(ob.Radius1)+"], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])\n")
-            csg.write("circle($fn = 0, "+fafs+", r = "+str(ob.Radius2)+");\n")
-            if mm == 1 : csg.write("}\n")
-        else: # Cannot convert to rotate extrude so best effort is polyhedron
-            csg.write('%s\n' % shape2polyhedron(ob.Shape))
+    def __init__(self, write, deflection=None, segments=None):
+        self.write = write
+        self.fafs = '$fa = %s, $fs = %s' % tuple(map(number, segments or (fa, fs)))
+        self.deflection = deflection
+        self.depth = 0
+        self.tessellated = []  # (object, number of facets) of what became a polyhedron
 
-    elif ob.TypeId == "Part::Prism":
-        import math
-        f = str(ob.Polygon)
-        r = str(ob.Circumradius) # length seems to be the outer radius
-        h = str(ob.Height.Value)
-        mm = check_multmatrix(csg, ob, 0, 0, -float(h)/2)
-        csg.write("cylinder($fn = "+f+", "+fafs+", h = "+h+", r1 = "+r+\
-                  ", r2 = "+r+", center = "+center(mm)+");\n")
-        if mm == 1: csg.write("}\n")
+    def line(self, text):
+        self.write("\t" * self.depth + text + "\n")
 
-    elif ob.TypeId == "Part::RegularPolygon":
-        mm = check_multmatrix(csg, ob, 0, 0, -float(h)/2)
-        csg.write("circle($fn = "+str(ob.NumberOfSides)+", "+fafs+", r = "+str(ob.Radius)+");\n")
-        if mm == 1: csg.write("}\n")
+    def block(self, head, content):
+        self.line(head + " {")
+        self.depth += 1
+        content()
+        self.depth -= 1
+        self.line("}")
 
-    elif ob.TypeId == "Part::Extrusion":
-        print("Extrusion")
-        print(ob.Base)
-        print(ob.Base.Name)
-        if ob.Base.isDerivedFrom('Part::Part2DObjectPython') and \
-            hasattr(ob.Base,'Proxy') and hasattr(ob.Base.Proxy, 'TypeId'):
-            ptype = ob.Base.Proxy.TypeId
-            if ptype == "Polygon":
-                f = str(ob.Base.FacesNumber)
-                r = str(ob.Base.Radius)
-                h = str(ob.Dir[2])
-                print("Faces : " + f)
-                print("Radius : " + r)
-                print("Height : " + h)
-                mm = check_multmatrix(csg,ob,0,0,-float(h)/2)
-                csg.write("cylinder($fn = "+f+", "+fafs+", h = "+h+", r1 = "+r+\
-                          ", r2 = "+r+", center = "+center(mm)+");\n")
-                if mm == 1: csg.write("}\n")
+    def placed(self, matrix, content):
+        """Write the content inside a multmatrix, or alone if the matrix does nothing."""
+        if matrix == FreeCAD.Matrix():
+            content()
+            return
+        rows = [matrix.A[row:row + 4] for row in (0, 4, 8, 12)]
+        self.block("multmatrix([" + ", ".join(map(vector, rows)) + "])", content)
 
-            elif ptype == "Circle":
-                r = str(ob.Base.Radius)
-                h = str(ob.Dir[2])
-                print("Radius : " + r)
-                print("Height : " + h)
-                mm = check_multmatrix(csg,ob,0,0,-float(h)/2)
-                csg.write("cylinder($fn = 0, "+fafs+", h = "+h+", r1 = "+r+\
-                          ", r2 = "+r+", center = "+center(mm)+");\n")
-                if mm == 1: csg.write("}\n")
-
-            elif ptype == "Wire":
-                print("Wire extrusion")
-                print(ob.Base)
-                mm = check_multmatrix(csg, ob, 0, 0, 0)
-                csg.write("linear_extrude(height = "+str(ob.Dir[2])+", center = "+center(mm)+", "+convexity+", twist = 0, slices = 2, $fn = 0, "+fafs+")\n{\n")
-                csg.write(vertexs2polygon(ob.Base.Shape.Vertexes))
-                if mm == 1: csg.write("}\n")
-
-        elif ob.Base.isDerivedFrom('Part::Plane'):
-            mm = check_multmatrix(csg,ob,0,0,0)
-            csg.write("linear_extrude(height = "+str(ob.Dir[2])+", center = true, "+convexity+", twist = 0, slices = 2, $fn = 0, "+fafs+")\n{\n")
-            csg.write("square (size = ["+str(ob.Base.Length.Value)+", "+str(ob.Base.Width.Value)+"], center = "+center(mm)+");\n}\n")
-            if mm == 1: csg.write("}\n")
-        elif ob.Base.Name.startswith('this_is_a_bad_idea'):
-            pass
+    def object(self, ob):
+        """Write an object where its container sees it."""
+        self.line("// " + ob.Label.replace("\n", " "))
+        special = self.special(ob)
+        if special:
+            self.placed(ob.Placement.toMatrix(), special)
+        elif isgroup(ob):
+            self.placed(getattr(ob, "Placement", FreeCAD.Placement()).toMatrix(),
+                        lambda: self.children("union", [
+                            child for child in ob.Group
+                            if hassolid(child) or isgroup(child)]))
+        elif ob.isDerivedFrom("Mesh::Feature"):
+            self.polyhedron(ob, *ob.Mesh.Topology)
+        elif hasattr(ob, "Shape") and not ob.Shape.isNull():
+            self.shape(ob, ob.Shape)
         else:
-            pass # There should be a fallback solution
+            raise ValueError(ob.Label + " has no geometry to export")
 
-    elif ob.TypeId == "Part::Cut":
-        print("Cut")
-        csg.write("difference() {\n")
-        process_object(csg,ob.Base)
-        process_object(csg,ob.Tool)
-        csg.write("}\n")
+    def children(self, operation, objects):
+        self.block(operation + "()", lambda: [self.object(ob) for ob in objects])
 
-    elif ob.TypeId == "Part::Fuse":
-        print("union")
-        csg.write("union() {\n")
-        process_object(csg,ob.Base)
-        process_object(csg,ob.Tool)
-        csg.write("}\n")
+    def special(self, ob):
+        """Return what writes the object without its placement, or None if it has to be a
+        polyhedron."""
+        kind = ob.TypeId.partition("::")[2] if ob.TypeId.startswith("Part::") else ""
 
-    elif ob.TypeId == "Part::Common":
-        print("intersection")
-        csg.write("intersection() {\n")
-        process_object(csg,ob.Base)
-        process_object(csg,ob.Tool)
-        csg.write("}\n")
+        def cylinder(count, height, first, second):
+            return lambda: self.line(
+                "cylinder($fn = %d, %s, h = %s, r1 = %s, r2 = %s, center = false);"
+                % (count, self.fafs, number(height), number(first), number(second)))
 
-    elif ob.TypeId == "Part::MultiFuse":
-        print("Multi Fuse / union")
-        csg.write("union() {\n")
-        for subobj in ob.Shapes:
-            process_object(csg,subobj)
-        csg.write("}\n")
+        def isprism():
+            return not (ob.FirstAngle.Value or ob.SecondAngle.Value)
 
-    elif ob.TypeId == "Part::MultiCommon":
-        print("Multi Common / intersection")
-        csg.write("intersection() {\n")
-        for subobj in ob.Shapes:
-            process_object(csg,subobj)
-        csg.write("}\n")
+        if kind == "Box":
+            size = vector((ob.Length, ob.Width, ob.Height))
+            return lambda: self.line("cube(size = %s, center = false);" % size)
+        if kind == "Sphere" and (ob.Angle1.Value, ob.Angle2.Value, ob.Angle3.Value) == (-90, 90, 360):
+            return lambda: self.line("sphere($fn = 0, %s, r = %s);" % (self.fafs, number(ob.Radius)))
+        if kind == "Cylinder" and ob.Angle.Value == 360 and isprism():
+            return cylinder(0, ob.Height, ob.Radius, ob.Radius)
+        if kind == "Cone" and ob.Angle.Value == 360:
+            return cylinder(0, ob.Height, ob.Radius1, ob.Radius2)
+        if kind == "Prism" and isprism():
+            return cylinder(ob.Polygon, ob.Height, ob.Circumradius, ob.Circumradius)
+        if kind == "Torus" and (ob.Angle1.Value, ob.Angle2.Value, ob.Angle3.Value) == (-180, 180, 360) \
+                and ob.Radius1 > ob.Radius2:
+            move = FreeCAD.Matrix()
+            move.move(FreeCAD.Vector(ob.Radius1.Value, 0, 0))
+            return lambda: self.block(
+                "rotate_extrude(angle = 360, %s, $fn = 0, %s)" % (convexity, self.fafs),
+                lambda: self.placed(move, lambda: self.line(
+                    "circle($fn = 0, %s, r = %s);" % (self.fafs, number(ob.Radius2)))))
+        if kind == "Cut":
+            return lambda: self.children("difference", (ob.Base, ob.Tool))
+        if kind == "Fuse":
+            return lambda: self.children("union", (ob.Base, ob.Tool))
+        if kind == "Common":
+            return lambda: self.children("intersection", (ob.Base, ob.Tool))
+        if kind == "MultiFuse":
+            return lambda: self.children("union", ob.Shapes)
+        if kind == "MultiCommon" and ob.Behavior == "CommonOfAllShapes":
+            return lambda: self.children("intersection", ob.Shapes)
+        if kind == "Compound" and all(map(hassolid, ob.Links)):
+            return lambda: self.children("union", ob.Links)
+        if kind == "Mirroring" and not ob.MirrorPlane:
+            from OpenSCADUtils import mirror2mat
+            matrix = mirror2mat(ob.Normal, ob.Base)
+            return lambda: self.placed(matrix, lambda: self.object(ob.Source))
+        if kind == "Extrusion":
+            return self.extrusion(ob)
+        return None
 
-    elif ob.isDerivedFrom('Part::Feature'):
-        print("Part::Feature")
-        mm = check_multmatrix(csg,ob,0,0,0)
-        csg.write('%s\n' % shape2polyhedron(ob.Shape))
-        if mm == 1 : csg.write("}\n")
+    def extrusion(self, ob):
+        """A straight extrusion of a flat area in the XY plane with straight edges."""
+        base = getattr(ob.Base, "Shape", None)
+        shape = ob.Shape.copy()
+        shape.Placement = FreeCAD.Placement()
+        if base is None or not base.Faces or ob.TaperAngle.Value or ob.TaperAngleRev.Value:
+            return None
+        if any(edge.Curve.TypeId != "Part::GeomLine" for edge in base.Edges):
+            return None
+        box, flat = shape.BoundBox, base.BoundBox
+        if max(abs(flat.ZMin), abs(flat.ZMax)) > 1e-7 or box.ZLength < 1e-7:
+            return None
+        if any((getattr(box, name) - getattr(flat, name)) > 1e-6
+               for name in ("XLength", "YLength")) or abs(box.XMin - flat.XMin) > 1e-6 \
+                or abs(box.YMin - flat.YMin) > 1e-6:
+            return None
 
-def export(exportList, filename):
-    "called when FreeCAD exports a file"
+        def polygons():
+            for face in base.Faces:
+                points, paths = [], []
+                wires = [face.OuterWire] + [w for w in face.Wires if not w.isSame(face.OuterWire)]
+                for wire in wires:
+                    corners = [vertex.Point for vertex in wire.OrderedVertexes]
+                    paths.append(list(range(len(points), len(points) + len(corners))))
+                    points.extend(corners)
+                self.line("polygon(points = [%s], paths = %s, convexity = %d);" % (
+                    ", ".join(vector((point.x, point.y)) for point in points), paths, conv))
 
-    # process Objects
-    print("\nStart Export 0.1d\n")
-    print("Open Output File")
-    csg = pyopen(filename,'w')
-    print("Write Initial Output")
-    # Not sure if comments as per scad are allowed in csg file
-    csg.write("// CSG file generated from FreeCAD %s\n" % \
-            '.'.join(FreeCAD.Version()[0:3]))
-    #write initial group statements - not sure if required
-    csg.write("group() {\n group(){\n")
+        move = FreeCAD.Matrix()
+        move.move(FreeCAD.Vector(0, 0, box.ZMin))
+        return lambda: self.placed(move, lambda: self.block(
+            "linear_extrude(height = %s, center = false, %s, scale = [1, 1], $fn = 0, %s)"
+            % (number(box.ZLength), convexity, self.fafs), polygons))
+
+    def shape(self, ob, shape):
+        """Write each solid as a polyhedron. The placement is in the points."""
+        solids = shape.Solids
+        if not solids:
+            raise ValueError(ob.Label + " is not solid")
+
+        def write():
+            for solid in solids:
+                outer = solid.OuterShell
+                shells = [outer] + [shell for shell in solid.Shells if not shell.isSame(outer)]
+                if len(shells) == 1:
+                    self.polyhedron(ob, *self.triangles(solid))
+                    continue
+                # A cavity is a body of its own that is taken away
+                self.block("difference()", lambda: [
+                    self.polyhedron(ob, *self.triangles(outward(shell))) for shell in shells])
+
+        if len(solids) == 1:
+            write()
+        else:
+            self.block("union()", write)
+
+    def triangles(self, solid):
+        from OpenSCADUtils import meshtolerance
+        deflection = self.deflection or params.GetFloat('meshdeflection', 0.0) or \
+            2 * meshtolerance(solid)
+        # A copy, since the original may have a finer triangulation for the display. The mesh
+        # joins the points that the faces share.
+        import MeshPart
+        mesh = MeshPart.meshFromShape(
+            Shape=solid.copy(), LinearDeflection=deflection, AngularDeflection=0.131)
+        mesh.removeDuplicatedPoints()
+        return mesh.Topology
+
+    def polyhedron(self, ob, points, facets):
+        if not facets:
+            raise ValueError(ob.Label + " has no geometry to export")
+        self.tessellated.append((ob, len(facets)))
+        # OpenSCAD wants the corners clockwise seen from outside, FreeCAD has them the other way
+        self.line("polyhedron(points = [%s], faces = [%s], convexity = %d);" % (
+            ", ".join(map(vector, points)),
+            ", ".join("[%d, %d, %d]" % (a, c, b) for a, b, c in facets), conv))
+
+
+def outward(shell):
+    import Part
+    solid = Part.Solid(shell)
+    if solid.Volume < 0:
+        solid.reverse()
+    return solid
+
+
+def isgroup(ob):
+    return ob.isDerivedFrom("App::Part") or ob.TypeId == "App::DocumentObjectGroup"
+
+
+def hassolid(ob):
+    if ob.isDerivedFrom("Mesh::Feature"):
+        return ob.Mesh.CountFacets > 0
+    shape = getattr(ob, "Shape", None)
+    return hasattr(shape, "Solids") and bool(shape.Solids)
+
+
+def export(exportList, filename, deflection=None, segments=None):
+    """called when FreeCAD exports a file. Returns [(object, facets)] of what became a mesh.
+
+    segments is ($fa, $fs): the largest angle and the least length of the segments in which
+    OpenSCAD divides circles.
+    """
+    lines = []
+    writer = Writer(lines.append, deflection, segments)
     for ob in exportList:
-        print(ob)
-        print("Name : " + ob.Name)
-        print("Type : " + ob.TypeId)
-        print("Shape : ")
-        print(ob.Shape)
-        process_object(csg, ob)
-
-    # write closing group braces
-    csg.write("}\n}\n")
-    # close file
-    csg.close()
-    FreeCAD.Console.PrintMessage("successfully exported" + " " + filename)
+        parent = ob.getParentGeoFeatureGroup()
+        outer = parent.getGlobalPlacement() if parent else FreeCAD.Placement()
+        writer.placed(outer.toMatrix(), lambda: writer.object(ob))
+    # Only write the file if all went well
+    with pyopen(filename, 'w', encoding="utf8") as csg:
+        csg.write("// CSG file generated from FreeCAD %s\n" % '.'.join(FreeCAD.Version()[0:3]))
+        csg.writelines(lines)
+    FreeCAD.Console.PrintMessage("successfully exported" + " " + filename + "\n")
+    return writer.tessellated

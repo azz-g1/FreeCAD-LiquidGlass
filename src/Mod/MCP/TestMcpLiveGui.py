@@ -721,6 +721,49 @@ class TestMcpShowRobot(_LiveTestCase):
         near(ends[0]["position"])
 
 
+class TestMcpShowOpenscad(_LiveTestCase):
+    def test_only_the_result_of_an_import_shows(self):
+        self.document.addObject("Part::Box", "Before")
+        self.document.recompute()
+        text = """
+difference() {
+    color([1, 0, 0, 1]) { cube(size = [30, 20, 10], center = false); }
+    multmatrix([[2, 0, 0, 10], [0, 1, 0, 10], [0, 0, 1, -1], [0, 0, 0, 1]]) {
+        cylinder($fn = 0, $fa = 12, $fs = 2, h = 20, r1 = 3, r2 = 3, center = false);
+    }
+}
+multmatrix([[1, 0, 0, 50], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]) {
+    hull() {
+        cube(size = [5, 5, 5], center = false);
+        sphere($fn = 0, $fa = 12, $fs = 2, r = 4);
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "part.csg"
+            path.write_text(text)
+            with mock.patch(
+                "mcpserver.tools_openscad.guards.resolve_workspace_path",
+                side_effect=lambda value: Path(directory) / value,
+            ):
+                found = self.call("openscad_import", path="part.csg")
+        self.assertEqual(FreeCADGui.activeWorkbench().name(), "OpenSCADWorkbench")
+        roots = {entry["name"] for entry in found["objects"]}
+        self.assertEqual(len(roots), 2)
+        shown = {obj.Name for obj in self.document.Objects if obj.ViewObject.Visibility}
+        self.assertEqual(shown, roots | {"Before"})
+        cube = self.document.getObject("cube")
+        self.assertEqual(cube.ViewObject.ShapeColor[:3], (1.0, 0.0, 0.0))
+        cut = self.document.getObject("difference")
+        self.assertEqual(cut.ViewObject.ShapeColor[:3], (1.0, 0.0, 0.0))
+        hull = self.document.getObject("hull")
+        self.assertEqual(hull.ViewObject.claimChildren(), hull.Children)
+        self.assertEqual(hull.ViewObject.DisplayMode, "Shaded")
+        commands = FreeCADGui.activeWorkbench().listToolbars()
+        self.assertTrue(any("OpenSCAD" in name for name in commands))
+        self.assertIn("OpenSCAD_Hull", FreeCADGui.listCommands())
+
+
 class TestMcpShowResult(_LiveTestCase):
     """``fem_show_result`` after real jobs. The other FEM tests need no window."""
 

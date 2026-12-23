@@ -35,6 +35,7 @@ _PROVIDER_MODULES: list[str] = [
     "mcpserver.tools_reverse",
     "mcpserver.tools_inspection",
     "mcpserver.tools_robot",
+    "mcpserver.tools_openscad",
     "mcpserver.prompts",
     "mcpserver.tools_view",
     "mcpserver.tools_view_overlay",
@@ -66,6 +67,7 @@ _TEST_MODULES: list[str] = [
     "TestMcpReverse",
     "TestMcpInspection",
     "TestMcpRobot",
+    "TestMcpOpenscad",
 ]
 
 

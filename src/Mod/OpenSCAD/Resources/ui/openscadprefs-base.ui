@@ -101,6 +101,9 @@
           <property name="text">
            <string>Use ViewProviders in Tree View</string>
           </property>
+          <property name="checked">
+           <bool>true</bool>
+          </property>
           <property name="prefEntry" stdset="0">
            <cstring>useViewProviderTree</cstring>
           </property>
@@ -120,6 +123,9 @@
           </property>
           <property name="text">
            <string>Use Multmatrix Feature</string>
+          </property>
+          <property name="checked">
+           <bool>true</bool>
           </property>
           <property name="prefEntry" stdset="0">
            <cstring>useMultmatrixFeature</cstring>

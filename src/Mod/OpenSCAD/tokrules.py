@@ -97,7 +97,7 @@ t_COMMA   = r','
 t_SEMICOL = r';'
 t_EQ      = r'='
 t_DOT     = r'\.'
-t_STRING  = r'"[^"]*"'
+t_STRING  = r'"([^"\\]|\\.)*"'
 #t_STRING  = r'["]+[a-zA-Z.]+["]+'
 t_MODIFIERBACK    = r'%'
 t_MODIFIERDEBUG   = r'\#'
@@ -110,14 +110,14 @@ for r in reserved:
 
 
 # Deal with Comments
-def t_comment1(t):
-    r'//[^\r\n]*((\r\n)|<<EOF>>)'
+def t_comment(t):
+    r'//[^\n]*'
     pass
 
 
-def t_comment2(t):
-    r'//[^\n]*((\n)|<<EOF>>)'
-    pass
+def t_long_comment(t):
+    r'/\*(.|\n)*?\*/'
+    t.lexer.lineno += t.value.count("\n")
 
 
 def t_ID(t):
@@ -138,5 +138,4 @@ t_ignore = " \t\r"
 
 # Error handling rule
 def t_error(t):
-    print("Illegal character '%s'" % t.value[0])
-    t.lexer.skip(1)
+    raise ValueError("line %d: unexpected character %r" % (t.lexer.lineno, t.value[0]))

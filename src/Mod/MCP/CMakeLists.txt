@@ -26,6 +26,7 @@ SET(MCP_SRCS
     TestMcpPoints.py
     TestMcpReverse.py
     TestMcpRobot.py
+    TestMcpOpenscad.py
     TestMcpPreferencesGui.py
     TestMcpProtocol2026.py
     TestMcpSketcher.py
@@ -75,6 +76,7 @@ SET(MCP_PKG_SRCS
     mcpserver/tools_partdesign_modify.py
     mcpserver/tools_points.py
     mcpserver/tools_reverse.py
+    mcpserver/tools_openscad.py
     mcpserver/tools_robot.py
     mcpserver/tools_sketcher.py
     mcpserver/tools_spreadsheet.py

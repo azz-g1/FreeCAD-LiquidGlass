@@ -434,36 +434,38 @@ def superWireReverse(debuglist,closed=False):
     return Part.Wire(newedges)
 
 def importDXFface(filename,layer=None,doc=None):
+    """Return the area inside the closed lines of a DXF file, or of one layer of it.
+
+    The reader of FreeCAD works in a hidden document, so doc is not needed.
+    """
     import FreeCAD
-    import importDXF
-    importDXF.readPreferences()
-    importDXF.getDXFlibs()
-    importDXF.dxfMakeBlocks = False
-    doc = doc or FreeCAD.activeDocument()
-    layers = importDXF.processdxf(doc,filename,False,False) or importDXF.layers
-    for l in layers:
-        if FreeCAD.GuiUp:
-            for o in l.Group:
-                o.ViewObject.hide()
-            l.ViewObject.hide()
-    groupobj=[go for go in layers if (not layer) or go.Label == layer]
-    edges=[]
-    if not groupobj:
-        raise ValueError('import of layer %s failed' % layer)
-    for shapeobj in groupobj[0].Group:
-        edges.extend(shapeobj.Shape.Edges)
-    faces = edgestofaces(edges)
-    # in order to allow multiple import with the same layer name
-    # we need to remove used objects from the layer group
-    container = None
-    for layer in layers: #remove everything that has been imported
-        if container is None:
-            container = layer.getParentGroup()
-        removeOp = getattr(layer, "removeObjectsFromDocument", None)
-        if callable(removeOp):
-            layer.removeObjectsFromDocument()
-        for obj in layer.Group:
-            obj.Document.removeObject(obj.Name)
-        layer.Document.removeObject(layer.Name)
-    container.Document.removeObject(container.Name)
-    return faces
+    import Import
+    import Part
+    options = "User parameter:BaseApp/Preferences/Mod/OpenSCAD/Dxf"
+    FreeCAD.ParamGet(options).SetInt("DxfImportMode", 2) # simple shapes
+    FreeCAD.ParamGet(options).SetBool("dxfUseDraftVisGroups", True) # layers
+    active = FreeCAD.ActiveDocument
+    hidden = FreeCAD.newDocument("OpenSCAD_DXF", hidden=True, temp=True)
+    try:
+        FreeCAD.setActiveDocument(hidden.Name) # where Draft makes the layers
+        Import.readDXF(filename, hidden.Name, True, options)
+        layers = [obj for obj in hidden.Objects if obj.Name.startswith("Layer")
+                  and not obj.isDerivedFrom("App::DocumentObjectGroup")]
+        if layer:
+            objects = [obj for item in layers if item.Label == layer for obj in item.Group]
+        else:
+            objects = hidden.Objects
+        edges = [edge.copy() for obj in objects if hasattr(obj, "Shape")
+                 for edge in obj.Shape.Edges]
+    finally:
+        FreeCAD.closeDocument(hidden.Name)
+        if active is not None:
+            FreeCAD.setActiveDocument(active.Name)
+    if not edges:
+        raise ValueError('import of layer %s failed' % (layer or "all"))
+    wires = [Part.Wire(group) for group in Part.sortEdges(edges, 1e-4)]
+    closed = [wire for wire in wires if wire.isClosed()]
+    if not closed:
+        raise ValueError("The DXF file has no closed line")
+    face = Part.makeFace(closed, "Part::FaceMakerBullseye")
+    return face.Faces[0] if len(face.Faces) == 1 else face

@@ -50,6 +50,7 @@ _POINTS = "PointsWorkbench"
 _REVERSE = "ReverseEngineeringWorkbench"
 _INSPECTION = "InspectionWorkbench"
 _ROBOT = "RobotWorkbench"
+_OPENSCAD = "OpenSCADWorkbench"
 _COMMANDS = {
     "create_body": (_PART_DESIGN, "PartDesign_Body"),
     "create_datum_plane": (_PART_DESIGN, "PartDesign_Plane"),
@@ -138,6 +139,10 @@ _COMMANDS = {
     "robot_move": (_ROBOT, "Robot_RestoreHomePos"),
     "robot_create_path": (_ROBOT, "Robot_CreateTrajectory"),
     "robot_export_program": (_ROBOT, "Robot_ExportKukaCompact"),
+    "openscad_import": (_OPENSCAD, "Std_Import"),
+    "openscad_export": (_OPENSCAD, "Std_Export"),
+    "openscad_combine": (_OPENSCAD, "OpenSCAD_Hull"),
+    "openscad_edit_tree": (_OPENSCAD, "OpenSCAD_ReplaceObject"),
     "spreadsheet_write": ("SpreadsheetWorkbench", "Spreadsheet_CreateSheet"),
 }
 

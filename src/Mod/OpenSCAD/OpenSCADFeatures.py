@@ -229,9 +229,13 @@ class MatrixTransform:
             setattr(fp, prop, value)
 
     def execute(self, fp):
+        import FreeCAD
         if fp.Matrix and fp.Base:
-            sh = fp.Base.Shape#.copy()
-            m = sh.Placement.toMatrix().multiply(fp.Matrix)
+            # The matrix applies to the base where it is. The placement of the result is that
+            # of this object, so the one of the base has to go into the geometry.
+            sh = fp.Base.Shape.copy()
+            m = fp.Matrix.multiply(sh.Placement.toMatrix())
+            sh.Placement = FreeCAD.Placement()
             fp.Shape = sh.transformGeometry(m)
         #else:
             #FreeCAD.Console.PrintMessage('base %s\nmat %s/n' % (fp.Base,fp.Matrix))
@@ -340,32 +344,31 @@ class Frustum:
         obj.Proxy = self
 
     def execute(self, fp):
-        if all((fp.Radius1,fp.Radius2,fp.FacesNumber,fp.Height)):
+        if (fp.Radius1 or fp.Radius2) and fp.FacesNumber and fp.Height:
             import math
             import FreeCAD
             import Part
-            #from draftlibs import fcgeo
             plm = fp.Placement
-            wires = []
-            faces = []
-            for ir,r in enumerate((fp.Radius1,fp.Radius2)):
-                angle = (math.pi*2)/fp.FacesNumber
-                pts = [FreeCAD.Vector(r.Value,0,ir*fp.Height.Value)]
-                for i in range(fp.FacesNumber-1):
-                    ang = (i+1)*angle
-                    pts.append(FreeCAD.Vector(r.Value*math.cos(ang),\
-                            r.Value*math.sin(ang),ir*fp.Height.Value))
-                pts.append(pts[0])
-                shape = Part.makePolygon(pts)
-                face = Part.Face(shape)
-                if ir == 0: #top face
-                    face.reverse()
-                wires.append(shape)
-                faces.append(face)
-            #shellperi = Part.makeRuledSurface(*wires)
-            shellperi = Part.makeLoft(wires)
-            shell = Part.Shell(shellperi.Faces+faces)
-            fp.Shape = Part.Solid(shell)
+            count = fp.FacesNumber
+            rings = []
+            for radius, z in ((fp.Radius1.Value, 0), (fp.Radius2.Value, fp.Height.Value)):
+                angles = [2 * math.pi * i / count for i in range(count)]
+                rings.append([FreeCAD.Vector(radius * math.cos(a), radius * math.sin(a), z)
+                              for a in angles])
+            # A radius of zero is a tip
+            corners = [ring for ring, r in zip(rings, (fp.Radius1, fp.Radius2)) if r]
+            for i in range(count):
+                side = [rings[0][i - 1], rings[0][i], rings[1][i], rings[1][i - 1]]
+                if not fp.Radius1:
+                    side.pop(0)
+                elif not fp.Radius2:
+                    side.pop()
+                corners.append(side)
+            faces = [Part.Face(Part.makePolygon(ring + ring[:1])) for ring in corners]
+            solid = Part.Solid(Part.makeShell(faces))
+            if solid.Volume < 0:
+                solid.reverse()
+            fp.Shape = solid
             fp.Placement = plm
 
 class Twist:
@@ -390,12 +393,18 @@ class Twist:
         import math
         import sys
         if fp.Base and fp.Height and fp.Base.Shape.isValid():
+            scale = [max(abs(value), 1e-4) for value in fp.Scale] # The end is almost a point
+            if not any(fp.Scale):
+                tip = self.pointed(fp)
+                if tip:
+                    fp.Shape = tip
+                    return
             solids = []
             for lower_face in fp.Base.Shape.Faces:
                 upper_face = lower_face.copy()
                 face_transform = FreeCAD.Matrix()
                 face_transform.rotateZ(math.radians(fp.Angle.Value))
-                face_transform.scale(fp.Scale[0], fp.Scale[1], 1.0)
+                face_transform.scale(scale[0], scale[1], 1.0)
                 face_transform.move(FreeCAD.Vector(0,0,fp.Height.Value))
                 upper_face.transformShape(face_transform, False, True) # True to check for non-uniform scaling
 
@@ -436,6 +445,24 @@ class Twist:
                     solids.append(Part.Compound(faces))
                 fp.Shape=Part.Compound(solids)
 
+    def pointed(self, fp):
+        """Return the exact body if the extrusion ends in a point and all edges are straight."""
+        import FreeCAD
+        import Part
+        if fp.Angle.Value != 0.0 or any(edge.Curve.TypeId != "Part::GeomLine"
+                                        for edge in fp.Base.Shape.Edges):
+            return None
+        tip = FreeCAD.Vector(0, 0, fp.Height.Value)
+        solids = []
+        for face in fp.Base.Shape.Faces:
+            sides = [Part.Face(Part.makePolygon([edge.Vertexes[0].Point, edge.Vertexes[1].Point,
+                                                 tip, edge.Vertexes[0].Point]))
+                     for edge in face.Edges]
+            solid = Part.Solid(Part.makeShell([face] + sides))
+            if solid.Volume < 0:
+                solid.reverse()
+            solids.append(solid)
+        return Part.Compound(solids)
 
 
 class PrismaticToroid:
@@ -543,15 +570,28 @@ class CGALFeature:
 
     def execute(self,fp):
         #arguments are ignored
-        maxmeshpoints = None #TBD: add as property
-        import Part
-        import OpenSCAD.OpenSCADUtils
-        shape = OpenSCAD.OpenSCADUtils.process_ObjectsViaOpenSCADShape(fp.Document,fp.Children,\
-                fp.Operation, maxmeshpoints=maxmeshpoints)
+        import OpenSCADUtils
+        shape = OpenSCADUtils.hullorminkowski(fp.Operation, fp.Children)
+        if shape is None: # OpenSCAD can do what is too complex for that
+            shape = OpenSCADUtils.process_ObjectsViaOpenSCADShape(fp.Document,fp.Children,\
+                fp.Operation, maxmeshpoints=None) #TBD: add as property
         if shape:
             fp.Shape = shape
         else:
-            raise ValueError
+            raise ValueError(fp.Operation + " is not possible with these objects")
+
+class Projection:
+    """The shadow of a body on the XY plane."""
+    def __init__(self, obj, child=None):
+        obj.addProperty("App::PropertyLink","Base","Base",
+                        "The body to project", locked=True)
+        obj.Proxy = self
+        obj.Base = child
+
+    def execute(self, fp):
+        if fp.Base:
+            import OpenSCADUtils
+            fp.Shape = OpenSCADUtils.shadow(fp.Base.Shape)
 
 def makeSurfaceVolume(filename):
     import FreeCAD

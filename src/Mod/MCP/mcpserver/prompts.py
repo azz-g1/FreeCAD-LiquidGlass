@@ -94,6 +94,12 @@ robot_check_path with everything around it as obstacles; correct every finding. 
 robot_move to moments of the path. Not checked are the load, the arm against itself, cables and the
 true outline of the arm; say so, and that a program must first be tried at reduced speed.
 
+OpenSCAD: openscad_import reads .csg files, and .scad files if openscad_get_info finds the program;
+otherwise ask for the .csg export. Tell what the answer lists as not exact. Change a size with
+set_object_properties. openscad_export names what became a polyhedron and lost its sizes there.
+openscad_combine makes a hull or a Minkowski sum; both have facets, so round edges with
+part_modify or partdesign_fillet instead.
+
 Milling: cam_create_job with the size of the real block, cam_add_tool with speeds the user gave or
 agreed to, then cam_add_operation in the order of the work: facing, roughing, finishing, holes, and
 the outline last, with tabs if nothing else holds the part. Ask for the control of the machine and

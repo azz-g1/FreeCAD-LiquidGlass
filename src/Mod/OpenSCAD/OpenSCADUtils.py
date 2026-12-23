@@ -74,9 +74,6 @@ def searchforopenscadexe():
     py3_find = shutil.which("openscad")
     if py3_find:
         return py3_find
-    FreeCAD.Console.PrintError(
-        "shutil.which('openscad') did not return a result. Using fallback.\n"
-    )
     # The code that follows is from the original OpenSCAD WB code, kept around until we
     # can verify that all of our expected systems work with the shutil call. -CH 2/23
     if sys.platform == 'win32':
@@ -89,21 +86,24 @@ def searchforopenscadexe():
             if os.path.isfile(testpath):
                 return testpath
     elif sys.platform == 'darwin':
-        ascript = (b'tell application "Finder"\n'
-                   b'POSIX path of (application file id "org.openscad.OpenSCAD"'
-                   b'as alias)\n'
-                   b'end tell')
-        p1=subprocess.Popen(['osascript', '-'], stdin=subprocess.PIPE,\
-                stdout=subprocess.PIPE,stderr=subprocess.PIPE)
-        stdout, stderr = p1.communicate(ascript)
-        if p1.returncode == 0:
-            opathl = stdout.decode().split('\n')
-            if len(opathl) >= 1:
-                return opathl[0]+'Contents/MacOS/OpenSCAD'
-        #test the default path
-        testpath="/Applications/OpenSCAD.app/Contents/MacOS/OpenSCAD"
-        if os.path.isfile(testpath):
-            return testpath
+        # A program that was started from the Dock does not know the folders of Homebrew
+        inside = "OpenSCAD.app/Contents/MacOS/OpenSCAD"
+        for testpath in (os.path.join("/Applications", inside),
+                         os.path.expanduser(os.path.join("~/Applications", inside)),
+                         "/opt/homebrew/bin/openscad"):
+            if os.path.isfile(testpath):
+                return testpath
+        # Spotlight knows the other places, and asking it needs no permission of the user
+        try:
+            found = subprocess.run(['/usr/bin/mdfind',
+                'kMDItemCFBundleIdentifier == "org.openscad.OpenSCAD"'],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5).stdout.decode()
+        except (OSError, subprocess.TimeoutExpired):
+            found = ""
+        for bundle in found.splitlines():
+            testpath = os.path.join(bundle, "Contents/MacOS/OpenSCAD")
+            if os.path.isfile(testpath):
+                return testpath
     else: #unix
         p1 = subprocess.Popen(['which','openscad'], stdout=subprocess.PIPE)
         if p1.wait() == 0:
@@ -637,6 +637,208 @@ def process3D_ObjectsViaOpenSCAD(doc,ObjList, Operation):
         return obj
 
 
+# ---------------------------------------------------------------------------
+# hull, minkowski and projection without the program OpenSCAD
+
+def meshtolerance(shape):
+    """A deflection that gives small rounds about as many segments as large ones."""
+    radii = []
+    for part in shape.Faces + shape.Edges:
+        try:
+            curve = part.Surface if part.ShapeType == "Face" else part.Curve
+        except TypeError: # The pole of a sphere is an edge without a curve
+            continue
+        for name in ("Radius", "MinorRadius"):
+            radius = getattr(curve, name, 0)
+            if radius > 0:
+                radii.append(radius)
+    size = shape.BoundBox.DiagonalLength
+    return min(max(0.0025 * min(radii, default=size), 1e-4 * size), 2e-3 * size)
+
+
+def isflat(shape):
+    box = shape.BoundBox
+    return not shape.Solids and abs(box.ZMin) < 1e-6 and abs(box.ZMax) < 1e-6
+
+
+def trianglesof(obj):
+    """Return the triangles of an object or shape as an array of n x 3 corners."""
+    import numpy
+    if hasattr(obj, "Mesh"):
+        mesh = obj.Mesh
+        return numpy.array([facet.Points for facet in mesh.Facets], dtype=float)
+    import MeshPart
+    shape = getattr(obj, "Shape", obj).copy()
+    # Shape.tessellate would take ten times as many triangles for a small round. The angle
+    # gives a circle 48 segments.
+    mesh = MeshPart.meshFromShape(
+        Shape=shape, LinearDeflection=meshtolerance(shape), AngularDeflection=0.131)
+    points, facets = mesh.Topology
+    points = numpy.array([tuple(point) for point in points], dtype=float)
+    return points[numpy.array(facets, dtype=int)]
+
+
+def convexhull(points, flat):
+    """Return the smallest convex face or solid around the points."""
+    import numpy
+    from scipy.spatial import ConvexHull
+    points = numpy.asarray(points, dtype=float)
+    size = numpy.ptp(points, axis=0).max()
+    if flat:
+        ring = [FreeCAD.Vector(x, y, 0) for x, y in points[ConvexHull(points[:, :2]).vertices, :2]]
+        return Part.Face(Part.makePolygon(ring + ring[:1]))
+    hull = ConvexHull(points)
+    planes = {}
+    for simplex, plane in zip(hull.simplices, hull.equations):
+        key = tuple(numpy.round(plane[:3], 5) + 0.0) + (round(plane[3] / size, 5) + 0.0,)
+        planes.setdefault(key, []).append((simplex, plane))
+    corners = []
+    for members in planes.values():
+        normal = members[0][1][:3]
+        indices = numpy.unique(numpy.concatenate([simplex for simplex, _ in members]))
+        if len(indices) > 3: # Order the corners of the triangles that lie in one plane
+            around = points[indices] - points[indices].mean(axis=0)
+            u = around[numpy.argmax((around ** 2).sum(axis=1))]
+            u = u - normal * u.dot(normal)
+            u /= numpy.linalg.norm(u)
+            v = numpy.cross(normal, u)
+            indices = indices[ConvexHull(numpy.c_[around @ u, around @ v]).vertices]
+        corners.append(indices)
+
+    def solidof(corners):
+        faces = []
+        for ring in corners:
+            ring = [FreeCAD.Vector(*points[index]) for index in ring]
+            faces.append(Part.Face(Part.makePolygon(ring + ring[:1])))
+        shell = Part.makeShell(faces)
+        solid = Part.Solid(shell)
+        if solid.Volume < 0:
+            solid.reverse()
+        good = shell.isClosed() and solid.isValid()
+        return solid if good and abs(solid.Volume - hull.volume) < 1e-3 * hull.volume else None
+
+    # Planes that are almost the same can leave gaps; the single triangles never do
+    solid = solidof(corners) or solidof(hull.simplices)
+    if solid is None:
+        raise ValueError("The hull is not a valid solid")
+    return solid
+
+
+def isconvex(shape, points, flat):
+    from scipy.spatial import ConvexHull
+    whole = ConvexHull(points[:, :2] if flat else points).volume
+    return (shape.Area if flat else shape.Volume) > (1 - 2e-3) * whole
+
+
+def minkowskisum(first, second, flat):
+    """Return the sum of two shapes, or None if this is too complex.
+
+    With a convex second shape B it is the sum of B with every piece of the boundary of
+    the first shape A, and A itself moved to one point of B.
+    """
+    import numpy
+    from scipy.spatial import ConvexHull
+
+    def cornersof(shape):
+        points = trianglesof(shape).reshape(-1, 3)
+        return points[ConvexHull(points[:, :2] if flat else points).vertices]
+
+    def sumof(one, other):
+        return convexhull((one[:, None] + other[None]).reshape(-1, 3), flat)
+
+    corners = [cornersof(first), cornersof(second)]
+    if len(corners[0]) * len(corners[1]) > 2000000:
+        return None
+    convex = [isconvex(shape, points, flat) for shape, points in zip((first, second), corners)]
+    if all(convex):
+        return sumof(*corners)
+    if not any(convex):
+        return None
+    if convex[0]:
+        first, second = second, first
+        corners.reverse()
+    tolerance = meshtolerance(first)
+    pieces = []
+    if flat:
+        for edge in first.Edges:
+            points = edge.discretize(2) if edge.Curve.TypeId == "Part::GeomLine" else \
+                edge.discretize(Deflection=tolerance)
+            points = [tuple(point) for point in points]
+            pieces.extend(zip(points, points[1:]))
+    else:
+        for face in first.Faces:
+            straight = all(edge.Curve.TypeId == "Part::GeomLine" for edge in face.Edges)
+            points = numpy.array([tuple(vertex.Point) for vertex in face.Vertexes])
+            normal = numpy.array(tuple(face.normalAt(0, 0)))
+            if straight and face.Surface.TypeId == "Part::GeomPlane" and len(face.Wires) == 1:
+                u = points[1] - points[0]
+                u /= numpy.linalg.norm(u)
+                inplane = numpy.c_[points @ u, points @ numpy.cross(normal, u)]
+                if ConvexHull(inplane).volume < (1 + 1e-6) * face.Area:
+                    pieces.append(points)
+                    continue
+            pieces.extend(trianglesof(face))
+            if len(pieces) > 300:
+                break
+    if len(pieces) > 300:
+        return None
+    moved = first.copy()
+    moved.translate(FreeCAD.Vector(*corners[1][0]))
+    result = moved.multiFuse([sumof(numpy.array(piece), corners[1]) for piece in pieces])
+    return result.removeSplitter()
+
+
+def hullorminkowski(operation, objects):
+    """Return the shape of the operation, or None if only OpenSCAD can make it."""
+    try:
+        import numpy
+        import scipy.spatial
+    except ImportError:
+        return None
+    if operation not in ("hull", "minkowski") or not objects:
+        return None
+    flat = [not hasattr(obj, "Mesh") and isflat(obj.Shape) for obj in objects]
+    if any(flat) and not all(flat):
+        raise ValueError("either all shapes must be 2D or all shapes must be 3D")
+    if operation == "hull":
+        points = numpy.concatenate([trianglesof(obj).reshape(-1, 3) for obj in objects])
+        return convexhull(points, flat[0])
+    if any(hasattr(obj, "Mesh") for obj in objects):
+        return None
+    result = objects[0].Shape
+    for obj in objects[1:]:
+        result = minkowskisum(result, obj.Shape, flat[0])
+        if result is None:
+            return None
+    return result
+
+
+def shadow(shape):
+    """Return the area that the shape covers seen from above, as faces in the XY plane."""
+    import numpy
+    corners = trianglesof(shape)
+    corners[:, :, 2] = 0
+    normals = numpy.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])[:, 2]
+    size = numpy.ptp(corners.reshape(-1, 3), axis=0).max()
+    corners = corners[normals > 1e-9 * size * size] # Every place is covered from above once
+    try:
+        from shapely import get_parts, make_valid, polygons, set_precision, unary_union
+    except ImportError:
+        raise ValueError("projection() needs the Python package shapely")
+    area = unary_union(set_precision(polygons(corners[:, :, :2]), 1e-7 * size))
+    area = make_valid(area.simplify(1e-6 * size))
+    faces = []
+    for part in get_parts(area):
+        if part.geom_type == "Polygon" and part.area > 1e-9 * size * size:
+            wires = [Part.makePolygon([FreeCAD.Vector(x, y, 0) for x, y in ring.coords])
+                     for ring in (part.exterior, *part.interiors)]
+            faces.append(Part.makeFace(wires, "Part::FaceMakerBullseye"))
+    if not faces:
+        raise ValueError("The projection is empty")
+    faces = [face for shape in faces for face in shape.Faces]
+    return faces[0] if len(faces) == 1 else Part.Compound(faces)
+
+
 def process_ObjectsViaOpenSCADShape(doc, children, name, maxmeshpoints=None):
     if all((not obj.Shape.isNull() and obj.Shape.Volume == 0) \
             for obj in children):
@@ -649,6 +851,14 @@ def process_ObjectsViaOpenSCADShape(doc, children, name, maxmeshpoints=None):
             "OpenSCAD file contains both 2D and 3D shapes. That is not supported in this importer, all shapes must have the same dimensionality.")+'\n')
 
 def process_ObjectsViaOpenSCAD(doc,children,name):
+    shape = hullorminkowski(name, children)
+    if shape is not None:
+        obj = doc.addObject('Part::Feature',name) #non-parametric object
+        obj.Shape = shape
+        if FreeCAD.GuiUp:
+            for index in children:
+                index.ViewObject.hide()
+        return obj
     if all((not obj.Shape.isNull() and obj.Shape.Volume == 0) \
             for obj in children):
         return process2D_ObjectsViaOpenSCAD(children,name,doc)

@@ -68,6 +68,8 @@ class OpenSCADWorkbench(Workbench):
             "OpenSCAD_Edgestofaces",
             "OpenSCAD_ExpandPlacements",
             "OpenSCAD_ExplodeGroup",
+            "OpenSCAD_Hull",
+            "OpenSCAD_Minkowski",
         ]
         toolbarcommands = [
             "OpenSCAD_ReplaceObject",
@@ -75,6 +77,8 @@ class OpenSCADWorkbench(Workbench):
             "OpenSCAD_ExplodeGroup",
             "OpenSCAD_RefineShapeFeature",
             "OpenSCAD_IncreaseToleranceFeature",
+            "OpenSCAD_Hull",
+            "OpenSCAD_Minkowski",
         ]
         import PartGui
 
@@ -107,8 +111,6 @@ class OpenSCADWorkbench(Workbench):
                 [
                     "OpenSCAD_AddOpenSCADElement",
                     "OpenSCAD_MeshBoolean",
-                    "OpenSCAD_Hull",
-                    "OpenSCAD_Minkowski",
                 ]
             )
 
@@ -116,8 +118,6 @@ class OpenSCADWorkbench(Workbench):
                 [
                     "OpenSCAD_AddOpenSCADElement",
                     "OpenSCAD_MeshBoolean",
-                    "OpenSCAD_Hull",
-                    "OpenSCAD_Minkowski",
                 ]
             )
         else:
