@@ -341,6 +341,33 @@ class TestCore(AssemblyTestBase):
 
         self.assertTrue(box.Placement.isSame(box2.Placement, 1e-6), "'{}'".format(operation))
 
+    def test_grounded_rigid_group_stays_in_place(self):
+        """A joint must not make the solver move a rigid group with a grounded component."""
+        for grounded in range(2):
+            with self.subTest(grounded=grounded):
+                boxes = []
+                for number in range(3):
+                    box = self.assembly.newObject("Part::Box", "Box")
+                    box.Placement.Base = App.Vector(20 * number, 0, 5 * number)
+                    boxes.append(box)
+                self.doc.recompute()
+                group = self.jointgroup.newObject("App::FeaturePython", "RigidGroup")
+                JointObject.RigidGroupJoint(group, boxes[:2])
+                ground = self.jointgroup.newObject("App::FeaturePython", "GroundedJoint")
+                JointObject.GroundedJoint(ground, boxes[grounded])
+                joint = self.jointgroup.newObject("App::FeaturePython", "Revolute")
+                JointObject.Joint(joint, JointObject.JointTypes.index("Revolute"))
+                joint.Detach1 = joint.Detach2 = True
+                joint.Placement1 = App.Placement(App.Vector(40, 0, 10), App.Rotation())
+                joint.Proxy.setJointConnectors(
+                    joint, [[boxes[0], ["", ""]], [boxes[2], ["", ""]]]
+                )
+                for _ in range(2):
+                    self.assertEqual(self.assembly.solve(), 0)
+                    for number, box in enumerate(boxes):
+                        wanted = App.Vector(20 * number, 0, 5 * number)
+                        self.assertLess((box.Placement.Base - wanted).Length, 1e-6)
+
     def test_rack_pinion_with_slider_offset(self):
         """Rack and pinion joint whose rack slider has a yaw offset, see
         github.com/freecad/freecad/issues/17563"""

@@ -1506,8 +1506,11 @@ std::unordered_set<App::DocumentObject*> AssemblyObject::fixGroundedParts()
 {
     auto groundedParts = getGroundedParts();
 
+    // The components of a rigid group are one solver body, so it is grounded once.
+    std::unordered_set<MbD::ASMTPart*> fixedParts;
+
     for (auto obj : groundedParts) {
-        if (!obj) {
+        if (!obj || !fixedParts.insert(getMbDPart(obj).get()).second) {
             continue;
         }
 
@@ -1528,11 +1531,12 @@ void AssemblyObject::fixGroundedPart(App::DocumentObject* obj, Base::Placement& 
     auto mbdMarker1 = makeMbdMarker(markerName1, plc);
     mbdAssembly->addMarker(mbdMarker1);
 
-    std::shared_ptr<ASMTPart> mbdPart = getMbDPart(obj);
+    // In a rigid group, the solver body has the placement of another component.
+    MbDPartData data = getMbDData(obj);
+    std::shared_ptr<ASMTPart> mbdPart = data.part;
 
     std::string markerName2 = "FixingMarker";
-    Base::Placement basePlc = Base::Placement();
-    auto mbdMarker2 = makeMbdMarker(markerName2, basePlc);
+    auto mbdMarker2 = makeMbdMarker(markerName2, data.offsetPlc);
     mbdPart->addMarker(mbdMarker2);
 
     markerName1 = "/OndselAssembly/" + mbdMarker1->name;
