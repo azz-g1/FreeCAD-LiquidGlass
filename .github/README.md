@@ -73,6 +73,7 @@ The drawing page stays white on purpose.
 - Own title bar: app and file name on the left; undo, redo and recompute on the right.
 - A ribbon shows every tool with its icon and name, in groups. It scrolls sideways when the window is too narrow.
 - Tabs switch between the tools of the workbench, View and Tools. Tools that every workbench has are icons in the first row.
+- Short captions are shown whole.
 
 **Accessibility**
 - The ribbon works with the keyboard. F6 goes to its tabs and back. The arrow keys move between tools, Tab moves on to the next part, Space or Return uses a tool, Option-Down opens its menu and Escape returns to the 3D view.
@@ -95,7 +96,11 @@ The drawing page stays white on purpose.
 **Everything else**
 - Dialogs, menus, buttons, fields, the splash screen and the CAM simulator follow the same style, dark and light.
 - The Addon Manager shows the list of names in a quarter of the window and the details in the rest.
-- New app icon, rendered in 3D from the FreeCAD logo.
+- The icons of the glass interface are drawn from SVG at the size of the screen, so they stay sharp.
+- The checkbox on the start page that turns the page off is visible in the glass themes.
+- New app icon, rendered in 3D from the FreeCAD logo and seen upright, from slightly above and from the right. It replaces the first version, which was tilted.
+- The splash screen of the packed app shows this icon with the lines *26.3.0* and *Liquid Glass*. 26.3.0 is the official release that this build stands beside; the program itself is 27.1.0dev, as *About FreeCAD* says. A development build shows the plain logo and its real version.
+- Alerts of macOS show the app icon. They showed a blue folder before.
 
 **Speed**
 - Menus that stay the same are no longer rebuilt when the workbench changes.
@@ -127,15 +132,19 @@ package/bundle/osx/custom/create_dmg.sh
 | `src/Gui/TitleBar.*`, `DocumentTabs.*`, `SegmentedControl.*` | Title bar, document tabs and panel tabs |
 | `src/Gui/View3DInventorViewer.*`, `SoCoverageBlendElement.*` | Translucent background of the 3D view |
 | `src/Gui/Navigation/AppleMouseNavigationStyle.cpp` | Navigation style for the Apple mouse |
+| `src/Gui/SvgIconEngine.*` | Sharp icons |
+| `src/Gui/SplashScreen.*` | Splash screen |
 | `src/Gui/Stylesheets/LiquidGlass.qss`, `parameters/Liquid Glass *.yaml` | Colors and shapes |
-| `package/bundle/osx/custom` | App icon and `.dmg` script |
+| `package/bundle/osx/custom` | App icon, its Blender script, the lines on the splash screen and the `.dmg` script |
+| `tests/src/Gui` | Tests of the interface, for example `RibbonBar.cpp`, `RibbonKeyboard.cpp` and `GlassPanels.cpp` |
 | `src/Mod/AddonManager` | A submodule upstream; plain files here because they are modified |
 
 ## Tests
 
-- Passed: Gui (347), Start (11), Spreadsheet (5) and CAM (172) unit tests. All 20 workbenches open in the packed app.
+- Passed: Gui (347), Start (11), Spreadsheet (5) and CAM (172) unit tests, and the new tests of the ribbon, its use with the keyboard, the document tabs, the glass panels and the icons. All 20 workbenches open in the packed app.
 - Of 16 tests for drawing and selection inside the app, two fail: `test_cubic_bezier_drag_release_is_not_stolen_when_selection_is_disabled` and `test_preselection_overrides_selection_overlay`. They also fail with FreeCAD's own dark theme and are not fixed yet.
-- Not tried: Windows, Linux and Macs with an Intel processor.
+- Not tried: VoiceOver, Windows, Linux and Macs with an Intel processor.
+- Known gaps: the document tabs and the buttons that detach or close a panel cannot be reached with the keyboard.
 
 ## Copyright and credits
 
