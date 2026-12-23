@@ -439,14 +439,30 @@ QPixmap SplashScreen::glassImage()
     glow(QPointF(40, 10), QColor(0x41, 0x8f, 0xde));
     glow(QPointF(390, 250), QColor(0xff, 0x58, 0x5d));
 
+    // The finished app (see package/bundle/osx/custom/create_dmg.sh) brings the logo of its own icon
+    // and a label. A build that has not been packed shows the plain logo and what it is.
+    const QString resources = QString::fromStdString(App::Application::getResourceDir())
+        + QStringLiteral("Gui/");
     constexpr int iconSize = 104;
     constexpr int iconTop = 32;
-    QPixmap icon = BitmapFactory().pixmapFromSvg(
-        ":/icons/freecad.svg",
-        QSizeF(iconSize, iconSize) * ratio
-    );
+    QRect iconRect((size.width() - iconSize) / 2, iconTop, iconSize, iconSize);
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
-    painter.drawPixmap(QRect((size.width() - iconSize) / 2, iconTop, iconSize, iconSize), icon);
+    if (const QImage logo(resources + QStringLiteral("splash_logo.png")); !logo.isNull()) {
+        // This picture has a margin around the logo.
+        constexpr int margin = 14;
+        iconRect.adjust(-margin, -margin, margin, margin);
+        painter.drawImage(
+            iconRect,
+            logo.scaled(iconRect.size() * ratio, Qt::KeepAspectRatio, Qt::SmoothTransformation)
+        );
+    }
+    else {
+        QPixmap icon = BitmapFactory().pixmapFromSvg(
+            ":/icons/freecad.svg",
+            QSizeF(iconSize, iconSize) * ratio
+        );
+        painter.drawPixmap(iconRect, icon);
+    }
 
     auto line = [&](int top, int pixelSize, QFont::Weight weight, float strength, const QString& text) {
         QFont font = qApp->font();
@@ -457,20 +473,30 @@ QPixmap SplashScreen::glassImage()
         const QRect row(0, top, size.width(), 2 * pixelSize);
         painter.drawText(row, Qt::AlignTop | Qt::AlignHCenter, text);
     };
-    auto& config = App::Application::Config();
-    const QString version = QString::fromStdString(
-        std::format(
-            "{}.{}.{}{}",
-            config["BuildVersionMajor"],
-            config["BuildVersionMinor"],
-            config["BuildVersionPoint"],
-            config["BuildVersionSuffix"]
-        )
-    );
     line(144, 32, QFont::DemiBold, 0.95F, qApp->applicationName());
-    line(186, 14, QFont::Normal, 0.65F, version);
-    if (config["BuildVersionSuffix"] == "dev") {
-        line(207, 11, QFont::Normal, 0.45F, QObject::tr("Development version"));
+    // Two lines: the release the finished app stands for and its name
+    QFile label(resources + QStringLiteral("splash_label.txt"));
+    if (label.open(QFile::ReadOnly | QFile::Text)) {
+        const QString release = QString::fromUtf8(label.readLine()).trimmed();
+        const QString name = QString::fromUtf8(label.readLine()).trimmed();
+        line(186, 14, QFont::Normal, 0.65F, release);
+        line(208, 15, QFont::Medium, 0.75F, name);
+    }
+    else {
+        auto& config = App::Application::Config();
+        const QString version = QString::fromStdString(
+            std::format(
+                "{}.{}.{}{}",
+                config["BuildVersionMajor"],
+                config["BuildVersionMinor"],
+                config["BuildVersionPoint"],
+                config["BuildVersionSuffix"]
+            )
+        );
+        line(186, 14, QFont::Normal, 0.65F, version);
+        if (config["BuildVersionSuffix"] == "dev") {
+            line(207, 11, QFont::Normal, 0.45F, QObject::tr("Development version"));
+        }
     }
 
     // The edge of the glass catches the light.

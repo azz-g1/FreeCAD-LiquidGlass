@@ -323,6 +323,37 @@ void GlassBackdrop::hideTitle(QWidget* window)
     }
 }
 
+void GlassBackdrop::useBundleIcon()
+{
+    // The launcher of the bundle runs the program in Contents/Resources/bin. AppKit takes that
+    // folder for the bundle, and so the icon of a folder for that of the program.
+    NSString* bundle = NSBundle.mainBundle.bundlePath;
+    if ([bundle.pathExtension isEqualToString:@"app"]) {
+        return;
+    }
+    while (bundle.length > 1 && ![bundle.pathExtension isEqualToString:@"app"]) {
+        bundle = bundle.stringByDeletingLastPathComponent;
+    }
+    if (bundle.length <= 1) {
+        return;  // Not started from a bundle
+    }
+    // Read from the file: the image that the system hands out for the bundle may still be a
+    // placeholder when the first alert opens.
+    NSBundle* app = [NSBundle bundleWithPath:bundle];
+    NSString* name = [app objectForInfoDictionaryKey:@"CFBundleIconFile"];
+    NSString* file = name ? [app pathForImageResource:name] : nil;
+    static NSImage* icon = nil;
+    icon = file ? [[NSImage alloc] initWithContentsOfFile:file] : nil;
+    if (!icon) {
+        return;
+    }
+    // Only the named image is replaced: NSApplication.applicationIconImage would also put a fixed
+    // picture into the Dock, which shows the right icon and adapts it to the appearance.
+    icon.size = NSMakeSize(128, 128);
+    [[NSImage imageNamed:NSImageNameApplicationIcon] setName:nil];
+    [icon setName:NSImageNameApplicationIcon];
+}
+
 int GlassBackdrop::windowButtonsWidth(QWidget* window)
 {
     NSButton* last = [nativeWindow(window) standardWindowButton:NSWindowZoomButton];

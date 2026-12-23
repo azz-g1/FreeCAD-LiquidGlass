@@ -93,10 +93,12 @@ def line(name, subs, z, w, color, strength):
 line('blueedge', shape['path8'], .02, .075, '6FC0FF', 1.6)
 line('blueback', shape['path8'], -3.4, .05, '3F9BFF', .7)
 line('rededge', shape['path7'], .02, .06, 'FFA5A8', 1.0)
-R = Matrix(((.921, .2995, -.247), (-.109, .8095, .575), (.373, -.503, .778))).to_4x4()
-root.matrix_world = R
+# Upright, seen 22 degrees from the right and 18 from above.
+root.matrix_world = Matrix.Rotation(math.radians(18), 4, 'X') @ Matrix.Rotation(math.radians(-22), 4, 'Y')
 cam = bpy.data.cameras.new('cam'); co = bpy.data.objects.new('cam', cam); sc.collection.objects.link(co)
-cam.lens = 105; cam.sensor_width = 36; co.location = (.5, -.35, 92); sc.camera = co
+cam.lens = 92.07; cam.sensor_width = 36; co.location = (.5, -.35, 92); sc.camera = co
+# Centres the object in the picture without changing the perspective.
+cam.shift_x = -.0184; cam.shift_y = .1118
 def light(loc, w, h, power, col=(1, 1, 1), at=(0, 0, 0)):
     l = bpy.data.lights.new('l', 'AREA'); l.shape = 'RECTANGLE'; l.size, l.size_y, l.energy, l.color = w, h, power, col
     o = bpy.data.objects.new('l', l); sc.collection.objects.link(o); o.location = loc
@@ -109,7 +111,16 @@ light((0, 14, -26), 30, 16, 5000, (.55, .78, 1))
 col = bpy.data.collections.new('steel')
 for o in steels: col.objects.link(o)
 for loc, w_, h_, e_ in (((-15, 36, 9), 10, 10, 13000), ((-34, 22, 14), 6, 20, 15000), ((14, 36, -4), 10, 6, 11000)):
-    light(loc, w_, h_, e_); last.light_linking.receiver_collection = col
+    light(loc, w_, h_, e_ * .22); last.light_linking.receiver_collection = col
+# The general lights would burn out the steel, which faces them: it gets a dimmed copy of each.
+others = bpy.data.collections.new('others')
+for o in list(sc.collection.objects):
+    if o.type == 'CURVE' and o not in steels: others.objects.link(o)
+for o in list(sc.collection.objects):
+    if o.type == 'LIGHT' and o.light_linking.receiver_collection is None:
+        o.light_linking.receiver_collection = others
+        soft = o.copy(); soft.data = o.data.copy(); soft.data.energy *= .3
+        sc.collection.objects.link(soft); soft.light_linking.receiver_collection = col
 w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True
 w.node_tree.nodes['Background'].inputs[0].default_value = (.30, .34, .40, 1); w.node_tree.nodes['Background'].inputs[1].default_value = .8
 

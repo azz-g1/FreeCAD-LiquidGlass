@@ -6,7 +6,7 @@
     {
       "layers" : [
         { "glass" : false, "image-name" : "object.png", "name" : "object",
-          "position" : { "scale" : 0.95, "translation-in-points" : [ 18, -18 ] } }
+          "position" : { "scale" : 0.95, "translation-in-points" : [ 0, 0 ] } }
       ],
       "shadow" : { "kind" : "neutral", "opacity" : 0.6 },
       "translucency" : { "enabled" : false, "value" : 0.5 }

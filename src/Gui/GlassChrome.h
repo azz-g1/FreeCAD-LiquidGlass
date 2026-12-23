@@ -58,6 +58,8 @@ public:
 
     /// Hides the title that the system draws into the title bar of \a window.
     static void hideTitle(QWidget* window);
+    /// Shows the icon of the app bundle in the alerts of the system.
+    static void useBundleIcon();
     /// Returns how far the buttons at the left end of the title bar reach.
     static int windowButtonsWidth(QWidget* window);
     /// Handles the current mouse press as one on the title bar: moves the window, or does what

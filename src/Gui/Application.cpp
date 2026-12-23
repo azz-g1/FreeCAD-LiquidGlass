@@ -85,6 +85,9 @@
 #include "EditorView.h"
 #include "ExpressionBindingPy.h"
 #include "FileDialog.h"
+#ifdef Q_OS_MACOS
+# include "GlassChrome.h"
+#endif
 #include "GraphvizView.h"
 #include "GuiApplication.h"
 #include "GuiInitScript.h"
@@ -2535,7 +2538,9 @@ void setAppNameAndIcon()
             QString::fromStdString(App::Application::getExecutableName())
         );
     }
-#ifndef Q_OS_MACOS
+#ifdef Q_OS_MACOS
+    GlassBackdrop::useBundleIcon();
+#else
     QApplication::setWindowIcon(
         Gui::BitmapFactory().pixmap(App::Application::Config()["AppIcon"].c_str())
     );

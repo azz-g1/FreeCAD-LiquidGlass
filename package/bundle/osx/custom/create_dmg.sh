@@ -17,6 +17,10 @@ build="$root/build/release"
 work="$root/build/dmg"
 name="FreeCAD Custom"
 identifier="local.freecad.custom"
+# The splash screen of the finished app shows these instead of the version of the development build.
+# The version of the program stays, as it decides which folder holds the settings.
+splash_release="26.3.0"
+splash_name="Liquid Glass"
 
 export PATH="$env/bin:$PATH"  # GNU sed, python and cmake
 version="$(python -c "import json; d = json.load(open('$root/version.json')); print('{version_major}.{version_minor}.{version_patch}'.format(**d))")"
@@ -42,6 +46,9 @@ rm strip.sh
 rm -rf "$conda_env/PlugIns" "$conda_env/Library"
 # Leftovers of the machines that built the conda packages.
 rm -rf "$conda_env/Users" "$conda_env/build" "$conda_env/__clobbers__"
+
+printf '%s\n' "$splash_release" "$splash_name" > "$conda_env/share/Gui/splash_label.txt"
+/usr/bin/sips -Z 528 "$here/AppIcon.icon/Assets/object.png" --out "$conda_env/share/Gui/splash_logo.png" > /dev/null
 
 echo "== Make the libraries relocatable"
 cp "$osx"/resources/*.icns "$conda_env"
