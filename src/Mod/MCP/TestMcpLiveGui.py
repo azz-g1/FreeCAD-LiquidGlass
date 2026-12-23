@@ -14,6 +14,7 @@ import tempfile
 import threading
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import FreeCAD
@@ -607,6 +608,30 @@ class TestMcpShowBuilding(_LiveTestCase):
         self.assertGreater(plan["edge_counts"][0], 20)
         self.assertEqual(self.call("bim_get_info")["findings"], [])
         self.assertTrue(self.document.getObject(window).ViewObject.Visibility)
+        while self.document.UndoCount:
+            self.document.undo()
+        self.assertEqual(len(self.document.Objects), 0)
+
+
+class TestMcpShowPoints(_LiveTestCase):
+    def test_a_scan_is_read_and_shown_in_its_colors(self):
+        rows = [f"{x} {y} {x * y / 50} 200 {4 * y} 0" for x in range(50) for y in range(50)]
+        with tempfile.TemporaryDirectory() as directory:
+            settings = config.Settings(allowed_workspace=str(Path(directory).resolve()))
+            Path(directory, "scan.xyz").write_text("\n".join(rows))
+            with mock.patch.object(config, "load_settings", lambda *_: settings):
+                name = self.call("points_import", path="scan.xyz")["object"]
+        self.assertEqual(FreeCADGui.activeWorkbench().name(), "PointsWorkbench")
+        cloud = self.document.getObject(name)
+        self.assertEqual(cloud.ViewObject.DisplayMode, "Color")
+        self.call("points_edit", object=name, operation="crop", box_max=[20, 100, 100])
+        self.assertEqual(cloud.Points.CountPoints, 21 * 50)
+        self.assertEqual(len(cloud.Color), 21 * 50)
+        copy = self.call("points_edit", object=name, operation="thin", distance=5, as_copy=True)
+        self.assertFalse(cloud.Visibility)
+        self.assertEqual(self.document.getObject(copy["object"]).ViewObject.DisplayMode, "Color")
+        self.call("points_align", object=copy["object"], to_ground=True)
+        self.assertFalse(FreeCADGui.Control.activeDialog())
         while self.document.UndoCount:
             self.document.undo()
         self.assertEqual(len(self.document.Objects), 0)

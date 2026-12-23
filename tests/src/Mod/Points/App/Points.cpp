@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 
+#include <fstream>
 #include <gtest/gtest.h>
 #include <Base/FileInfo.h>
 #include <Mod/Points/App/Points.h>
@@ -119,6 +120,72 @@ TEST_F(PointsTest, TestSwap)
     EXPECT_EQ(kernel.size(), 20);
     EXPECT_EQ(points.size(), 0);
     EXPECT_EQ(kernel.countValid(), 20);
+}
+
+TEST_F(PointsTest, TestASCIIPrecision)
+{
+    std::string name = getFileName() + ".asc";
+    Points::PointKernel kernel;
+    std::vector<Points::PointKernel::value_type> points;
+    points.emplace_back(1051.18213F, -14.4159613F, 0.000123456789F);
+    kernel.setBasicPoints(points);
+    Points::AscWriter(kernel).write(name);
+
+    Points::AscReader reader;
+    reader.read(name);
+    ASSERT_EQ(reader.getPoints().size(), 1);
+    EXPECT_EQ(reader.getPoints().getBasicPoints()[0], points[0]);
+
+    Base::FileInfo(name).deleteFile();
+}
+
+TEST_F(PointsTest, TestASCIIColumns)
+{
+    std::string name = getFileName() + ".asc";
+    {
+        std::ofstream file(name);
+        file << "x y z intensity\n"      // header
+             << "1 2. .5 0.7 255 0 0\n"  // more columns, dots at the ends
+             << "  2,3,4\n"
+             << "3; 4; 5\r\n"
+             << "-1.5e1\t0\t+2 \n"
+             << "1,5 2,5 3,5\n"  // decimal commas
+             << "1 2\n"
+             << "nan 1 2\n"
+             << "4 5 6abc\n"
+             << "\n";
+    }
+
+    Points::AscReader reader;
+    reader.read(name);
+    std::vector<Points::PointKernel::value_type> expected;
+    expected.emplace_back(1.0F, 2.0F, 0.5F);
+    expected.emplace_back(2.0F, 3.0F, 4.0F);
+    expected.emplace_back(3.0F, 4.0F, 5.0F);
+    expected.emplace_back(-15.0F, 0.0F, 2.0F);
+    EXPECT_EQ(reader.getPoints().getBasicPoints(), expected);
+
+    Base::FileInfo(name).deleteFile();
+}
+
+TEST_F(PointsTest, TestPlyColorWithoutAlpha)
+{
+    std::string name = getFileName() + ".ply";
+    {
+        std::ofstream file(name);
+        file << "ply\nformat ascii 1.0\nelement vertex 1\n"
+             << "property float x\nproperty float y\nproperty float z\n"
+             << "property uchar red\nproperty uchar green\nproperty uchar blue\nend_header\n"
+             << "1 2 3 255 0 51\n";
+    }
+
+    Points::PlyReader reader;
+    reader.read(name);
+    ASSERT_EQ(reader.getColors().size(), 1);
+    EXPECT_FLOAT_EQ(reader.getColors()[0].b, 0.2F);
+    EXPECT_FLOAT_EQ(reader.getColors()[0].a, 1.0F);
+
+    Base::FileInfo(name).deleteFile();
 }
 
 TEST_F(PointsTest, TestASCII)

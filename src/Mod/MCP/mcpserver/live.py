@@ -46,6 +46,7 @@ _MESH = "MeshWorkbench"
 _CAM = "CAMWorkbench"
 _SURFACE = "SurfaceWorkbench"
 _BIM = "BIMWorkbench"
+_POINTS = "PointsWorkbench"
 _COMMANDS = {
     "create_body": (_PART_DESIGN, "PartDesign_Body"),
     "create_datum_plane": (_PART_DESIGN, "PartDesign_Plane"),
@@ -118,6 +119,11 @@ _COMMANDS = {
     "bim_add_stairs": (_BIM, "Arch_Stairs"),
     "bim_add_space": (_BIM, "Arch_Space"),
     "bim_make_plan": (_BIM, "Arch_SectionPlane"),
+    "points_import": (_POINTS, "Points_Import"),
+    "points_export": (_POINTS, "Points_Export"),
+    "points_from_object": (_POINTS, "Points_Convert"),
+    "points_edit": (_POINTS, "Points_PolyCut"),
+    "points_merge": (_POINTS, "Points_Merge"),
     "spreadsheet_write": ("SpreadsheetWorkbench", "Spreadsheet_CreateSheet"),
 }
 

@@ -71,6 +71,10 @@ level gives areas and volumes and finds what does not fit; correct every finding
 the techdraw tools draw the plan, export_model writes IFC for other programs. The tools do not check
 strength or building law; say so.
 
+Scans and other point clouds: points_import with the right unit, points_get_info, then points_edit
+to clean and crop it. points_align puts it on a part, on another scan or on the ground; read the
+mean distance and look at the result. Merge several scans only after they are aligned.
+
 Milling: cam_create_job with the size of the real block, cam_add_tool with speeds the user gave or
 agreed to, then cam_add_operation in the order of the work: facing, roughing, finishing, holes, and
 the outline last, with tabs if nothing else holds the part. Ask for the control of the machine and

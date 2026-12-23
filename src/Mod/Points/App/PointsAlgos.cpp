@@ -27,13 +27,16 @@
 #ifdef FC_OS_LINUX
 # include <unistd.h>
 #endif
+#include <array>
+#include <cmath>
+#include <cstdlib>
+#include <limits>
 #include <memory>
 #include <sstream>
 
 #include <boost/algorithm/string.hpp>
 #include <boost/lexical_cast.hpp>
 #include <boost/math/special_functions/fpclassify.hpp>  // needed for compilation on some systems
-#include <boost/regex.hpp>
 
 #include <Base/Console.h>
 #include <Base/Converter.h>
@@ -68,18 +71,53 @@ void PointsAlgos::Load(PointKernel& points, const char* FileName)
     }
 }
 
+namespace
+{
+// Reads the first three numbers of a line. They are separated by spaces, commas or semicolons, and
+// more columns such as intensity and color may follow. Headers and comments give false.
+bool readCoordinates(const char* text, Base::Vector3d& point)
+{
+    const auto skipSpace = [&text] {
+        while (*text == ' ' || *text == '\t' || *text == '\r') {
+            ++text;
+        }
+    };
+
+    std::array<double, 3> values {};
+    char separator = 0;
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        skipSpace();
+        char* end = nullptr;
+        values[i] = std::strtod(text, &end);
+        if (end == text || !std::isfinite(values[i])) {
+            return false;
+        }
+        text = end;
+        skipSpace();
+        const char found = (*text == ',' || *text == ';') ? *text : ' ';
+        if (found == ' ' && text == end && *text != 0) {
+            return false;  // a word that starts with a number
+        }
+        if (i == 0) {
+            separator = found;
+        }
+        // "1,5 2,5 3,5" has decimal commas, not separators
+        const bool isLast = (i + 1 == values.size());
+        if (found != separator && !(isLast && found == ' ')) {
+            return false;
+        }
+        if (found != ' ') {
+            ++text;
+        }
+    }
+
+    point.Set(values[0], values[1], values[2]);
+    return true;
+}
+}  // namespace
+
 void PointsAlgos::LoadAscii(PointKernel& points, const char* FileName)
 {
-    boost::regex rx(
-        "^\\s*([-+]?[0-9]*)\\.?([0-9]+([eE][-+]?[0-9]+)?)"
-        "\\s+([-+]?[0-9]*)\\.?([0-9]+([eE][-+]?[0-9]+)?)"
-        "\\s+([-+]?[0-9]*)\\.?([0-9]+([eE][-+]?[0-9]+)?)\\s*$"
-    );
-    // boost::regex rx("(\\b[0-9]+\\.([0-9]+\\b)?|\\.[0-9]+\\b)");
-    // boost::regex
-    // rx("^\\s*(-?[0-9]*)\\.([0-9]+)\\s+(-?[0-9]*)\\.([0-9]+)\\s+(-?[0-9]*)\\.([0-9]+)\\s*$");
-    boost::cmatch what;
-
     Base::Vector3d pt;
     int LineCnt = 0;
     std::string line;
@@ -104,11 +142,7 @@ void PointsAlgos::LoadAscii(PointKernel& points, const char* FileName)
     try {
         // read file
         while (std::getline(file, line)) {
-            if (boost::regex_match(line.c_str(), what, rx)) {
-                pt.x = std::atof(what[1].first);
-                pt.y = std::atof(what[4].first);
-                pt.z = std::atof(what[7].first);
-
+            if (readCoordinates(line.c_str(), pt)) {
                 points.setPoint(LineCnt, pt);
                 seq.next();
                 LineCnt++;
@@ -233,7 +267,7 @@ public:
     {
         T c = static_cast<T>(f);
         std::ostringstream oss;
-        oss.precision(7);
+        oss.precision(std::numeric_limits<float>::max_digits10);
         oss.setf(std::ostringstream::showpoint);
         oss << c;
         return oss.str();
@@ -702,7 +736,7 @@ void PlyReader::read(const std::string& filename)
 
     if (hasData && hasColor) {
         colors.reserve(numPoints);
-        float a = 1.0;
+        float a = types[red] == "uchar" ? 255.0F : 1.0F;  // without an alpha field
         if (types[red] == "uchar") {
             for (Eigen::Index i = 0; i < numPoints; i++) {
                 float r = static_cast<float>(data(i, red));

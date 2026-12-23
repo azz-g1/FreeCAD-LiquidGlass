@@ -339,7 +339,8 @@ def _reader(document, target: Path, kind: str, name: str | None):
         def read() -> None:
             mesh = mesh_module.Mesh(str(target))
             if not mesh.CountFacets:
-                raise GuardError("IMPORT_FAILED", f"{target} holds no facets")
+                hint = "; points_import reads a point cloud" if kind == "PLY" else ""
+                raise GuardError("IMPORT_FAILED", f"{target} holds no facets{hint}")
             document.addObject("Mesh::Feature", name or target.stem).Mesh = mesh
 
         return read
