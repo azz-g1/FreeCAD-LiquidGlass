@@ -29,6 +29,7 @@
 #include <Base/Writer.h>
 
 #include "RobotObject.h"
+#include "RobotObjectPy.h"
 
 
 using namespace Robot;
@@ -105,7 +106,7 @@ PyObject* RobotObject::getPyObject()
 {
     if (PythonObject.is(Py::_None())) {
         // ref counter is set to 1
-        PythonObject = Py::Object(new DocumentObjectPy(this), true);
+        PythonObject = Py::Object(new RobotObjectPy(this), true);
     }
     return Py::new_reference_to(PythonObject);
 }
@@ -117,6 +118,11 @@ void RobotObject::onChanged(const Property* prop)
     if (prop == &RobotKinematicFile) {
         // load the new kinematic
         robot.readKinematic(RobotKinematicFile.getValue());
+        if (!block) {
+            block = true;
+            Tcp.setValue(robot.getTcp());
+            block = false;
+        }
     }
 
     if (prop == &Axis1 && !block) {
@@ -156,8 +162,13 @@ void RobotObject::onChanged(const Property* prop)
         block = false;
     }
     if (prop == &Tcp && !block) {
-        robot.setTo(Tcp.getValue());
+        const bool reached = robot.setTo(Tcp.getValue());
         block = true;
+        Error.setValue(reached ? "" : "The robot cannot reach this position");
+        if (!reached) {
+            // stay where the axes are
+            Tcp.setValue(robot.getTcp());
+        }
         Axis1.setValue((float)robot.getAxis(0));
         Axis2.setValue((float)robot.getAxis(1));
         Axis3.setValue((float)robot.getAxis(2));

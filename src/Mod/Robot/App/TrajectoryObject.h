@@ -54,7 +54,6 @@ public:
         return App::DocumentObject::StdReturn;
     }
     short mustExecute() const override;
-    PyObject* getPyObject() override;
 
     App::PropertyPlacement Base;
     PropertyTrajectory Trajectory;

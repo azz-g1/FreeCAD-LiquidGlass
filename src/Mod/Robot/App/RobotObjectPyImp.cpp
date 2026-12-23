@@ -25,6 +25,7 @@
 
 // clang-format off
 // inclusion of the generated files (generated out of RobotObjectPy.xml)
+#include "Robot6AxisPy.h"
 #include "RobotObjectPy.h"
 #include "RobotObjectPy.cpp"
 // clang-format on
@@ -39,10 +40,12 @@ std::string RobotObjectPy::representation() const
 }
 
 
-PyObject* RobotObjectPy::getRobot(PyObject* /*args*/)
+PyObject* RobotObjectPy::getRobot(PyObject* args)
 {
-    PyErr_SetString(PyExc_NotImplementedError, "Not yet implemented");
-    return nullptr;
+    if (!PyArg_ParseTuple(args, "")) {
+        return nullptr;
+    }
+    return new Robot6AxisPy(new Robot6Axis(getRobotObjectPtr()->getRobot()));
 }
 
 

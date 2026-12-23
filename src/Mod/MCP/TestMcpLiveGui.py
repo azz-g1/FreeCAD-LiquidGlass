@@ -682,6 +682,45 @@ class TestMcpShowInspection(_LiveTestCase):
         self.assertEqual({obj.Name for obj in self.document.Objects}, {"Design", "Made"})
 
 
+class TestMcpShowRobot(_LiveTestCase):
+    def test_the_tool_stays_on_the_robot(self):
+        torch = self.document.addObject("Part::Cylinder", "Torch")
+        torch.Radius, torch.Height = 10, 200
+        self.document.recompute()
+        name = self.call(
+            "robot_create",
+            reach=1500,
+            tool={"shape": "Torch", "point": [0, 0, 200]},
+            placement={"position": [0, 0, 300]},
+        )["object"]
+        self.assertEqual(FreeCADGui.activeWorkbench().name(), "RobotWorkbench")
+
+        def tip():
+            action = coin.SoGetMatrixAction(coin.SbViewportRegion(100, 100))
+            search = coin.SoSearchAction()
+            search.setType(coin.SoTransform.getClassTypeId())
+            search.apply(torch.ViewObject.RootNode)
+            action.apply(search.getPath().getTail())
+            return action.getMatrix().multVecMatrix(coin.SbVec3f(0, 0, 200)).getValue()
+
+        def near(place):
+            for value, wanted in zip(tip(), place):
+                self.assertAlmostEqual(value, wanted, delta=0.1)
+
+        near(self.call("robot_get_info", object=name)["tool_position"])
+        ends = [{"position": [900, -100, 700]}, {"position": [900, 100, 700]}]
+        path = self.call("robot_create_path", robot=name, points=ends, speed=100, retract=0)
+        near(self.call("robot_move", robot=name, path=path["object"], time=1)["tool_position"])
+        near(self.call("robot_move", robot=name, home=True)["tool_position"])
+        # The simulation of the workbench moves the drawing to the start of the path.
+        FreeCADGui.Selection.clearSelection()
+        FreeCADGui.Selection.addSelection(self.document.getObject(name))
+        FreeCADGui.Selection.addSelection(self.document.getObject(path["object"]))
+        FreeCADGui.runCommand("Robot_Simulate")
+        self.addCleanup(FreeCADGui.Control.closeDialog)
+        near(ends[0]["position"])
+
+
 class TestMcpShowResult(_LiveTestCase):
     """``fem_show_result`` after real jobs. The other FEM tests need no window."""
 

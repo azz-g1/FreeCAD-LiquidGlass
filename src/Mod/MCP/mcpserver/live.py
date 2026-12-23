@@ -49,6 +49,7 @@ _BIM = "BIMWorkbench"
 _POINTS = "PointsWorkbench"
 _REVERSE = "ReverseEngineeringWorkbench"
 _INSPECTION = "InspectionWorkbench"
+_ROBOT = "RobotWorkbench"
 _COMMANDS = {
     "create_body": (_PART_DESIGN, "PartDesign_Body"),
     "create_datum_plane": (_PART_DESIGN, "PartDesign_Plane"),
@@ -133,6 +134,10 @@ _COMMANDS = {
     "reverse_fit_curve": (_REVERSE, "Reen_ApproxCurve"),
     "inspection_compare": (_INSPECTION, "Inspection_VisualInspection"),
     "inspection_export": (_INSPECTION, "Inspection_VisualInspection"),
+    "robot_create": (_ROBOT, "Robot_Create"),
+    "robot_move": (_ROBOT, "Robot_RestoreHomePos"),
+    "robot_create_path": (_ROBOT, "Robot_CreateTrajectory"),
+    "robot_export_program": (_ROBOT, "Robot_ExportKukaCompact"),
     "spreadsheet_write": ("SpreadsheetWorkbench", "Spreadsheet_CreateSheet"),
 }
 

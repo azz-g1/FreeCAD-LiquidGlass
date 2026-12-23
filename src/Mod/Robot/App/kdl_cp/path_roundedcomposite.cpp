@@ -46,6 +46,7 @@
 #include "path_line.hpp"
 #include "path_circle.hpp"
 #include "utilities/error.h"
+#include <algorithm>
 #include <memory>
 
 
@@ -87,7 +88,7 @@ void Path_RoundedComposite::Add(const Frame& F_base_point) {
 		if (bcdist < eps) {
 			throw Error_MotionPlanning_Not_Feasible(3);
 		}
-		double alpha = acos(dot(ab, bc) / abdist / bcdist);
+		double alpha = acos(std::clamp(dot(ab, bc) / abdist / bcdist, -1.0, 1.0)); // FreeCAD change
 		if ((PI - alpha) < eps) {
 			throw Error_MotionPlanning_Not_Feasible(4);
 		}

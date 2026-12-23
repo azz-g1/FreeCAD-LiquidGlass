@@ -306,11 +306,7 @@ void ViewProviderRobotObject::updateData(const App::Property* prop)
                 SbVec3f(0.0, 1.0, 0.0),
                 Base::toRadians(robObj->Axis1.getValue())
             );
-            if (toolShape) {
-                toolShape->setTransformation(
-                    (robObj->Tcp.getValue() * (robObj->ToolBase.getValue().inverse())).toMatrix()
-                );
-            }
+            moveTool(robObj->Tcp.getValue());
         }
     }
     else if (prop == &robObj->Axis2) {
@@ -319,11 +315,7 @@ void ViewProviderRobotObject::updateData(const App::Property* prop)
                 SbVec3f(0.0, 1.0, 0.0),
                 Base::toRadians(robObj->Axis2.getValue())
             );
-            if (toolShape) {
-                toolShape->setTransformation(
-                    (robObj->Tcp.getValue() * (robObj->ToolBase.getValue().inverse())).toMatrix()
-                );
-            }
+            moveTool(robObj->Tcp.getValue());
         }
     }
     else if (prop == &robObj->Axis3) {
@@ -332,11 +324,7 @@ void ViewProviderRobotObject::updateData(const App::Property* prop)
                 SbVec3f(0.0, 1.0, 0.0),
                 Base::toRadians(robObj->Axis3.getValue())
             );
-            if (toolShape) {
-                toolShape->setTransformation(
-                    (robObj->Tcp.getValue() * (robObj->ToolBase.getValue().inverse())).toMatrix()
-                );
-            }
+            moveTool(robObj->Tcp.getValue());
         }
     }
     else if (prop == &robObj->Axis4) {
@@ -345,11 +333,7 @@ void ViewProviderRobotObject::updateData(const App::Property* prop)
                 SbVec3f(0.0, 1.0, 0.0),
                 Base::toRadians(robObj->Axis4.getValue())
             );
-            if (toolShape) {
-                toolShape->setTransformation(
-                    (robObj->Tcp.getValue() * (robObj->ToolBase.getValue().inverse())).toMatrix()
-                );
-            }
+            moveTool(robObj->Tcp.getValue());
         }
     }
     else if (prop == &robObj->Axis5) {
@@ -358,11 +342,7 @@ void ViewProviderRobotObject::updateData(const App::Property* prop)
                 SbVec3f(0.0, 1.0, 0.0),
                 Base::toRadians(robObj->Axis5.getValue())
             );
-            if (toolShape) {
-                toolShape->setTransformation(
-                    (robObj->Tcp.getValue() * (robObj->ToolBase.getValue().inverse())).toMatrix()
-                );
-            }
+            moveTool(robObj->Tcp.getValue());
         }
     }
     else if (prop == &robObj->Axis6) {
@@ -371,11 +351,7 @@ void ViewProviderRobotObject::updateData(const App::Property* prop)
                 SbVec3f(0.0, 1.0, 0.0),
                 Base::toRadians(robObj->Axis6.getValue())
             );
-            if (toolShape) {
-                toolShape->setTransformation(
-                    (robObj->Tcp.getValue() * (robObj->ToolBase.getValue().inverse())).toMatrix()
-                );
-            }
+            moveTool(robObj->Tcp.getValue());
         }
     }
     else if (prop == &robObj->Tcp) {
@@ -394,26 +370,37 @@ void ViewProviderRobotObject::updateData(const App::Property* prop)
         if (pcDragger) {
             pcDragger->setMotionMatrix(M);
         }
-        if (toolShape) {
-            toolShape->setTransformation(
-                (robObj->Tcp.getValue() * (robObj->ToolBase.getValue().inverse())).toMatrix()
-            );
-        }
+        moveTool(robObj->Tcp.getValue());
     }
     else if (prop == &robObj->ToolShape) {
         App::DocumentObject* o = robObj->ToolShape.getValue<App::DocumentObject*>();
 
         if (o && (o->isDerivedFrom<Part::Feature>() || o->isDerivedFrom<App::VRMLObject>())) {
             toolShape = Gui::Application::Instance->getViewProvider(o);
-            toolShape->setTransformation(
-                (robObj->Tcp.getValue() * (robObj->ToolBase.getValue().inverse())).toMatrix()
-            );
+            moveTool(robObj->Tcp.getValue());
         }
         else {
             toolShape = nullptr;
         }
     }
+    else if (prop == &robObj->ToolBase) {
+        moveTool(robObj->Tcp.getValue());
+    }
+    ViewProviderGeometryObject::updateData(prop);
+    if (prop == &robObj->Placement) {
+        moveTool(robObj->Tcp.getValue());
+    }
 }
+void ViewProviderRobotObject::moveTool(const Base::Placement& flange)
+{
+    if (toolShape) {
+        auto robot = static_cast<Robot::RobotObject*>(pcObject);
+        toolShape->setTransformation(
+            (robot->Placement.getValue() * flange * robot->ToolBase.getValue().inverse()).toMatrix()
+        );
+    }
+}
+
 void ViewProviderRobotObject::setAxisTo(
     float A1,
     float A2,
@@ -424,8 +411,6 @@ void ViewProviderRobotObject::setAxisTo(
     const Base::Placement& Tcp
 )
 {
-    Robot::RobotObject* robObj = static_cast<Robot::RobotObject*>(pcObject);
-
     if (Axis1Node) {
         // FIXME Ugly hack for the wrong transformation of the Kuka 500 robot VRML the minus sign on
         // Axis 1
@@ -446,10 +431,7 @@ void ViewProviderRobotObject::setAxisTo(
     if (Axis6Node) {
         Axis6Node->rotation.setValue(SbVec3f(0.0, 1.0, 0.0), Base::toRadians(A6));
     }
-    // update tool position
-    if (toolShape) {
-        toolShape->setTransformation((Tcp * (robObj->ToolBase.getValue().inverse())).toMatrix());
-    }
+    moveTool(Tcp);
 }
 
 void ViewProviderRobotObject::sDraggerMotionCallback(void* data, SoDragger* dragger)

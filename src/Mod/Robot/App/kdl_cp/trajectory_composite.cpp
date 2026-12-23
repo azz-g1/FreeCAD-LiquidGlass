@@ -95,7 +95,7 @@ namespace KDL {
         vt.insert(vt.end(),elem);
         duration += elem->Duration();
         vd.insert(vd.end(),duration);
-        if (path)
+        if (path && elem->GetPath())
             path->Add(elem->GetPath(),false); // FreeCAD change
     }
 

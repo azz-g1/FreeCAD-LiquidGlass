@@ -56,6 +56,7 @@ TaskTrajectory::TaskTrajectory(
 
     // set Tool
     sim.Tool = pcRobotObject->Tool.getValue();
+    sim.Base = pcRobotObject->globalPlacement().inverse() * pcTrajectoryObject->globalPlacement();
 
     ui->trajectoryTable->setSortingEnabled(false);
 

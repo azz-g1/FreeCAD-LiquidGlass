@@ -22,13 +22,17 @@
  *                                                                         *
  ***************************************************************************/
 
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
 #include <BRepAdaptor_Curve.hxx>
 #include <CPnts_AbscissaPoint.hxx>
+#include <GCPnts_UniformAbscissa.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
 
 
-#include <Base/Sequencer.h>
 #include <Mod/Part/App/PartFeature.h>
 #include <Mod/Part/App/edgecluster.h>
 
@@ -42,12 +46,17 @@ using namespace App;
 
 PROPERTY_SOURCE(Robot::Edge2TracObject, Robot::TrajectoryObject)
 
+namespace
+{
+constexpr double maxSegments = 100000;
+}
+
 
 Edge2TracObject::Edge2TracObject()
 {
 
     ADD_PROPERTY_TYPE(Source, (nullptr), "Edge2Trac", Prop_None, "Edges to generate the Trajectory");
-    ADD_PROPERTY_TYPE(SegValue, (0.5), "Edge2Trac", Prop_None, "Max deviation from original geometry");
+    ADD_PROPERTY_TYPE(SegValue, (0.5), "Edge2Trac", Prop_None, "Distance of the waypoints on curved edges");
     ADD_PROPERTY_TYPE(UseRotation, (0), "Edge2Trac", Prop_None, "use orientation of the edge");
     NbrOfEdges = 0;
     NbrOfCluster = 0;
@@ -96,158 +105,48 @@ App::DocumentObjectExecReturn* Edge2TracObject::execute()
 
     // trajectory to fill
     Robot::Trajectory trac;
-    bool first = true;
+    auto addPoint = [&trac](const gp_Pnt& point) {
+        // the orientation of the edges (UseRotation) is not supported yet
+        trac.addWaypoint(
+            Waypoint("Pt", Base::Placement(Base::Vector3d(point.X(), point.Y(), point.Z()), {}))
+        );
+    };
 
     // cycle through the cluster
-    for (const auto& it : aclusteroutput) {
-        // cycle through the edges of the cluster
-        for (const auto& it2 : it) {
-            BRepAdaptor_Curve adapt(it2);
+    for (const auto& cluster : aclusteroutput) {
+        // Every cluster begins at its own start point, the robot moves there in a line
+        bool first = true;
+        for (const auto& edge : cluster) {
+            BRepAdaptor_Curve adapt(edge);
+            const double begin = adapt.FirstParameter();
+            const double end = adapt.LastParameter();
 
-            switch (adapt.GetType()) {
-                case GeomAbs_Line: {
-                    // get start and end point
-                    gp_Pnt P1 = adapt.Value(adapt.FirstParameter());
-                    gp_Pnt P2 = adapt.Value(adapt.LastParameter());
-
-                    Base::Rotation R1;
-                    Base::Rotation R2;
-
-                    // if orientation is used
-                    if (UseRotation.getValue()) {
-                        // here get the orientation of the start and end point...
-                        // R1 = ;
-                        // R2 = ;
-                    }
-
-                    // if reverse orintation, switch the points
-                    if (it2.Orientation() == TopAbs_REVERSED) {
-                        // switch the points and orientation
-                        gp_Pnt tmpP = P1;
-                        Base::Rotation tmpR = R1;
-                        P1 = P2;
-                        R1 = R2;
-                        R2 = tmpR;
-                        P2 = tmpP;
-                    }
-                    if (first) {
-                        Waypoint wp("Pt", Base::Placement(Base::Vector3d(P1.X(), P1.Y(), P1.Z()), R1));
-                        trac.addWaypoint(wp);
-                        first = false;
-                    }
-                    Waypoint wp("Pt", Base::Placement(Base::Vector3d(P2.X(), P2.Y(), P2.Z()), R2));
-                    trac.addWaypoint(wp);
-                    break;
+            std::vector<double> parameters {begin, end};
+            if (adapt.GetType() != GeomAbs_Line) {
+                const double length = CPnts_AbscissaPoint::Length(adapt);
+                const double segments = std::ceil(length / std::max(SegValue.getValue(), 1e-3));
+                if (segments > maxSegments) {
+                    return new App::DocumentObjectExecReturn("The segments are too short");
                 }
-                case GeomAbs_BSplineCurve: {
-                    Standard_Real Length = CPnts_AbscissaPoint::Length(adapt);
-                    Standard_Real ParLength = adapt.LastParameter() - adapt.FirstParameter();
-                    Standard_Real NbrSegments = Round(Length / SegValue.getValue());
-
-                    Standard_Real beg = adapt.FirstParameter();
-                    Standard_Real end = adapt.LastParameter();
-                    Standard_Real stp = ParLength / NbrSegments;
-                    bool reversed = false;
-                    if (it2.Orientation() == TopAbs_REVERSED) {
-                        std::swap(beg, end);
-                        stp = -stp;
-                        reversed = true;
-                    }
-
-                    if (first) {
-                        first = false;
-                    }
-                    else {
-                        beg += stp;
-                    }
-                    Base::SequencerLauncher seq(
-                        "Create waypoints",
-                        static_cast<size_t>((end - beg) / stp)
-                    );
-                    if (reversed) {
-                        for (; beg > end; beg += stp) {
-                            gp_Pnt P = adapt.Value(beg);
-                            Base::Rotation R1;
-                            // if orientation is used
-                            if (UseRotation.getValue()) {
-                                // here get the orientation of the start and end point...
-                                // R1 = ;
-                            }
-
-                            Waypoint wp("Pt", Base::Placement(Base::Vector3d(P.X(), P.Y(), P.Z()), R1));
-                            trac.addWaypoint(wp);
-                            seq.next();
-                        }
-                    }
-                    else {
-                        for (; beg < end; beg += stp) {
-                            gp_Pnt P = adapt.Value(beg);
-                            Base::Rotation R1;
-                            // if orientation is used
-                            if (UseRotation.getValue()) {
-                                // here get the orientation of the start and end point...
-                                // R1 = ;
-                            }
-                            Waypoint wp("Pt", Base::Placement(Base::Vector3d(P.X(), P.Y(), P.Z()), R1));
-                            trac.addWaypoint(wp);
-                            seq.next();
-                        }
-                    }
-
-                } break;
-                case GeomAbs_Circle: {
-                    Standard_Real Length = CPnts_AbscissaPoint::Length(adapt);
-                    Standard_Real ParLength = adapt.LastParameter() - adapt.FirstParameter();
-                    Standard_Real NbrSegments = Round(Length / SegValue.getValue());
-                    Standard_Real SegLength = ParLength / NbrSegments;
-
-                    if (it2.Orientation() == TopAbs_REVERSED) {
-                        // Beginning and End switch
-                        double i = adapt.LastParameter();
-                        if (first) {
-                            first = false;
-                        }
-                        else {
-                            i -= SegLength;
-                        }
-                        for (; i > adapt.FirstParameter(); i -= SegLength) {
-                            gp_Pnt P = adapt.Value(i);
-                            Base::Rotation R1;
-                            // if orientation is used
-                            if (UseRotation.getValue()) {
-                                // here get the orientation of the start and end point...
-                                // R1 = ;
-                            }
-                            Waypoint wp("Pt", Base::Placement(Base::Vector3d(P.X(), P.Y(), P.Z()), R1));
-                            trac.addWaypoint(wp);
-                        }
-                    }
-                    else {
-                        double i = adapt.FirstParameter();
-                        if (first) {
-                            first = false;
-                        }
-                        else {
-                            i += SegLength;
-                        }
-                        for (; i < adapt.LastParameter(); i += SegLength) {
-                            gp_Pnt P = adapt.Value(i);
-                            Base::Rotation R1;
-                            // if orientation is used
-                            if (UseRotation.getValue()) {
-                                // here get the orientation of the start and end point...
-                                // R1 = ;
-                            }
-                            Waypoint wp("Pt", Base::Placement(Base::Vector3d(P.X(), P.Y(), P.Z()), R1));
-                            trac.addWaypoint(wp);
-                        }
-                    }
-                    break;
+                // A closed edge needs three points to be more than a line
+                const int number = std::max(int(segments), adapt.IsClosed() ? 3 : 1);
+                GCPnts_UniformAbscissa division(adapt, number + 1, begin, end);
+                if (!division.IsDone()) {
+                    return new App::DocumentObjectExecReturn("An edge cannot be divided");
                 }
-
-                default:
-                    throw Base::TypeError("Unknown Edge type in Robot::Edge2TracObject::execute()");
+                parameters.clear();
+                for (int i = 1; i <= division.NbPoints(); ++i) {
+                    parameters.push_back(division.Parameter(i));
+                }
             }
+            if (edge.Orientation() == TopAbs_REVERSED) {
+                std::reverse(parameters.begin(), parameters.end());
+            }
+            // The start is the end of the edge before
+            for (std::size_t i = first ? 0 : 1; i < parameters.size(); ++i) {
+                addPoint(adapt.Value(parameters[i]));
+            }
+            first = false;
         }
     }
 

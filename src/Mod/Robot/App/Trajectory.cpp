@@ -25,11 +25,16 @@
 
 #include <memory>
 
+#include <algorithm>
+#include <cmath>
+#include <memory>
+
 #include "kdl_cp/path_line.hpp"
 #include "kdl_cp/path_roundedcomposite.hpp"
 #include "kdl_cp/rotational_interpolation_sa.hpp"
 #include "kdl_cp/trajectory_composite.hpp"
 #include "kdl_cp/trajectory_segment.hpp"
+#include "kdl_cp/trajectory_stationary.hpp"
 #include "kdl_cp/utilities/error.h"
 #include "kdl_cp/velocityprofile_trap.hpp"
 
@@ -94,7 +99,8 @@ double Trajectory::getLength(int n) const
             return pcTrajectory->GetPath()->PathLength();
         }
         else {
-            return pcTrajectory->Get(n)->GetPath()->PathLength();
+            KDL::Path* path = pcTrajectory->Get(n)->GetPath();
+            return path ? path->PathLength() : 0;
         }
     }
     else {
@@ -122,6 +128,9 @@ Placement Trajectory::getPosition(double time) const
     if (pcTrajectory) {
         return Placement(toPlacement(pcTrajectory->Pos(time)));
     }
+    if (!vpcWaypoints.empty()) {
+        return vpcWaypoints.front()->EndPos;
+    }
     return {};
 }
 
@@ -139,120 +148,144 @@ double Trajectory::getVelocity(double time) const
 
 void Trajectory::deleteLast(unsigned int n)
 {
-    for (unsigned int i = 0; i <= n; i++) {
-        delete (*vpcWaypoints.rbegin());
+    for (; n > 0 && !vpcWaypoints.empty(); --n) {
+        delete vpcWaypoints.back();
         vpcWaypoints.pop_back();
     }
+    generateTrajectory();
 }
+
+void Trajectory::setWaypoints(const std::vector<Waypoint>& waypoints)
+{
+    for (auto it : vpcWaypoints) {
+        delete it;
+    }
+    vpcWaypoints.clear();
+    for (const auto& it : waypoints) {
+        addWaypoint(it);
+    }
+    generateTrajectory();
+}
+
+namespace
+{
+
+/// Makes the path through frames that is done in one go, with rounded corners
+KDL::Path* makePath(const std::vector<KDL::Frame>& frames)
+{
+    if (frames.size() == 2) {
+        return new KDL::Path_Line(
+            frames[0],
+            frames[1],
+            new KDL::RotationalInterpolation_SingleAxis(),
+            1.0,
+            true
+        );
+    }
+
+    // The roundings at both ends of a line must fit on it.
+    double radius = 3.0;
+    for (std::size_t i = 1; i + 1 < frames.size(); ++i) {
+        KDL::Vector in = frames[i].p - frames[i - 1].p;
+        KDL::Vector out = frames[i + 1].p - frames[i].p;
+        const double shorter = std::min(in.Norm(), out.Norm());
+        const double cosine = KDL::dot(in, out) / in.Norm() / out.Norm();
+        const double angle = std::acos(std::clamp(cosine, -1.0, 1.0));
+        radius = std::min(radius, 0.45 * shorter / std::max(std::tan(angle / 2), 1e-9));
+    }
+    auto path = std::make_unique<KDL::Path_RoundedComposite>(
+        radius,
+        3,
+        new KDL::RotationalInterpolation_SingleAxis()
+    );
+    for (const auto& frame : frames) {
+        path->Add(frame);
+    }
+    path->Finish();
+    return path.release();
+}
+
+/// Whether the robot can go through \a frames.back() to \a next without a stop
+bool canGoOn(const std::vector<KDL::Frame>& frames, const KDL::Frame& next)
+{
+    if (frames.size() < 2) {
+        return true;
+    }
+    constexpr double shortest = 1e-6;
+    KDL::Vector in = frames.back().p - frames[frames.size() - 2].p;
+    KDL::Vector out = next.p - frames.back().p;
+    if (in.Norm() < shortest || out.Norm() < shortest) {
+        return false;  // it only turns
+    }
+    return KDL::dot(in, out) / in.Norm() / out.Norm() > -0.999;  // not straight back
+}
+
+}  // namespace
 
 void Trajectory::generateTrajectory()
 {
+    delete pcTrajectory;
+    pcTrajectory = nullptr;
     if (vpcWaypoints.empty()) {
         return;
     }
 
-    // delete the old and create a new one
-    if (pcTrajectory) {
-        delete (pcTrajectory);
-    }
-    pcTrajectory = new KDL::Trajectory_Composite();
+    auto trajectory = std::make_unique<KDL::Trajectory_Composite>();
+    bool empty = true;
+    std::vector<KDL::Frame> frames {toFrame(vpcWaypoints.front()->EndPos)};
+    const Waypoint* leading = nullptr;  // its velocity is used until the next stop
 
-    // pointer to the pieces while iterating
-    std::unique_ptr<KDL::Trajectory_Segment> pcTrak;
-    std::unique_ptr<KDL::VelocityProfile> pcVelPrf;
-    std::unique_ptr<KDL::Path_RoundedComposite> pcRoundComp;
-    KDL::Frame Last;
+    auto finish = [&]() {
+        if (frames.size() < 2) {
+            return;
+        }
+        std::unique_ptr<KDL::Path> path(makePath(frames));
+        if (path->PathLength() > 0) {
+            auto profile = std::make_unique<KDL::VelocityProfile_Trap>(
+                leading->Velocity,
+                leading->Acceleration
+            );
+            profile->SetProfile(0, path->PathLength());
+            trajectory->Add(new KDL::Trajectory_Segment(path.release(), profile.release()));
+            empty = false;
+        }
+        frames = {frames.back()};
+    };
 
     try {
-        // handle the first waypoint special
-        bool first = true;
-
-        for (std::vector<Waypoint*>::const_iterator it = vpcWaypoints.begin();
-             it != vpcWaypoints.end();
-             ++it) {
-            if (first) {
-                Last = toFrame((*it)->EndPos);
-                first = false;
+        for (std::size_t i = 1; i < vpcWaypoints.size(); ++i) {
+            const Waypoint* waypoint = vpcWaypoints[i];
+            if (waypoint->Type == Waypoint::WAIT) {
+                finish();
+                if (waypoint->Velocity > 0) {
+                    trajectory->Add(new KDL::Trajectory_Stationary(waypoint->Velocity, frames.back()));
+                    empty = false;
+                }
+                continue;
             }
-            else {
-                // destinct the type of movement
-                switch ((*it)->Type) {
-                    case Waypoint::LINE:
-                    case Waypoint::PTP: {
-                        KDL::Frame Next = toFrame((*it)->EndPos);
-                        // continues the movement until no continuous waypoint or the end
-                        bool Cont = (*it)->Cont && !(it == --vpcWaypoints.end());
-                        // start of a continue block
-                        if (Cont && !pcRoundComp) {
-                            pcRoundComp = std::make_unique<KDL::Path_RoundedComposite>(
-                                3,
-                                3,
-                                new KDL::RotationalInterpolation_SingleAxis()
-                            );
-                            // the velocity of the first waypoint is used
-                            pcVelPrf = std::make_unique<KDL::VelocityProfile_Trap>(
-                                (*it)->Velocity,
-                                (*it)->Acceleration
-                            );
-                            pcRoundComp->Add(Last);
-                            pcRoundComp->Add(Next);
-
-                            // continue a continues block
-                        }
-                        else if (Cont && pcRoundComp) {
-                            pcRoundComp->Add(Next);
-                            // end a continuous block
-                        }
-                        else if (!Cont && pcRoundComp) {
-                            // add the last one
-                            pcRoundComp->Add(Next);
-                            pcRoundComp->Finish();
-                            pcVelPrf->SetProfile(0, pcRoundComp->PathLength());
-                            pcTrak = std::make_unique<KDL::Trajectory_Segment>(
-                                pcRoundComp.release(),
-                                pcVelPrf.release()
-                            );
-
-                            // normal block
-                        }
-                        else if (!Cont && !pcRoundComp) {
-                            KDL::Path* pcPath;
-                            pcPath = new KDL::Path_Line(
-                                Last,
-                                Next,
-                                new KDL::RotationalInterpolation_SingleAxis(),
-                                1.0,
-                                true
-                            );
-
-                            pcVelPrf = std::make_unique<KDL::VelocityProfile_Trap>(
-                                (*it)->Velocity,
-                                (*it)->Acceleration
-                            );
-                            pcVelPrf->SetProfile(0, pcPath->PathLength());
-                            pcTrak = std::make_unique<KDL::Trajectory_Segment>(
-                                pcPath,
-                                pcVelPrf.release()
-                            );
-                        }
-                        Last = Next;
-                        break;
-                    }
-                    case Waypoint::WAIT:
-                        break;
-                    default:
-                        break;
-                }
-
-                // add the segment if no continuous block is running
-                if (!pcRoundComp && pcTrak) {
-                    pcTrajectory->Add(pcTrak.release());
-                }
+            if (waypoint->Type != Waypoint::LINE && waypoint->Type != Waypoint::PTP) {
+                continue;
+            }
+            const KDL::Frame next = toFrame(waypoint->EndPos);
+            if (!canGoOn(frames, next)) {
+                finish();
+            }
+            if (frames.size() == 1) {
+                leading = waypoint;
+            }
+            frames.push_back(next);
+            if (!waypoint->Cont) {
+                finish();
             }
         }
+        finish();
     }
     catch (KDL::Error& e) {
         throw Base::RuntimeError(e.Description());
+    }
+
+    if (!empty) {
+        pcTrajectory = trajectory.release();
     }
 }
 
@@ -337,6 +370,9 @@ void Trajectory::Save(Writer& writer) const
 
 void Trajectory::Restore(XMLReader& reader)
 {
+    for (auto it : vpcWaypoints) {
+        delete it;
+    }
     vpcWaypoints.clear();
     // read my element
     reader.readElement("Trajectory");

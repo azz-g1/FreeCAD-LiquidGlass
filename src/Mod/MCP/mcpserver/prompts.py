@@ -87,6 +87,13 @@ too little. Judge a deviation against the noise of the scan, correct the alignme
 report asks for it, and name what was not measured. inspection_measure_points takes probed points,
 and inspection_wall_thickness finds walls that are too thin to print or cast.
 
+Robots: robot_create with the dimensions, limits and speeds of the data sheet; ask which robot it
+is and where it stands. Model its tool at the origin first. robot_create_path along edges (with
+square_to both faces for a weld in a corner, and offset for the free wire) or through points, then
+robot_check_path with everything around it as obstacles; correct every finding. Look at it with
+robot_move to moments of the path. Not checked are the load, the arm against itself, cables and the
+true outline of the arm; say so, and that a program must first be tried at reduced speed.
+
 Milling: cam_create_job with the size of the real block, cam_add_tool with speeds the user gave or
 agreed to, then cam_add_operation in the order of the work: facing, roughing, finishing, holes, and
 the outline last, with tabs if nothing else holds the part. Ask for the control of the machine and

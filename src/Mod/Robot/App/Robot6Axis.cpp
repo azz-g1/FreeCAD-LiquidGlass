@@ -119,7 +119,7 @@ void split(std::string const& string, const char delimiter, std::vector<std::str
 
 void Robot6Axis::readKinematic(const char* FileName)
 {
-    char buf[120];
+    std::string line;
     Base::FileInfo fi(FileName);
     Base::ifstream in(fi);
     if (!in) {
@@ -130,12 +130,12 @@ void Robot6Axis::readKinematic(const char* FileName)
     AxisDefinition temp[6];
 
     // over read the header
-    in.getline(buf, 119, '\n');
+    std::getline(in, line);
     // read 6 Axis
     for (auto& i : temp) {
-        in.getline(buf, 79, '\n');
+        std::getline(in, line);
         destination.clear();
-        split(std::string(buf), ',', destination);
+        split(line, ',', destination);
         if (destination.size() < 8) {
             continue;
         }
@@ -204,14 +204,14 @@ void Robot6Axis::Restore(Base::XMLReader& reader)
 
 
         if (reader.hasAttribute("rotDir")) {
-            Velocity[i] = reader.getAttribute<double>("rotDir");
+            RotDir[i] = reader.getAttribute<double>("rotDir");
         }
         else {
-            Velocity[i] = 1.0;
+            RotDir[i] = 1.0;
         }
         // read the axis constraints
-        Min(i) = Base::toRadians<double>(reader.getAttribute<double>("maxAngle"));
-        Max(i) = Base::toRadians<double>(reader.getAttribute<double>("minAngle"));
+        Max(i) = Base::toRadians<double>(reader.getAttribute<double>("maxAngle"));
+        Min(i) = Base::toRadians<double>(reader.getAttribute<double>("minAngle"));
         if (reader.hasAttribute("AxisVelocity")) {
             Velocity[i] = reader.getAttribute<double>("AxisVelocity");
         }
@@ -258,11 +258,16 @@ bool Robot6Axis::setTo(const Base::Placement& To)
     if (iksolver1.CartToJnt(Actual, F_dest, result) < 0) {
         return false;
     }
-    else {
-        Actual = result;
-        Tcp = F_dest;
-        return true;
+    // the solver does not keep to the limits of all axes
+    constexpr double tolerance = 1e-6;
+    for (int i = 0; i < 6; i++) {
+        if (result(i) < Min(i) - tolerance || result(i) > Max(i) + tolerance) {
+            return false;
+        }
     }
+    Actual = result;
+    Tcp = F_dest;
+    return true;
 }
 
 Base::Placement Robot6Axis::getTcp()

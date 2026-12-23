@@ -138,6 +138,7 @@ void ViewProviderTrajectory::updateData(const App::Property* prop)
         }
         pcLines->numVertices.set1Value(0, trak.getSize());
     }
+    ViewProviderGeometryObject::updateData(prop);
 }
 
 void ViewProviderTrajectory::setupContextMenu(QMenu* menu, QObject* receiver, const char* member)

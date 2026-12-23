@@ -171,8 +171,17 @@ Py::Float TrajectoryPy::getLength() const
 }
 
 
-void TrajectoryPy::setWaypoints(Py::List)
-{}
+void TrajectoryPy::setWaypoints(Py::List list)
+{
+    std::vector<Robot::Waypoint> waypoints;
+    for (const auto& item : list) {
+        if (!PyObject_TypeCheck(item.ptr(), &(Robot::WaypointPy::Type))) {
+            throw Py::TypeError("list of waypoints expected");
+        }
+        waypoints.push_back(*static_cast<Robot::WaypointPy*>(item.ptr())->getWaypointPtr());
+    }
+    getTrajectoryPtr()->setWaypoints(waypoints);
+}
 
 PyObject* TrajectoryPy::getCustomAttributes(const char* /*attr*/) const
 {

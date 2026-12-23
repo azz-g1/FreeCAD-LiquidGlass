@@ -25,6 +25,7 @@ SET(MCP_SRCS
     TestMcpPartDesignModify.py
     TestMcpPoints.py
     TestMcpReverse.py
+    TestMcpRobot.py
     TestMcpPreferencesGui.py
     TestMcpProtocol2026.py
     TestMcpSketcher.py
@@ -55,6 +56,7 @@ SET(MCP_PKG_SRCS
     mcpserver/protocol.py
     mcpserver/status_indicator.py
     mcpserver/stdio_bridge.py
+    mcpserver/robot_motion.py
     mcpserver/shape_fitting.py
     mcpserver/tools_assembly.py
     mcpserver/tools_bim.py
@@ -73,6 +75,7 @@ SET(MCP_PKG_SRCS
     mcpserver/tools_partdesign_modify.py
     mcpserver/tools_points.py
     mcpserver/tools_reverse.py
+    mcpserver/tools_robot.py
     mcpserver/tools_sketcher.py
     mcpserver/tools_spreadsheet.py
     mcpserver/tools_surface.py

@@ -4,13 +4,14 @@ from typing import Any
 
 from Base.Metadata import export
 
-from App.DocumentObject import DocumentObject
+from App.GeoFeature import GeoFeature
 
 @export(
     Include="Mod/Robot/App/RobotObject.h",
     Namespace="Robot",
+    FatherInclude="App/GeoFeaturePy.h",
 )
-class RobotObject(DocumentObject):
+class RobotObject(GeoFeature):
     """
     Robot document object
 

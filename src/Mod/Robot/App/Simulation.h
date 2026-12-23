@@ -76,6 +76,8 @@ public:
     Trajectory Trac;
     Robot6Axis& Rob;
     Base::Placement Tool;
+    /// the trajectory as seen from the robot
+    Base::Placement Base;
 };
 
 

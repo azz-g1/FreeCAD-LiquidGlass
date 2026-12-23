@@ -80,6 +80,8 @@ public:
 
     /// delete the last n waypoints
     void deleteLast(unsigned int n = 1);
+    /// replace all waypoints
+    void setWaypoints(const std::vector<Waypoint>& waypoints);
     /// return the Length (mm) of the Trajectory if -1 or of the Waypoint with the given number
     double getLength(int n = -1) const;
     /// return the duration (s) of the Trajectory if -1 or of the Waypoint with the given number

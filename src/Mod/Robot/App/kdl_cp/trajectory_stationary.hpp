@@ -34,7 +34,7 @@ namespace KDL {
 		Path*      path; // FreeCAD change
 	public:
 		Trajectory_Stationary(double _duration,const Frame& _pos):
-		  duration(_duration),pos(_pos) {}
+		  duration(_duration),pos(_pos),prof(nullptr),path(nullptr) {} // FreeCAD change
           
         // FreeCAD change
 	    virtual Path* GetPath() {

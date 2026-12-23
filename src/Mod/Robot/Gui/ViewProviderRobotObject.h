@@ -62,6 +62,8 @@ public:
     void setAxisTo(float A1, float A2, float A3, float A4, float A5, float A6, const Base::Placement& Tcp);
 
 protected:
+    /// draws the tool where the flange is, given as seen from the robot
+    void moveTool(const Base::Placement& flange);
     static void sDraggerMotionCallback(void* data, SoDragger* dragger);
     void DraggerMotionCallback(SoDragger* dragger);
 
