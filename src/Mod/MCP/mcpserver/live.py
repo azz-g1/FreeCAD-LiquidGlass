@@ -44,6 +44,7 @@ _TECHDRAW = "TechDrawWorkbench"
 _DRAFT = "DraftWorkbench"
 _MESH = "MeshWorkbench"
 _CAM = "CAMWorkbench"
+_SURFACE = "SurfaceWorkbench"
 _COMMANDS = {
     "create_body": (_PART_DESIGN, "PartDesign_Body"),
     "create_datum_plane": (_PART_DESIGN, "PartDesign_Plane"),
@@ -101,6 +102,11 @@ _COMMANDS = {
     "cam_add_operation": (_CAM, "CAM_Profile"),
     "cam_simulate": (_CAM, "CAM_Simulator"),
     "cam_export_gcode": (_CAM, "CAM_Post"),
+    "surface_fill": (_SURFACE, "Surface_Filling"),
+    "surface_loft": (_SURFACE, "Surface_Sections"),
+    "surface_extend": (_SURFACE, "Surface_ExtendFace"),
+    "surface_blend_curve": (_SURFACE, "Surface_BlendCurve"),
+    "surface_sew": ("PartWorkbench", "Part_Builder"),
     "spreadsheet_write": ("SpreadsheetWorkbench", "Spreadsheet_CreateSheet"),
 }
 

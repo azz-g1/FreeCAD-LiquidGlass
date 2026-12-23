@@ -25,6 +25,7 @@ SET(MCP_SRCS
     TestMcpProtocol2026.py
     TestMcpSketcher.py
     TestMcpSpreadsheet.py
+    TestMcpSurface.py
     TestMcpTechDraw.py
     TestMcpTransport.py
     TestMcpViewAndPromptsGui.py
@@ -65,6 +66,7 @@ SET(MCP_PKG_SRCS
     mcpserver/tools_partdesign_modify.py
     mcpserver/tools_sketcher.py
     mcpserver/tools_spreadsheet.py
+    mcpserver/tools_surface.py
     mcpserver/tools_techdraw.py
     mcpserver/tools_view.py
     mcpserver/tools_view_overlay.py

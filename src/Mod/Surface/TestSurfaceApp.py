@@ -22,6 +22,7 @@
 
 # Unit test for the Surface module
 from SurfaceTests.TestBlendCurve import TestBlendCurve
+from SurfaceTests.TestFilling import TestFilling
 from SurfaceTests.TestGeomFillSurface import TestGeomFillSurface
 
-__all__ = ["TestBlendCurve", "TestGeomFillSurface"]
+__all__ = ["TestBlendCurve", "TestFilling", "TestGeomFillSurface"]

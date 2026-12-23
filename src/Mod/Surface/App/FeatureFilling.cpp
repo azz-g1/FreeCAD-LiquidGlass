@@ -21,6 +21,7 @@
 
 #include <string>
 
+#include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepFill_Filling.hxx>
 #include <BRep_Tool.hxx>
@@ -159,7 +160,10 @@ void Filling::addConstraints(
                             // boundary edge: try to add it to the test wire first
                             testWire.Add(TopoDS::Edge(edge));
                             if (testWire.IsDone()) {
-                                builder.Add(TopoDS::Edge(edge), cont, bnd);
+                                // The algo makes an invalid face if only some of the edges share
+                                // their vertices, so none of them does.
+                                BRepBuilderAPI_Copy copy(edge);
+                                builder.Add(TopoDS::Edge(copy.Shape()), cont, bnd);
                             }
                             else {
                                 throw Standard_Failure(
@@ -179,7 +183,14 @@ void Filling::addConstraints(
                                 // boundary edge: try to add it to the test wire first
                                 testWire.Add(TopoDS::Edge(edge));
                                 if (testWire.IsDone()) {
-                                    builder.Add(TopoDS::Edge(edge), TopoDS::Face(face), cont, bnd);
+                                    // The edge has to belong to the face, so copy both.
+                                    BRepBuilderAPI_Copy copy(face);
+                                    builder.Add(
+                                        TopoDS::Edge(copy.ModifiedShape(edge)),
+                                        TopoDS::Face(copy.Shape()),
+                                        cont,
+                                        bnd
+                                    );
                                 }
                                 else {
                                     throw Standard_Failure(
@@ -256,6 +267,21 @@ void Filling::addConstraints(BRepFill_Filling& builder, const App::PropertyLinkS
     }
 }
 
+static bool isClosedBoundary(const App::PropertyLinkSubList& edges)
+{
+    auto objects = edges.getValues();
+    auto names = edges.getSubValues();
+    if (objects.size() != 1 || names.size() != 1) {
+        return false;
+    }
+    auto feature = freecad_cast<Part::Feature*>(objects.front());
+    if (!feature) {
+        return false;
+    }
+    TopoDS_Shape edge = feature->Shape.getShape().getSubShape(names.front().c_str());
+    return !edge.IsNull() && edge.ShapeType() == TopAbs_EDGE && BRep_Tool::IsClosed(edge);
+}
+
 App::DocumentObjectExecReturn* Filling::execute()
 {
     // Assign Variables
@@ -311,8 +337,8 @@ App::DocumentObjectExecReturn* Filling::execute()
             addConstraints(builder, Points);
         }
 
-        // Build the face
-        if (numBoundaries > 1) {
+        // Build the face. A single edge is only enough if it is closed.
+        if (numBoundaries > 1 || isClosedBoundary(BoundaryEdges)) {
             builder.Build();
         }
         if (!builder.IsDone()) {

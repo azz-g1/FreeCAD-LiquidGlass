@@ -246,9 +246,12 @@ def _shape_info(obj) -> dict:
 
 
 def _create_feature(
-    arguments: dict, document, tool: str, type_id: str, container, configure
+    arguments: dict, document, tool: str, type_id: str, container, configure, check=None
 ) -> dict:
-    """Add one Part feature as one undo step. ``configure(feature)`` sets it up."""
+    """Add one Part feature as one undo step. ``configure(feature)`` sets it up.
+
+    ``check(feature)`` can refuse the result; what it returns is added to the answer.
+    """
 
     def change():
         invalid_before = guards.invalid_objects(document)
@@ -264,15 +267,17 @@ def _create_feature(
             raise GuardError("EMPTY_SHAPE", f"{feature.Name} has an empty result")
         if not shape.isValid():
             raise GuardError("INVALID_SHAPE", f"{feature.Name} makes an invalid shape")
-        return feature, count, _token(document, feature)
+        found = check(feature) if check else {}
+        return feature, count, _token(document, feature), found
 
-    (feature, count, token), summary = _mutate(arguments, document, tool, change)
+    (feature, count, token, found), summary = _mutate(arguments, document, tool, change)
     return {
         "document": document.Name,
         "object": feature.Name,
         "label": feature.Label,
         "type_id": feature.TypeId,
         **_shape_info(feature),
+        **found,
         "state_token": token,
         "units": _UNITS,
         **summary,

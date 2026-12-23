@@ -533,6 +533,42 @@ class TestMcpShowCam(_LiveTestCase):
         self.assertLessEqual(len(self.document.Objects), objects)
 
 
+class TestMcpShowSurface(_LiveTestCase):
+    def test_a_skin_is_made_in_the_open_workbench(self):
+        ribs = []
+        for number, height in enumerate((8, 14, 6)):
+            y = 20 * number
+            points = [[0, y, 0], [15, y, height], [30, y, 0]]
+            ribs.append(self.call("draft_create_curve", type="bspline", points=points)["object"])
+        skin = self.call("surface_loft", curves=[{"object": rib} for rib in ribs])
+        token = skin["state_token"]
+        self.assertEqual(FreeCADGui.activeWorkbench().name(), "SurfaceWorkbench")
+        shape = self.document.getObject(skin["object"]).Shape
+        rim = max(range(4), key=lambda i: shape.Edges[i].BoundBox.YMin)
+        end = {"object": skin["object"], "subelement": f"Edge{rim + 1}", "state_token": token}
+        base = [[30, 40, 0], [0, 40, 0]]
+        line = self.call("draft_create_curve", type="line", points=base)["object"]
+        cap = self.call("surface_fill", boundary=[end, {"object": line}])
+        shell = self.call(
+            "surface_sew", faces=[{"object": skin["object"]}, {"object": cap["object"]}]
+        )
+        self.assertFalse(FreeCADGui.Control.activeDialog())
+        view = FreeCADGui.getDocument(self.document.Name)
+        for made in (skin, cap, shell):
+            obj = self.document.getObject(made["object"])
+            self.assertNotEqual(obj.ViewObject.TypeId, "Gui::ViewProviderDocumentObject")
+        # The user can open what the agent made.
+        view.setEdit(self.document.getObject(cap["object"]).ViewObject, 0)
+        self.assertTrue(FreeCADGui.Control.activeDialog())
+        view.resetEdit()
+        FreeCADGui.Control.closeDialog()
+        report = self.call("surface_inspect", object=shell["object"])
+        self.assertEqual(report["joint_counts"]["sharp"], 1)
+        while self.document.UndoCount:
+            self.document.undo()
+        self.assertEqual(len(self.document.Objects), 0)
+
+
 class TestMcpShowResult(_LiveTestCase):
     """``fem_show_result`` after real jobs. The other FEM tests need no window."""
 

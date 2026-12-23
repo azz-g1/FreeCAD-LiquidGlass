@@ -58,6 +58,12 @@ Meshes, such as an STL file: mesh_inspect first, then mesh_repair until it is on
 then mesh_modify or mesh_boolean. mesh_to_solid gives a Part solid for exact work; use it for
 meshes with few facets. Before printing a part, check it with mesh_from_object and mesh_inspect.
 
+Free-form shapes, such as covers, ducts and domes: draw their curves first, then surface_loft over
+ribs or surface_fill inside a loop, with continuity where the surface goes on from another face.
+surface_inspect shows creases, gaps and the smallest radius. surface_sew makes one shell or a solid
+of the faces, and part_modify Offset3D with fill gives a skin its thickness. Never raise a tolerance
+only to get past a refusal; correct the curves.
+
 Milling: cam_create_job with the size of the real block, cam_add_tool with speeds the user gave or
 agreed to, then cam_add_operation in the order of the work: facing, roughing, finishing, holes, and
 the outline last, with tabs if nothing else holds the part. Ask for the control of the machine and
