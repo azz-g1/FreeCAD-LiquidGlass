@@ -310,7 +310,9 @@ public:
         }
         // A long caption must not take the space of the tools.
         caption->ensurePolished();
-        const int captionWidth = caption->fontMetrics().horizontalAdvance(title) + captionPadding;
+        // The font metrics may round down, which would cut off a caption that needs all of it.
+        const int textWidth = caption->fontMetrics().horizontalAdvance(title) + 1;
+        const int captionWidth = textWidth + captionPadding;
         const int toolWidth = tools[level]->sizeHint().width();
         return indent() + std::max(toolWidth, std::min(captionWidth, maxCaption));
     }
