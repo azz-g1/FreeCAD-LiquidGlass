@@ -1,0 +1,437 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// SPDX-FileCopyrightText: 2013 Werner Mayer
+// SPDX-FileNotice: Part of the FreeCAD project.
+
+/******************************************************************************
+ *                                                                            *
+ *   FreeCAD is free software: you can redistribute it and/or modify          *
+ *   it under the terms of the GNU Lesser General Public License as           *
+ *   published by the Free Software Foundation, either version 2.1            *
+ *   of the License, or (at your option) any later version.                   *
+ *                                                                            *
+ *   FreeCAD is distributed in the hope that it will be useful,               *
+ *   but WITHOUT ANY WARRANTY; without even the implied warranty              *
+ *   of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.                  *
+ *   See the GNU Lesser General Public License for more details.              *
+ *                                                                            *
+ *   You should have received a copy of the GNU Lesser General Public         *
+ *   License along with FreeCAD. If not, see https://www.gnu.org/licenses     *
+ *                                                                            *
+ ******************************************************************************/
+
+#if defined(__MINGW32__)
+# define WNT  // avoid conflict with GUID
+#endif
+#include <BRepBndLib.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
+#include <BRep_Builder.hxx>
+#include <Bnd_Box.hxx>
+#include <Quantity_ColorRGBA.hxx>
+#include <Standard_Failure.hxx>
+#include <Standard_Version.hxx>
+#include <TDF_ChildIterator.hxx>
+#include <TDF_Label.hxx>
+#include <TDF_LabelSequence.hxx>
+#include <TDataStd_Name.hxx>
+#include <TDocStd_Document.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopoDS_Iterator.hxx>
+#include <XCAFDoc_DocumentTool.hxx>
+#include <XCAFDoc_Location.hxx>
+#include <gp_Pln.hxx>  // for Precision::Confusion()
+#include <gp_Trsf.hxx>
+
+
+#include <App/Application.h>
+#include <App/Document.h>
+#include <Base/Console.h>
+#include <Base/Parameter.h>
+#include <Mod/Part/App/FeatureCompound.h>
+#include <Mod/Part/App/ShapeMapHasher.h>
+
+#include "ImportOCAF.h"
+#include "Tools.h"
+
+
+#ifdef HAVE_TBB
+# include <tbb/blocked_range.h>
+# include <tbb/parallel_for.h>
+# include <tbb/task_group.h>
+#endif
+
+using namespace Import;
+
+#define OCAF_KEEP_PLACEMENT
+
+ImportOCAF::ImportOCAF(Handle(TDocStd_Document) h, App::Document* d, const std::string& name)
+    : pDoc(h)
+    , doc(d)
+    , default_name(name)
+{
+    aShapeTool = XCAFDoc_DocumentTool::ShapeTool(pDoc->Main());
+    aColorTool = XCAFDoc_DocumentTool::ColorTool(pDoc->Main());
+}
+
+ImportOCAF::~ImportOCAF() = default;
+
+void ImportOCAF::tryPlacementFromLoc(App::GeoFeature* part, const TopLoc_Location& part_loc)
+{
+    gp_Trsf trf;
+    Base::Matrix4D mtrx;
+    if (part_loc.IsIdentity()) {
+        trf = part_loc.Transformation();
+    }
+    else {
+        trf = TopLoc_Location(part_loc.FirstDatum()).Transformation();
+    }
+
+    Part::TopoShape::convertToMatrix(trf, mtrx);
+    tryPlacementFromMatrix(part, mtrx);
+}
+
+void ImportOCAF::tryPlacementFromMatrix(App::GeoFeature* part, const Base::Matrix4D& mat)
+{
+    try {
+        Base::Placement pl;
+        pl.fromMatrix(mat);
+        part->Placement.setValue(pl);
+    }
+    catch (const Base::ValueError& e) {
+        e.reportException();
+    }
+}
+
+void ImportOCAF::loadShapes()
+{
+    std::vector<App::DocumentObject*> lValue;
+    myRefShapes.clear();
+    loadShapes(pDoc->Main(), TopLoc_Location(), default_name, "", false, lValue);
+    lValue.clear();
+}
+
+void ImportOCAF::setMerge(bool merge)
+{
+    this->merge = merge;
+}
+
+void ImportOCAF::loadShapes(
+    const TDF_Label& label,
+    const TopLoc_Location& loc,
+    const std::string& defaultname,
+    const std::string& assembly,
+    bool isRef,
+    std::vector<App::DocumentObject*>& lValue
+)
+{
+    int hash = 0;
+#ifdef HAVE_TBB
+    using namespace tbb;
+    task_group g;
+#endif
+    TopoDS_Shape aShape;
+
+    std::vector<App::DocumentObject*> localValue;
+
+    if (aShapeTool->GetShape(label, aShape)) {
+        hash = Part::ShapeMapHasher {}(aShape);
+    }
+
+    Handle(TDataStd_Name) name;
+    std::string part_name = defaultname;
+    if (label.FindAttribute(TDataStd_Name::GetID(), name)) {
+        TCollection_ExtendedString extstr = name->Get();
+        char* str = new char[extstr.LengthOfCString() + 1];
+        extstr.ToUTF8CString(str);
+        part_name = str;
+        delete[] str;
+        if (part_name.empty()) {
+            part_name = defaultname;
+        }
+        else {
+            bool ws = true;
+            for (char it : part_name) {
+                if (it != ' ') {
+                    ws = false;
+                    break;
+                }
+            }
+            if (ws) {
+                part_name = defaultname;
+            }
+        }
+    }
+
+    TopLoc_Location part_loc = loc;
+    Handle(XCAFDoc_Location) hLoc;
+    if (label.FindAttribute(XCAFDoc_Location::GetID(), hLoc)) {
+        if (isRef) {
+            part_loc = part_loc * hLoc->Get();
+        }
+        else {
+            part_loc = hLoc->Get();
+        }
+    }
+
+#ifdef FC_DEBUG
+    Base::Console().log(
+        "H:{}, N:{}, T:{}, A:{}, S:{}, C:{}, SS:{}, F:{}, R:{}, C:{}, SS:{}\n",
+        hash,
+        part_name,
+        aShapeTool->IsTopLevel(label),
+        aShapeTool->IsAssembly(label),
+        aShapeTool->IsShape(label),
+        aShapeTool->IsCompound(label),
+        aShapeTool->IsSimpleShape(label),
+        aShapeTool->IsFree(label),
+        aShapeTool->IsReference(label),
+        aShapeTool->IsComponent(label),
+        aShapeTool->IsSubShape(label)
+    );
+#endif
+
+#if defined(OCAF_KEEP_PLACEMENT)
+    std::string asm_name = part_name;
+    (void)assembly;
+#else
+    std::string asm_name = assembly;
+    if (aShapeTool->IsAssembly(label)) {
+        asm_name = part_name;
+    }
+#endif
+
+    TDF_Label ref;
+    if (aShapeTool->IsReference(label) && aShapeTool->GetReferredShape(label, ref)) {
+        loadShapes(ref, part_loc, part_name, asm_name, true, lValue);
+    }
+
+    if (isRef || myRefShapes.find(hash) == myRefShapes.end()) {
+        TopoDS_Shape aShape;
+        if (isRef && aShapeTool->GetShape(label, aShape)) {
+            myRefShapes.insert(Part::ShapeMapHasher {}(aShape));
+        }
+
+        if (aShapeTool->IsSimpleShape(label) && (isRef || aShapeTool->IsFree(label))) {
+            if (!asm_name.empty()) {
+                part_name = asm_name;
+            }
+
+            // TODO: The merge parameter (last one from createShape) should become an
+            // Importer/Exporter option within the FreeCAD preference menu Currently it is merging
+            // STEP Compound Shape into a single Shape Part::Feature which is an OpenCascade
+            // computed Compound
+            if (isRef) {
+                createShape(label, loc, part_name, lValue, this->merge);
+            }
+            else {
+                createShape(label, part_loc, part_name, localValue, this->merge);
+            }
+        }
+        else {
+            if (aShapeTool->IsSimpleShape(label)) {
+                // We are not creating a list of Part::Feature in that case but just
+                // a single Part::Feature which has as a Shape a Compound of the Subshapes contained
+                // within the global shape
+                // This is standard behavior of many STEP reader and avoid to register a crazy
+                // amount of Shape within the Tree as STEP file do mostly contain large assemblies
+                return;
+            }
+
+            // This is probably an Assembly let's try to create a Compound with the name
+            for (TDF_ChildIterator it(label); it.More(); it.Next()) {
+                if (isRef) {
+                    loadShapes(it.Value(), part_loc, part_name, asm_name, false, localValue);
+                }
+                else {
+                    loadShapes(it.Value(), part_loc, part_name, asm_name, isRef, localValue);
+                }
+            }
+
+            if (!localValue.empty()) {
+                if (aShapeTool->IsAssembly(label)) {
+                    App::Part* pcPart = nullptr;
+                    pcPart = doc->addObject<App::Part>(asm_name.c_str());
+                    pcPart->Label.setValue(asm_name);
+                    pcPart->addObjects(localValue);
+
+                    // STEP reader is now a hierarchical reader. Node and leaf must have
+                    // there local placement updated and relative to the STEP file content
+                    // standard FreeCAD placement was absolute we are now moving to relative
+
+                    tryPlacementFromLoc(pcPart, part_loc);
+                    lValue.push_back(pcPart);
+                }
+            }
+        }
+    }
+}
+
+void ImportOCAF::createShape(
+    const TDF_Label& label,
+    const TopLoc_Location& loc,
+    const std::string& name,
+    std::vector<App::DocumentObject*>& lValue,
+    bool mergeShape
+)
+{
+    const TopoDS_Shape& aShape = aShapeTool->GetShape(label);
+#ifdef HAVE_TBB
+    using namespace tbb;
+    task_group g;
+#endif
+
+    if (!aShape.IsNull() && aShape.ShapeType() == TopAbs_COMPOUND) {
+        TopExp_Explorer xp;
+        int ctSolids = 0, ctShells = 0, ctVertices = 0, ctEdges = 0;
+        std::vector<App::DocumentObject*> localValue;
+        App::Part* pcPart = nullptr;
+
+        if (mergeShape) {
+
+            // We should do that only if there is more than a single shape inside
+            // Computing Compounds takes time
+            // We must keep track of the Color. If there is more than 1 Color into
+            // a STEP Compound then the Merge can't be done and we cancel the operation
+
+            BRep_Builder builder;
+            TopoDS_Compound comp;
+            builder.MakeCompound(comp);
+
+            for (xp.Init(aShape, TopAbs_SOLID); xp.More(); xp.Next(), ctSolids++) {
+                const TopoDS_Shape& sh = xp.Current();
+                if (!sh.IsNull()) {
+                    builder.Add(comp, sh);
+                }
+            }
+
+            for (xp.Init(aShape, TopAbs_SHELL, TopAbs_SOLID); xp.More(); xp.Next(), ctShells++) {
+                const TopoDS_Shape& sh = xp.Current();
+                if (!sh.IsNull()) {
+                    builder.Add(comp, sh);
+                }
+            }
+
+            for (xp.Init(aShape, TopAbs_EDGE); xp.More(); xp.Next(), ctEdges++) {
+                const TopoDS_Shape& sh = xp.Current();
+                if (!sh.IsNull()) {
+                    builder.Add(comp, sh);
+                }
+            }
+
+            for (xp.Init(aShape, TopAbs_VERTEX); xp.More(); xp.Next(), ctVertices++) {
+                const TopoDS_Shape& sh = xp.Current();
+                if (!sh.IsNull()) {
+                    builder.Add(comp, sh);
+                }
+            }
+
+            // Ok we got a Compound which is computed
+            // Just need to add it to a Part::Feature and push it to lValue
+            if (!comp.IsNull() && (ctSolids || ctShells || ctEdges || ctVertices)) {
+                Part::Feature* part = doc->addObject<Part::Feature>();
+                // Let's allocate the relative placement of the Compound from the STEP file
+                tryPlacementFromLoc(part, loc);
+                if (!loc.IsIdentity()) {
+                    part->Shape.setValue(comp.Moved(loc));
+                }
+                else {
+                    part->Shape.setValue(comp);
+                }
+
+                part->Label.setValue(name);
+                lValue.push_back(part);
+
+                loadColors(part, aShape);
+            }
+        }
+        else {
+            for (xp.Init(aShape, TopAbs_SOLID); xp.More(); xp.Next(), ctSolids++) {
+                createShape(xp.Current(), loc, name, localValue);
+            }
+            for (xp.Init(aShape, TopAbs_SHELL, TopAbs_SOLID); xp.More(); xp.Next(), ctShells++) {
+                createShape(xp.Current(), loc, name, localValue);
+            }
+        }
+
+        if (!localValue.empty() && !mergeShape) {
+            pcPart = doc->addObject<App::Part>(name.c_str());
+            pcPart->Label.setValue(name);
+
+            // localValue contain the objects that  must added to the local Part
+            // We must add the PartOrigin and the Part itself
+            pcPart->addObjects(localValue);
+
+            lValue.push_back(pcPart);
+        }
+
+        if (ctSolids > 0 || ctShells > 0) {
+            return;
+        }
+    }
+    else if (!aShape.IsNull()) {
+        createShape(aShape, loc, name, lValue);
+    }
+}
+
+void ImportOCAF::createShape(
+    const TopoDS_Shape& aShape,
+    const TopLoc_Location& loc,
+    const std::string& name,
+    std::vector<App::DocumentObject*>& lvalue
+)
+{
+    Part::Feature* part = doc->addObject<Part::Feature>();
+
+    if (!loc.IsIdentity()) {
+        part->Shape.setValue(aShape.Moved(loc));
+    }
+    else {
+        part->Shape.setValue(aShape);
+    }
+
+    part->Label.setValue(name);
+    lvalue.push_back(part);
+
+    loadColors(part, aShape);
+}
+
+void ImportOCAF::loadColors(Part::Feature* part, const TopoDS_Shape& aShape)
+{
+    Quantity_ColorRGBA aColor;
+    Base::Color color(0.8f, 0.8f, 0.8f);
+    if (aColorTool->GetColor(aShape, XCAFDoc_ColorGen, aColor)
+        || aColorTool->GetColor(aShape, XCAFDoc_ColorSurf, aColor)
+        || aColorTool->GetColor(aShape, XCAFDoc_ColorCurv, aColor)) {
+        color = Tools::convertColor(aColor);
+        std::vector<Base::Color> colors;
+        colors.push_back(color);
+        applyColors(part, colors);
+    }
+
+    TopTools_IndexedMapOfShape faces;
+    TopExp_Explorer xp(aShape, TopAbs_FACE);
+    while (xp.More()) {
+        faces.Add(xp.Current());
+        xp.Next();
+    }
+
+    bool found_face_color = false;
+    std::vector<Base::Color> faceColors;
+    faceColors.resize(faces.Extent(), color);
+    xp.Init(aShape, TopAbs_FACE);
+    while (xp.More()) {
+        if (aColorTool->GetColor(xp.Current(), XCAFDoc_ColorGen, aColor)
+            || aColorTool->GetColor(xp.Current(), XCAFDoc_ColorSurf, aColor)
+            || aColorTool->GetColor(xp.Current(), XCAFDoc_ColorCurv, aColor)) {
+            int index = faces.FindIndex(xp.Current());
+            color = Tools::convertColor(aColor);
+            faceColors[index - 1] = color;
+            found_face_color = true;
+        }
+        xp.Next();
+    }
+
+    if (found_face_color) {
+        applyColors(part, faceColors);
+    }
+}

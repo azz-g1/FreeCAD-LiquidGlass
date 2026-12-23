@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// SPDX-FileCopyrightText: 2013 Werner Mayer
+// SPDX-FileNotice: Part of the FreeCAD project.
+
+/******************************************************************************
+ *                                                                            *
+ *   FreeCAD is free software: you can redistribute it and/or modify          *
+ *   it under the terms of the GNU Lesser General Public License as           *
+ *   published by the Free Software Foundation, either version 2.1            *
+ *   of the License, or (at your option) any later version.                   *
+ *                                                                            *
+ *   FreeCAD is distributed in the hope that it will be useful,               *
+ *   but WITHOUT ANY WARRANTY; without even the implied warranty              *
+ *   of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.                  *
+ *   See the GNU Lesser General Public License for more details.              *
+ *                                                                            *
+ *   You should have received a copy of the GNU Lesser General Public         *
+ *   License along with FreeCAD. If not, see https://www.gnu.org/licenses     *
+ *                                                                            *
+ ******************************************************************************/
+
+#pragma once
+
+#include <map>
+#include <set>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include <Quantity_ColorRGBA.hxx>
+#include <TDocStd_Document.hxx>
+#include <TopoDS_Shape.hxx>
+#include <XCAFDoc_ColorTool.hxx>
+#include <XCAFDoc_ShapeTool.hxx>
+
+#include <App/Part.h>
+#include <Mod/Import/ImportGlobal.h>
+
+
+class TDF_Label;
+class TopLoc_Location;
+
+namespace App
+{
+class Document;
+class DocumentObject;
+}  // namespace App
+namespace Part
+{
+class Feature;
+}
+
+namespace Import
+{
+
+class ImportExport ImportOCAF
+{
+public:
+    ImportOCAF(Handle(TDocStd_Document) h, App::Document* d, const std::string& name);
+    virtual ~ImportOCAF();
+    void loadShapes();
+    void setMerge(bool);
+
+private:
+    void loadShapes(
+        const TDF_Label& label,
+        const TopLoc_Location&,
+        const std::string& partname,
+        const std::string& assembly,
+        bool isRef,
+        std::vector<App::DocumentObject*>&
+    );
+    void createShape(
+        const TDF_Label& label,
+        const TopLoc_Location&,
+        const std::string&,
+        std::vector<App::DocumentObject*>&,
+        bool
+    );
+    void createShape(
+        const TopoDS_Shape& label,
+        const TopLoc_Location&,
+        const std::string&,
+        std::vector<App::DocumentObject*>&
+    );
+    void loadColors(Part::Feature* part, const TopoDS_Shape& aShape);
+    virtual void applyColors(Part::Feature*, const std::vector<Base::Color>&)
+    {}
+    static void tryPlacementFromLoc(App::GeoFeature*, const TopLoc_Location&);
+    static void tryPlacementFromMatrix(App::GeoFeature*, const Base::Matrix4D&);
+
+private:
+    Handle(TDocStd_Document) pDoc;
+    App::Document* doc;
+    Handle(XCAFDoc_ShapeTool) aShapeTool;
+    Handle(XCAFDoc_ColorTool) aColorTool;
+    bool merge {true};
+    std::string default_name;
+    std::set<int> myRefShapes;
+};
+}  // namespace Import

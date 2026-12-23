@@ -1,0 +1,4354 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// SPDX-FileCopyrightText: 2018 Kresimir Tusek
+// SPDX-FileNotice: Part of the FreeCAD project.
+
+/******************************************************************************
+ *                                                                            *
+ *   FreeCAD is free software: you can redistribute it and/or modify          *
+ *   it under the terms of the GNU Lesser General Public License as           *
+ *   published by the Free Software Foundation, either version 2.1            *
+ *   of the License, or (at your option) any later version.                   *
+ *                                                                            *
+ *   FreeCAD is distributed in the hope that it will be useful,               *
+ *   but WITHOUT ANY WARRANTY; without even the implied warranty              *
+ *   of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.                  *
+ *   See the GNU Lesser General Public License for more details.              *
+ *                                                                            *
+ *   You should have received a copy of the GNU Lesser General Public         *
+ *   License along with FreeCAD. If not, see https://www.gnu.org/licenses     *
+ *                                                                            *
+ ******************************************************************************/
+
+#include "Adaptive.hpp"
+#include <cstddef>
+#include <iostream>
+#include <fstream>
+#include <cmath>
+#include <cstring>
+#include <ctime>
+#include <climits>
+#include <algorithm>
+#include <map>
+#include <numbers>
+#include <set>
+#include <string>
+
+namespace AdaptivePath
+{
+using namespace std;
+using namespace Clipper2Lib;
+#define SAME_POINT_TOL_SQRD_SCALED 4.0
+#define UNUSED(expr) (void)(expr)
+
+// Matches CleanPolygons default distance in Clipper1 (sqrt(2))
+const double CLEAN_POLYGONS_TOLERANCE = 1.415;
+
+// SimplifyPaths, then drops 2-point pancake paths
+inline Paths64 SimplifyPathsFilterPancakes(const Paths64& paths, double epsilon)
+{
+    Paths64 result = SimplifyPaths(paths, epsilon);
+    std::erase_if(result, [](const Path64& p) { return p.size() < 3; });
+    return result;
+}
+
+// Wrappers that preserve Clipper1 default offset behavior (arc_tolerance=0.25 absolute)
+inline Paths64 OffsetPaths(
+    const Paths64& paths,
+    double delta,
+    EndType et = EndType::Polygon,
+    JoinType jt = JoinType::Round
+)
+{
+    return InflatePaths(paths, delta, jt, et, 2.0, 0.25);
+}
+
+inline Paths64 OffsetPath(
+    const Path64& path,
+    double delta,
+    EndType et = EndType::Polygon,
+    JoinType jt = JoinType::Round
+)
+{
+    return InflatePaths(Paths64 {path}, delta, jt, et, 2.0, 0.25);
+}
+
+//*****************************************
+// Utils - inline
+//*****************************************
+
+inline double DistanceSqrd(const Point64& pt1, const Point64& pt2)
+{
+    double Dx = double(pt1.x - pt2.x);
+    double dy = double(pt1.y - pt2.y);
+    return (Dx * Dx + dy * dy);
+}
+
+inline double averageDV(const vector<double>& vec)
+{
+    double s = 0;
+    std::size_t size = vec.size();
+    if (size == 0) {
+        return 0;
+    }
+    for (std::size_t i = 0; i < size; i++) {
+        s += vec[i];
+    }
+    return s / double(size);
+}
+
+inline PointD rotate(const PointD& in, double rad)
+{
+    double c = cos(rad);
+    double s = sin(rad);
+    return PointD(c * in.x - s * in.y, s * in.x + c * in.y);
+}
+
+// calculates path length for open path
+inline double PathLength(const Path64& path)
+{
+    double len = 0;
+    if (path.size() < 2) {
+        return len;
+    }
+    for (size_t i = 1; i < path.size(); i++) {
+        len += sqrt(DistanceSqrd(path[i - 1], path[i]));
+    }
+    return len;
+}
+
+inline PointD DirectionV(const Point64& pt1, const Point64& pt2)
+{
+    double DX = double(pt2.x - pt1.x);
+    double DY = double(pt2.y - pt1.y);
+    double l = sqrt(DX * DX + DY * DY);
+    if (l < NTOL) {
+        return PointD(0, 0);
+    }
+    return PointD(DX / l, DY / l);
+}
+
+inline void NormalizeV(PointD& pt)
+{
+    double len = sqrt(pt.x * pt.x + pt.y * pt.y);
+    if (len > NTOL) {
+        pt.x /= len;
+        pt.y /= len;
+    }
+}
+
+inline PointD GetPathDirectionV(const Path64& pth, size_t pointIndex)
+{
+    if (pth.size() < 2) {
+        return PointD(0, 0);
+    }
+    const Point64& p1 = pth.at(pointIndex > 0 ? pointIndex - 1 : pth.size() - 1);
+    const Point64& p2 = pth.at(pointIndex);
+    return DirectionV(p1, p2);
+}
+
+// Returns true if points 'a' and 'b' are coincident or nearly so.
+bool isClose(const Point64& a, const Point64& b)
+{
+    return abs(a.x - b.x) <= 1 && abs(a.y - b.y) <= 1;
+}
+
+// Remove coincident and almost-coincident points from paths.
+void filterCloseValues(Paths64& ppg)
+{
+    for (auto& pth : ppg) {
+        while (true) {
+            auto i = std::adjacent_find(pth.begin(), pth.end(), isClose);
+            if (i == pth.end()) {
+                break;
+            }
+            pth.erase(i);
+        }
+        // adjacent_find doesn't compare first with last element, so
+        // do that manually.
+        while (pth.size() > 1 && isClose(pth.front(), pth.back())) {
+            pth.pop_back();
+        }
+    }
+}
+
+//*****************************************
+// Utils
+//*****************************************
+
+class BoundBox
+{
+public:
+    BoundBox()
+    {
+        minX = 0;
+        maxX = 0;
+        minY = 0;
+        maxY = 0;
+    }
+
+    // generic: first point
+    BoundBox(const Point64& p1)
+    {
+        minX = p1.x;
+        maxX = p1.x;
+        minY = p1.y;
+        maxY = p1.y;
+    }
+
+    void SetFirstPoint(const Point64& p1)
+    {
+        minX = p1.x;
+        maxX = p1.x;
+        minY = p1.y;
+        maxY = p1.y;
+    }
+
+    // generic: subsequent points
+    void AddPoint(const Point64& pt)
+    {
+        minX = min(pt.x, minX);
+        maxX = max(pt.x, maxX);
+        minY = min(pt.y, minY);
+        maxY = max(pt.y, maxY);
+    }
+
+    // line segment: two points
+    BoundBox(const Point64& p1, const Point64& p2)
+    {
+        if (p1.x < p2.x) {
+            minX = p1.x;
+            maxX = p2.x;
+        }
+        else {
+            minX = p2.x;
+            maxX = p1.x;
+        }
+        if (p1.y < p2.y) {
+            minY = p1.y;
+            maxY = p2.y;
+        }
+        else {
+            minY = p2.y;
+            maxY = p1.y;
+        }
+    }
+
+    // for circle: center and radius
+    BoundBox(const Point64& center, long radius)
+    {
+        minX = center.x - radius;
+        maxX = center.x + radius;
+        minY = center.y - radius;
+        maxY = center.y + radius;
+    }
+
+    // bounds check - intersection
+    inline bool CollidesWith(const BoundBox& bb2)
+    {
+        return minX <= bb2.maxX && maxX >= bb2.minX && minY <= bb2.maxY && maxY >= bb2.minY;
+    }
+
+    // bounds check -  contains
+    inline bool Contains(const BoundBox& bb2)
+    {
+        return minX <= bb2.minX && maxX >= bb2.maxX && minY <= bb2.minY && maxY >= bb2.maxY;
+    }
+
+    int64_t minX;
+    int64_t maxX;
+    int64_t minY;
+    int64_t maxY;
+};
+
+std::ostream& operator<<(std::ostream& s, const BoundBox& p)
+{
+    s << "(" << p.minX << "," << p.minY << ") - (" << p.maxX << "," << p.maxY << ")";
+    return s;
+}
+
+int getPathNestingLevel(const Path64& path, const Paths64& paths)
+{
+    int nesting = 0;
+    for (const auto& other : paths) {
+        if (!path.empty() && PointInPolygon(path.front(), other) != PointInPolygonResult::IsOutside) {
+            nesting++;
+        }
+    }
+    return nesting;
+}
+
+void appendDirectChildPaths(Paths64& outPaths, const Path64& path, const Paths64& paths)
+{
+    int nesting = getPathNestingLevel(path, paths);
+    for (const auto& other : paths) {
+        if (!path.empty() && !other.empty()
+            && PointInPolygon(other.front(), path) != PointInPolygonResult::IsOutside) {
+            if (getPathNestingLevel(other, paths) == nesting + 1) {
+                outPaths.push_back(other);
+            }
+        }
+    }
+}
+
+void AverageDirection(const vector<PointD>& unityVectors, PointD& output)
+{
+    std::size_t size = unityVectors.size();
+    output.x = 0;
+    output.y = 0;
+    // sum vectors
+    for (std::size_t i = 0; i < size; i++) {
+        PointD v = unityVectors[i];
+        output.x += v.x;
+        output.y += v.y;
+    }
+    // normalize
+    double magnitude = sqrt(output.x * output.x + output.y * output.y);
+    output.x /= magnitude;
+    output.y /= magnitude;
+}
+
+double DistancePointToLineSegSquared(
+    const Point64& p1,
+    const Point64& p2,
+    const Point64& pt,
+    Point64& closestPoint,
+    double& ptParameter,
+    bool clamp = true
+)
+{
+    double D21X = double(p2.x - p1.x);
+    double D21Y = double(p2.y - p1.y);
+    double DP1X = double(pt.x - p1.x);
+    double DP1Y = double(pt.y - p1.y);
+    double lsegLenSqr = D21X * D21X + D21Y * D21Y;
+    if (lsegLenSqr == 0) {  // segment is zero length, return point to point distance
+        closestPoint = p1;
+        ptParameter = 0;
+        return DP1X * DP1X + DP1Y * DP1Y;
+    }
+    double parameter = DP1X * D21X + DP1Y * D21Y;
+    if (clamp) {
+        // clamp the parameter
+        if (parameter < 0) {
+            parameter = 0;
+        }
+        else if (parameter > lsegLenSqr) {
+            parameter = lsegLenSqr;
+        }
+    }
+    // point on line at parameter
+    ptParameter = parameter / lsegLenSqr;
+    closestPoint.x = long(p1.x + ptParameter * D21X);
+    closestPoint.y = long(p1.y + ptParameter * D21Y);
+    // calculate distance from point on line to pt
+    double DX = double(pt.x - closestPoint.x);
+    double DY = double(pt.y - closestPoint.y);
+    return DX * DX + DY * DY;  // return distance squared
+}
+
+void ScaleUpPaths(Paths64& paths, long scaleFactor)
+{
+    for (auto& pth : paths) {
+        for (auto& pt : pth) {
+            pt.x *= scaleFactor;
+            pt.y *= scaleFactor;
+        }
+    }
+}
+
+void ScaleDownPaths(Paths64& paths, long scaleFactor)
+{
+    for (auto& pth : paths) {
+        for (auto& pt : pth) {
+            pt.x /= scaleFactor;
+            pt.y /= scaleFactor;
+        }
+    }
+}
+
+
+double DistancePointToPathsSqrd(
+    const Paths64& paths,
+    const Point64& pt,
+    Point64& closestPointOnPath,
+    size_t& clpPathIndex,
+    size_t& clpSegmentIndex,
+    double& clpParameter
+)
+{
+    double minDistSq = __DBL_MAX__;
+    // iterate though paths
+    for (size_t i = 0; i < paths.size(); i++) {
+        const Path64& path = paths[i];
+        size_t size = path.size();
+        // iterate through segments
+        for (size_t j = 0; j < size; j++) {
+            double ptPar;
+            Point64 clp;
+            double distSq
+                = DistancePointToLineSegSquared(path[j > 0 ? j - 1 : size - 1], path[j], pt, clp, ptPar);
+            if (distSq < minDistSq) {
+                clpPathIndex = i;
+                clpSegmentIndex = j;
+                clpParameter = ptPar;
+                closestPointOnPath = clp;
+                minDistSq = distSq;
+            }
+        }
+    }
+    return minDistSq;
+}
+
+bool Circle2CircleIntersect(
+    const Point64& c1,
+    const Point64& c2,
+    double radius,
+    pair<PointD, PointD>& intersections
+)
+{
+    double DX = double(c2.x - c1.x);
+    double DY = double(c2.y - c1.y);
+    double d = sqrt(DX * DX + DY * DY);
+    if (d < NTOL) {
+        return false;  // same center
+    }
+    if (d >= radius) {
+        return false;  // do not intersect, or intersect in one point (this case not relevant here)
+    }
+    double a_2 = sqrt(4 * radius * radius - d * d) / 2.0;
+    intersections.first
+        = PointD(0.5 * (c1.x + c2.x) - DY * a_2 / d, 0.5 * (c1.y + c2.y) + DX * a_2 / d);
+    intersections.second
+        = PointD(0.5 * (c1.x + c2.x) + DY * a_2 / d, 0.5 * (c1.y + c2.y) - DX * a_2 / d);
+    return true;
+}
+
+bool Line2CircleIntersect(
+    const Point64& c,
+    double radius,
+    const PointD& p1,
+    const PointD& p2,
+    vector<PointD>& result,
+    bool clamp = true
+)
+{
+    // if more intersections returned, first is closer to p1
+    double dx = double(p2.x - p1.x);
+    double dy = double(p2.y - p1.y);
+    double lcx = double(p1.x - c.x);
+    double lcy = double(p1.y - c.y);
+    double a = dx * dx + dy * dy;
+    double b = 2 * dx * lcx + 2 * dy * lcy;
+    double C = lcx * lcx + lcy * lcy - radius * radius;
+    double sq = b * b - 4 * a * C;
+    if (sq < 0) {
+        return false;  // no solution
+    }
+    sq = sqrt(sq);
+    double t1 = (-b - sq) / (2 * a);
+    double t2 = (-b + sq) / (2 * a);
+    result.clear();
+    if ((t1 >= 0.0 && t1 <= 1.0) || !clamp) {
+        result.emplace_back(p1.x + t1 * dx, p1.y + t1 * dy);
+    }
+    if ((t2 >= 0.0 && t2 <= 1.0) || !clamp) {
+        result.emplace_back(p1.x + t2 * dx, p1.y + t2 * dy);
+    }
+    return !result.empty();
+}
+
+// calculate center point of polygon
+Point64 Compute2DPolygonCentroid(const Path64& vertices)
+{
+    PointD centroid(0, 0);
+    double signedArea = 0.0;
+    double x0 = 0.0;  // Current vertex X
+    double y0 = 0.0;  // Current vertex Y
+    double x1 = 0.0;  // Next vertex X
+    double y1 = 0.0;  // Next vertex Y
+    double a = 0.0;   // Partial signed area
+
+    // For all vertices
+    size_t i = 0;
+    Path64::size_type size = vertices.size();
+    for (i = 0; i < size; ++i) {
+        x0 = double(vertices[i].x);
+        y0 = double(vertices[i].y);
+        x1 = double(vertices[(i + 1) % size].x);
+        y1 = double(vertices[(i + 1) % size].y);
+        a = x0 * y1 - x1 * y0;
+        signedArea += a;
+        centroid.x += (x0 + x1) * a;
+        centroid.y += (y0 + y1) * a;
+    }
+
+    signedArea *= 0.5;
+    centroid.x /= (6.0 * signedArea);
+    centroid.y /= (6.0 * signedArea);
+    return Point64(long(centroid.x), long(centroid.y));
+}
+
+// point must be within first path (boundary) and must not be within all other paths (holes)
+bool IsPointWithinCutRegion(const Paths64& toolBoundPaths, const Point64& point)
+{
+    bool inside = false;
+    for (size_t i = 0; i < toolBoundPaths.size(); i++) {
+        if (PointInPolygon(point, toolBoundPaths[i]) != PointInPolygonResult::IsOutside) {
+            inside = !inside;
+        }
+    }
+    return inside;
+}
+
+/* finds intersection of line segment with line segment */
+bool IntersectionPoint(
+    const Point64& s1p1,
+    const Point64& s1p2,
+    const Point64& s2p1,
+    const Point64& s2p2,
+    Point64& intersection
+)
+{
+    double S1DX = double(s1p2.x - s1p1.x);
+    double S1DY = double(s1p2.y - s1p1.y);
+    double S2DX = double(s2p2.x - s2p1.x);
+    double S2DY = double(s2p2.y - s2p1.y);
+    double d = S1DY * S2DX - S2DY * S1DX;
+    if (fabs(d) < NTOL) {
+        return false;  // lines are parallel
+    }
+
+    double LPDX = double(s1p1.x - s2p1.x);
+    double LPDY = double(s1p1.y - s2p1.y);
+    double p1d = S2DY * LPDX - S2DX * LPDY;
+    double p2d = S1DY * LPDX - S1DX * LPDY;
+    if ((d < 0) && (p1d < d || p1d > 0 || p2d < d || p2d > 0)) {
+        return false;  // intersection not within segment1
+    }
+    if ((d > 0) && (p1d < 0 || p1d > d || p2d < 0 || p2d > d)) {
+        return false;  // intersection not within segment2
+    }
+    double t = p1d / d;
+    intersection = Point64(long(s1p1.x + S1DX * t), long(s1p1.y + S1DY * t));
+    return true;
+}
+
+/* finds one/first intersection of line segment with paths */
+bool IntersectionPoint(const Paths64& paths, const Point64& p1, const Point64& p2, Point64& intersection)
+{
+    BoundBox segBB(p1, p2);
+    for (size_t i = 0; i < paths.size(); i++) {
+        const Path64& path = paths[i];
+        size_t size = path.size();
+        if (size < 2) {
+            continue;
+        }
+        BoundBox pathBB(path.front());
+        for (size_t j = 0; j < size; j++) {
+
+            const Point64& pp2 = path[j];
+
+            // box check for performance
+            pathBB.AddPoint(pp2);
+            if (!pathBB.CollidesWith(segBB)) {
+                continue;
+            }
+
+            const Point64& pp1 = path[j > 0 ? j - 1 : size - 1];
+            double LDY = double(p2.y - p1.y);
+            double LDX = double(p2.x - p1.x);
+            double PDX = double(pp2.x - pp1.x);
+            double PDY = double(pp2.y - pp1.y);
+            double d = LDY * PDX - PDY * LDX;
+            if (fabs(d) < NTOL) {
+                continue;  // lines are parallel
+            }
+
+            double LPDX = double(p1.x - pp1.x);
+            double LPDY = double(p1.y - pp1.y);
+            double p1d = PDY * LPDX - PDX * LPDY;
+            double p2d = LDY * LPDX - LDX * LPDY;
+            if ((d < 0) && (p1d < d || p1d > 0 || p2d < d || p2d > 0)) {
+                continue;  // intersection not within segment
+            }
+            if ((d > 0) && (p1d < 0 || p1d > d || p2d < 0 || p2d > d)) {
+                continue;  // intersection not within segment
+            }
+            double t = p1d / d;
+            intersection = Point64(long(p1.x + LDX * t), long(p1.y + LDY * t));
+            return true;
+        }
+    }
+    return false;
+}
+
+void SmoothPaths(Paths64& paths, double stepSize, long pointCount, long iterations)
+{
+    Paths64 output(paths.size());
+    const long scale = 1000;
+    const double stepScaled = stepSize * scale;
+
+    ScaleUpPaths(paths, scale);
+    vector<pair<size_t /*path index*/, Point64>> points;
+    for (size_t i = 0; i < paths.size(); i++) {
+        for (const auto& pt : paths[i]) {
+            if (points.empty()) {
+                points.emplace_back(i, pt);
+                continue;
+            }
+            const auto back = points.back();
+            const Point64& lastPt = back.second;
+
+            const double l = sqrt(DistanceSqrd(lastPt, pt));
+
+            if (l < 0.5 * stepScaled) {
+                if (points.size() > 1) {
+                    points.pop_back();
+                }
+                points.emplace_back(i, pt);
+                continue;
+            }
+            size_t lastPathIndex = back.first;
+            const long steps = max(long(l / stepScaled), 1L);
+            const long left = pointCount * iterations * 2;
+            const long right = steps - pointCount * iterations * 2;
+            for (long idx = 0; idx <= steps; idx++) {
+                if (idx > left && idx < right) {
+                    idx = right;
+                    continue;
+                }
+                const double p = double(idx) / steps;
+                const Point64 ptx(
+                    long(lastPt.x + double(pt.x - lastPt.x) * p),
+                    long(lastPt.y + double(pt.y - lastPt.y) * p)
+                );
+
+                if (idx == 0 && DistanceSqrd(back.second, ptx) < scale && points.size() > 1) {
+                    points.pop_back();
+                }
+
+                if (p < 0.5) {
+                    points.emplace_back(lastPathIndex, ptx);
+                }
+                else {
+                    points.emplace_back(i, ptx);
+                }
+            }
+        }
+    }
+    if (points.empty()) {
+        return;
+    }
+    const long size = long(points.size());
+    for (long iter = 0; iter < iterations; iter++) {
+        for (long i = 1; i < size - 1; i++) {
+            Point64& cp = points[i].second;
+            Point64 avgPoint(cp);
+            long cnt = 1;
+
+            long ptsToAverage = pointCount;
+            if (i <= ptsToAverage) {
+                ptsToAverage = max(i - 1, 0L);
+            }
+            else if (i + ptsToAverage >= size - 1) {
+                ptsToAverage = size - 1 - i;
+            }
+            for (long j = i - ptsToAverage; j <= i + ptsToAverage; j++) {
+                if (j == i) {
+                    continue;
+                }
+                long index = j;
+                if (index < 0) {
+                    index = 0;
+                }
+                if (index >= size) {
+                    index = size - 1;
+                }
+                Point64& p = points[index].second;
+                avgPoint.x += p.x;
+                avgPoint.y += p.y;
+                cnt++;
+            }
+            cp.x = avgPoint.x / cnt;
+            cp.y = avgPoint.y / cnt;
+        }
+    }
+
+    for (const auto& pr : points) {
+        output[pr.first].push_back(pr.second);
+    }
+    for (size_t i = 0; i < paths.size(); i++) {
+        paths[i] = SimplifyPath(output[i], 1.4 * scale, false);
+    }
+    ScaleDownPaths(paths, scale);
+}
+
+// PopNextFinishingPass: Select and remove the next finishing pass to execute
+//
+// This function examines all available finishing paths (both closed and open) and selects
+// the best one to execute next based on proximity to the current tool position (p1).
+//
+// Requirements:
+//   - At least one finishing path must be available (either closed or open)
+//
+// Behavior:
+//   - Searches through both closedFinishingPaths and openFinishingPaths to find the
+//     closest point to the current tool position
+//   - For CLOSED paths: Can start at any point along the path. The path is rotated
+//     (shifted) so that execution begins at the closest point. The extraDistanceAround
+//     parameter allows advancing further along the path before starting.
+//   - For OPEN paths: Must start at the first vertex (index 0). No rotation is allowed.
+//     These paths represent segments where only part of the geometry needs finishing.
+//
+// Return:
+//   - true: A closed finishing path was selected and returned in 'result'. The path is
+//     removed from closedFinishingPaths.
+//   - false: An open finishing path was selected and returned in 'result'. The path is
+//     removed from openFinishingPaths.
+//   - If no paths remain in either list, the function returns false with an empty result.
+//
+bool PopNextFinishingPass(
+    Paths64& closedFinishingPaths,
+    Paths64& openFinishingPaths,
+    Point64 p1,
+    Path64& result,
+    double extraDistanceAround = 0
+)
+{
+    // Early return if no paths remain in either list
+    if (closedFinishingPaths.empty() && openFinishingPaths.empty()) {
+        result.clear();
+        return false;
+    }
+
+    double minDistSqrd = __DBL_MAX__;
+    size_t closestPathIndex = 0;
+    size_t closestPointIndex = 0;
+    bool closestIsClosed = closedFinishingPaths.size() > 0;
+
+    // Search through closed finishing paths (can start at any point)
+    for (size_t pathIndex = 0; pathIndex < closedFinishingPaths.size(); pathIndex++) {
+        Path64& path = closedFinishingPaths.at(pathIndex);
+        for (size_t i = 0; i < path.size(); i++) {
+            double dist = DistanceSqrd(p1, path.at(i));
+            if (dist < minDistSqrd) {
+                minDistSqrd = dist;
+                closestPathIndex = pathIndex;
+                closestPointIndex = i;
+                closestIsClosed = true;
+            }
+        }
+    }
+
+    // Search through open finishing paths (can only start at first vertex)
+    for (size_t pathIndex = 0; pathIndex < openFinishingPaths.size(); pathIndex++) {
+        Path64& path = openFinishingPaths.at(pathIndex);
+        if (!path.empty()) {
+            double dist = DistanceSqrd(p1, path.at(0));
+            if (dist < minDistSqrd) {
+                minDistSqrd = dist;
+                closestPathIndex = pathIndex;
+                closestPointIndex = 0;
+                closestIsClosed = false;
+            }
+        }
+    }
+
+    // Handle open path: copy as-is (no rotation) and remove from list
+    if (!closestIsClosed) {
+        Path64& closestPath = openFinishingPaths.at(closestPathIndex);
+        result = closestPath;  // Copy path as-is, starting at first vertex
+        openFinishingPaths.erase(openFinishingPaths.begin() + closestPathIndex);
+        return false;  // Return false to indicate open path
+    }
+
+    // Handle closed path: rotate to start at closest point and remove from list
+    // Copy the path before erasing to avoid dangling reference
+    Path64 closestPath = closedFinishingPaths.at(closestPathIndex);
+    closedFinishingPaths.erase(closedFinishingPaths.begin() + closestPathIndex);
+    result.clear();
+
+    // Apply extraDistanceAround to advance further along the path before starting
+    // Interpolate as needed
+    while (extraDistanceAround > 0) {
+        size_t nexti = (closestPointIndex + 1) % closestPath.size();
+        const Point64& p1 = closestPath[closestPointIndex];
+        const Point64& p2 = closestPath[nexti];
+        double distToNext = sqrt(DistanceSqrd(p1, p2));
+        closestPointIndex = nexti;
+
+        if (distToNext <= extraDistanceAround) {
+            extraDistanceAround -= distToNext;
+        }
+        else {
+            // Interpolate to produce the first vertex
+            double interp = extraDistanceAround / distToNext;  // Fraction along the edge
+            Point64 interpolated(
+                static_cast<int64_t>(p1.x * (1 - interp) + p2.x * interp),
+                static_cast<int64_t>(p1.y * (1 - interp) + p2.y * interp),
+                p1.z
+            );
+            result.push_back(interpolated);
+            extraDistanceAround = 0;
+        }
+    }
+
+    // Output the remaining points from that start poitn
+    for (size_t offset = 0; offset < closestPath.size(); offset++) {
+        size_t index = (closestPointIndex + offset) % closestPath.size();
+        result.push_back(closestPath.at(index));
+    }
+
+    return true;  // Return true to indicate closed path
+}
+
+void DeduplicatePaths(const Paths64& inputs, Paths64& outputs)
+{
+    outputs.clear();
+    for (const auto& new_pth : inputs) {
+        bool duplicate = false;
+        // if all points of new path exist on some of the old paths, path is considered duplicate
+        for (const auto& old_pth : outputs) {
+            bool all_points_exists = true;
+            for (const auto pt1 : new_pth) {
+                bool pointExists = false;
+                for (const auto pt2 : old_pth) {
+                    if (DistanceSqrd(pt1, pt2) < SAME_POINT_TOL_SQRD_SCALED) {
+                        pointExists = true;
+                        break;
+                    }
+                }
+                if (!pointExists) {
+                    all_points_exists = false;
+                    break;
+                }
+            }
+            if (all_points_exists) {
+                duplicate = true;
+                break;
+            }
+        }
+
+        if (!duplicate && !new_pth.empty()) {
+            outputs.push_back(new_pth);
+        }
+    }
+}
+
+void ConnectPaths(Paths64 input, Paths64& output)
+{
+    output.clear();
+    bool newPath = true;
+    Path64 joined;
+    while (!input.empty()) {
+        if (newPath) {
+            if (!joined.empty()) {
+                output.push_back(joined);
+            }
+            joined.clear();
+            for (auto pt : input.front()) {
+                joined.push_back(pt);
+            }
+            input.erase(input.begin());
+            newPath = false;
+        }
+        bool anyMatch = false;
+        for (size_t i = 0; i < input.size(); i++) {
+            Path64& n = input.at(i);
+            if (DistanceSqrd(n.front(), joined.back()) < SAME_POINT_TOL_SQRD_SCALED) {
+                for (auto pt : n) {
+                    joined.push_back(pt);
+                }
+                input.erase(input.begin() + i);
+                anyMatch = true;
+                break;
+            }
+            else if (DistanceSqrd(n.back(), joined.back()) < SAME_POINT_TOL_SQRD_SCALED) {
+                std::reverse(n.begin(), n.end());
+                for (auto pt : n) {
+                    joined.push_back(pt);
+                }
+                input.erase(input.begin() + i);
+                anyMatch = true;
+                break;
+            }
+            else if (DistanceSqrd(n.front(), joined.front()) < SAME_POINT_TOL_SQRD_SCALED) {
+                for (auto pt : n) {
+                    joined.insert(joined.begin(), pt);
+                }
+                input.erase(input.begin() + i);
+                anyMatch = true;
+                break;
+            }
+            else if (DistanceSqrd(n.back(), joined.front()) < SAME_POINT_TOL_SQRD_SCALED) {
+                std::reverse(n.begin(), n.end());
+                for (auto pt : n) {
+                    joined.insert(joined.begin(), pt);
+                }
+                input.erase(input.begin() + i);
+                anyMatch = true;
+                break;
+            }
+        }
+        if (!anyMatch) {
+            newPath = true;
+        }
+    }
+    if (!joined.empty()) {
+        output.push_back(joined);
+    }
+}
+
+// helper class for measuring performance
+class PerfCounter
+{
+public:
+    PerfCounter(string p_name)
+    {
+        name = p_name;
+        count = 0;
+        running = false;
+        start_ticks = 0;
+        total_ticks = 0;
+    }
+    inline void Start()
+    {
+#ifdef DEV_MODE
+        start_ticks = clock();
+        if (running) {
+            cerr << "PerfCounter already running:" << name << endl;
+        }
+        running = true;
+#endif
+    }
+    inline void Stop()
+    {
+#ifdef DEV_MODE
+        if (!running) {
+            cerr << "PerfCounter not running:" << name << endl;
+        }
+        total_ticks += clock() - start_ticks;
+        start_ticks = clock();
+        count++;
+        running = false;
+#endif
+    }
+    void DumpResults()
+    {
+        double total_time = double(total_ticks) / CLOCKS_PER_SEC;
+        cout << "Perf: " << name.c_str() << " total_time: " << total_time
+             << " sec, call_count:" << count << " per_call:" << double(total_time / count) << endl;
+        start_ticks = clock();
+        total_ticks = 0;
+        count = 0;
+    }
+
+private:
+    string name;
+    clock_t start_ticks;
+    clock_t total_ticks;
+    size_t count;
+    bool running = false;
+};
+
+PerfCounter Perf_ProcessPolyNode("ProcessPolyNode");
+PerfCounter Perf_CalcCutAreaCirc("CalcCutArea");
+PerfCounter Perf_NextEngagePoint("NextEngagePoint");
+PerfCounter Perf_PointIterations("PointIterations");
+PerfCounter Perf_ExpandCleared("ExpandCleared");
+PerfCounter Perf_DistanceToBoundary("DistanceToBoundary");
+PerfCounter Perf_AppendToolPath("AppendToolPath");
+PerfCounter Perf_IsAllowedToCutTrough("IsAllowedToCutTrough");
+PerfCounter Perf_IsClearPath("IsClearPath");
+
+//***********************************
+// Cleared area bounding support
+//***********************************
+class ClearedArea
+{
+public:
+    ClearedArea(int64_t p_toolRadiusScaled)
+    {
+        toolRadiusScaled = p_toolRadiusScaled;
+    };
+
+    void SetClearedPaths(const Paths64& paths)
+    {
+        clearedPaths = paths;
+        bboxPathsInvalid = true;
+        bboxClippedInvalid = true;
+    }
+
+    void AddClearedPaths(const Paths64& paths)
+    {
+        clearedPaths = Union(clearedPaths, paths, FillRule::EvenOdd);
+        clearedPaths = SimplifyPathsFilterPancakes(clearedPaths, CLEAN_POLYGONS_TOLERANCE);
+        bboxPathsInvalid = true;
+        bboxClippedInvalid = true;
+    }
+
+    void ExpandCleared(const Path64& toClearToolPath)
+    {
+        if (toClearToolPath.empty()) {
+            return;
+        }
+        Perf_ExpandCleared.Start();
+        Paths64 toolCoverPoly = OffsetPath(toClearToolPath, toolRadiusScaled + 1, EndType::Round);
+        clearedPaths = Union(clearedPaths, toolCoverPoly, FillRule::EvenOdd);
+        clearedPaths = SimplifyPathsFilterPancakes(clearedPaths, CLEAN_POLYGONS_TOLERANCE);
+        bboxPathsInvalid = true;
+        bboxClippedInvalid = true;
+        Perf_ExpandCleared.Stop();
+    }
+
+    // get cleared area/poly bounded to toolbox
+    const Paths64& GetBoundedClearedAreaClipped(const Point64& toolPos, int delta)
+    {
+        // first, attempt to serve this query from cache
+        BoundBox toolBB(toolPos, delta);
+        if (!bboxClippedInvalid && clearedBBClippedInFocus.Contains(toolBB)) {
+            return clearedBoundedClipped;
+        }
+
+        // second, check if the window needs to be recomputed
+        if (bboxClippedInvalid || !clearedBBWindow.Contains(toolBB)) {
+            const int deltaWindow = delta * clearedBoundedWindowScale;
+            clearedBBWindow.SetFirstPoint(Point64(toolPos.x - deltaWindow, toolPos.y - deltaWindow));
+            clearedBBWindow.AddPoint(Point64(toolPos.x + deltaWindow, toolPos.y + deltaWindow));
+
+            Path64 bbPath;
+            bbPath.push_back(Point64(toolPos.x - deltaWindow, toolPos.y - deltaWindow));
+            bbPath.push_back(Point64(toolPos.x + deltaWindow, toolPos.y - deltaWindow));
+            bbPath.push_back(Point64(toolPos.x + deltaWindow, toolPos.y + deltaWindow));
+            bbPath.push_back(Point64(toolPos.x - deltaWindow, toolPos.y + deltaWindow));
+            clearedBoundedWindow = Intersect(Paths64 {bbPath}, clearedPaths, FillRule::EvenOdd);
+        }
+
+        // finally, perform the query using data from the window
+        clearedBBClippedInFocus.SetFirstPoint(Point64(toolPos.x - delta, toolPos.y - delta));
+        clearedBBClippedInFocus.AddPoint(Point64(toolPos.x + delta, toolPos.y + delta));
+
+        Path64 bbPath;
+        bbPath.push_back(Point64(toolPos.x - delta, toolPos.y - delta));
+        bbPath.push_back(Point64(toolPos.x + delta, toolPos.y - delta));
+        bbPath.push_back(Point64(toolPos.x + delta, toolPos.y + delta));
+        bbPath.push_back(Point64(toolPos.x - delta, toolPos.y + delta));
+        clearedBoundedClipped = Intersect(Paths64 {bbPath}, clearedBoundedWindow, FillRule::EvenOdd);
+
+        bboxClippedInvalid = false;
+        return clearedBoundedClipped;
+    }
+
+    // get full cleared area
+    const Paths64& GetCleared()
+    {
+        return clearedPaths;
+    }
+
+private:
+    Paths64 clearedPaths;
+    Paths64 clearedBoundedWindow;
+    Paths64 clearedBoundedClipped;
+    Paths64 clearedBoundedPaths;
+
+    int64_t toolRadiusScaled;
+    BoundBox clearedBBWindow;
+    BoundBox clearedBBClippedInFocus;
+    BoundBox clearedBBPathsInFocus;
+
+    bool bboxClippedInvalid = false;
+    bool bboxPathsInvalid = false;
+    int clearedBoundedWindowScale = 10;
+};
+
+//***************************************
+// Linear Interpolation - area vs angle
+//***************************************
+struct InterpItem
+{
+    std::pair<double, Point64> angle;
+    double error;
+    bool isConventional;
+};
+
+class Interpolation
+{
+public:
+    const double MIN_ANGLE = -std::numbers::pi / 4;
+    const double MAX_ANGLE = std::numbers::pi / 4;
+
+    void clear()
+    {
+        m_best.reset();
+        m_bound.reset();
+    }
+    bool bothSides()
+    {
+        return m_best && m_bound && m_best->error < 0 && m_bound->error >= 0;
+    }
+    // adds point keeping the incremental order of areas for interpolation to work correctly
+    void addPoint(double error, std::pair<double, Point64> angle, bool allowSkip, bool isConventional)
+    {
+        const InterpItem newItem = {angle, error, isConventional};
+        const bool isValid = !isConventional && error < 0;
+        const bool bestIsValid = m_best && !m_best->isConventional && m_best->error < 0;
+
+        // If we don't have any points, it's the best
+        if (!m_best) {
+            m_best = newItem;
+        }
+
+        // If we don't have a second point, keep it and sort best vs bound
+        else if (!m_bound) {
+            if (isValid && !bestIsValid) {
+                m_bound = m_best;
+                m_best = newItem;
+            }
+            else if (isValid && bestIsValid && abs(error) < abs(m_best->error)) {
+                m_bound = m_best;
+                m_best = newItem;
+            }
+            else if (!isValid && !bestIsValid && error < m_best->error) {
+                m_bound = m_best;
+                m_best = newItem;
+            }
+            else {
+                m_bound = newItem;
+            }
+        }
+        else {
+            // We have 2 points already; only keep the point point if we must or if it's better
+            const bool betterThanBest = isConventional < m_best->isConventional
+                || (isConventional == m_best->isConventional && abs(error) < abs(m_best->error));
+            const bool betterThanBound = isConventional < m_bound->isConventional
+                || (isConventional == m_bound->isConventional && abs(error) < abs(m_bound->error));
+
+            // If best is valid, keep it that way
+            if (bestIsValid && !isValid) {
+                if (!allowSkip || betterThanBound) {
+                    m_bound = newItem;
+                }
+            }
+
+            // If we have both sides of 0 error, keep it that way
+            else if (bothSides()) {
+                if (error < 0) {
+                    if (!allowSkip || betterThanBest) {
+                        m_best = newItem;
+                    }
+                }
+                else {
+                    if (!allowSkip || betterThanBound) {
+                        m_bound = newItem;
+                    }
+                }
+            }
+
+            // If this point gives us both sides, or if it's better than an existing point, keep it
+            else {
+                const bool newSide = error < 0 ? (m_best->error >= 0 && m_bound->error >= 0)
+                                               : (m_best->error < 0 && m_bound->error < 0);
+
+                if (newSide || !allowSkip || betterThanBest || betterThanBound) {
+                    // Determine which of m_best and m_bound is worse and drop it
+                    if (m_best->isConventional ^ m_bound->isConventional) {
+                        if (m_best->isConventional) {
+                            m_best = m_bound;
+                        }
+                    }
+                    else if (abs(m_best->error) > abs(m_bound->error)) {
+                        m_best = m_bound;
+                    }
+                    m_bound.reset();
+
+                    // Keep the new point; this call will sort best/bound correctly
+                    addPoint(error, angle, false, isConventional);
+                }
+            }
+        }
+    }
+
+    double interpolateAngle()
+    {
+        if (!m_best) {
+            return MIN_ANGLE;
+        }
+
+        if (!m_bound) {
+            return MAX_ANGLE;
+        }
+        double p = (0 - m_best->error) / (m_bound->error - m_best->error);
+
+        // Ensure search is sufficiently efficient -- this is a compromise
+        // between binary search (p = 0.5, guaranteed search completion in log
+        // time) and following linear interpolation completely (often faster
+        // since area cut is locally linear in movement angle)
+        const double minInterp = .2;
+        p = max(min(p, 1 - minInterp), minInterp);
+
+        return m_best->angle.first * (1 - p) + m_bound->angle.first * p;
+    }
+
+    double clampAngle(double angle)
+    {
+        return max(min(angle, MAX_ANGLE), MIN_ANGLE);
+    }
+
+    size_t getPointCount()
+    {
+        return (m_best ? 1 : 0) + (m_bound ? 1 : 0);
+    }
+
+public:
+    // best stores the only valid candidate
+    // ...or if there are two, then the lower abs(error) candidate
+    // ...or if there are zero, then the lower signed error candidate
+    // bound stores the other candidate
+    // {{angle, clipper point}, error}
+    std::optional<InterpItem> m_best;
+    std::optional<InterpItem> m_bound;
+};
+
+//***************************************
+// Adaptive2d main class - implementation
+//***************************************
+
+Adaptive2d::Adaptive2d()
+{}
+
+// Algorithm to compute area inside circle c2 but outside circle c1 and polygons clearedArea:
+// All computations are done on doubles (at some point we can transition off of clipper and operate
+// on curves!)
+//
+// Re-express the problem: find area inside all circles and polygons, where c1 and polygons are
+// inverted
+//
+// 0) Extract from clearedArea a set of polygons close enough to potentially affect the bounded area
+// 0.5) Rotate all geometry so the vector from c1 to c2 points up (y+)
+// 1) Find all x-coordinates of interest:
+//   a) All polygon vertices
+//   b) Intersection of all polygons with c1
+//   c) Intersection of all polygons with c2
+//   d) There are no self-intersections or intersection points with other polygons (guarantee from
+//   clipper), so we don't have to compute those
+//   e) Compute intersection points between c1 and c2
+//   f) //   Add c1's and c2's vertical tangents to the list
+//   g) x=c2.X
+// 2) Sort these x-coordinates. Discard all values before c2-r or after c2+r. We will consider
+// ranges of x-values between these points 3) For each non-empty range in x, construct a vertical
+// line through its midpoint
+//   Over the full (open) x-range, vertical lines cross all polygons/circles in the same order (no
+//   topology changes!) Also note that this line is guaranteed to not pass through any polygon
+//   vertex, or tangent to any circle. No funny business! a) Compute the intersection point(s)
+//   between the line and each polygon and circle. Keep track of which shape crossing each parameter
+//   came from (polygon index and edge index, or circle index and top/bottom flag) b) Sort these
+//   intersection on their y-coordinate. c) Loop over y-coordinates. At each, we will update state
+//   to account for stepping over that crossing:
+//     Init (i.e. y=-inf): outsideCount = 1 (outside c2 and inside all other shapes)
+//     1) Identify the shape we are crossing; determine check in->out vs out->in
+//     2) Update outsideCount and the list of what we're outside.
+//       a) If outsideCount=0, totalArea += integral(x0, x1, crossed boundary)
+//       b) If outsideCount was 0 and just changed to 1, totalArea -= integral(x0, x1, crossed
+//       boundary)
+//         ...careful with the signs on those integrals; be sure to add area from c2 and
+//         subtract from other shapes
+//     3) if x<c2.X, additionally accumulate area in conventionalArea, for detection of conventional
+//     cutting
+// 4) Return <totalArea, conventionalArea>
+std::pair<double, double> Adaptive2d::CalcCutArea(Point64 c1, Point64 c2, ClearedArea& clearedArea)
+{
+    double dist = sqrt(DistanceSqrd(c1, c2));
+    if (dist < NTOL) {
+        return {0, 0};
+    }
+
+    Perf_CalcCutAreaCirc.Start();
+
+    // 0) Extract from clearedArea a set of polygons close enough to potentially affect the bounded area
+    vector<vector<PointD>> polygons;
+    vector<PointD> inters;  // temporary, to hold intersection results
+    const BoundBox c2BB(c2, toolRadiusScaled);
+    // get curves from slightly enlarged region that will cover all points tested in this iteration
+    const bool useC2 = dist > 2 * toolRadiusScaled;
+    const Paths64& clearedBounded = clearedArea.GetBoundedClearedAreaClipped(
+        useC2 ? c2 : c1,
+        toolRadiusScaled + (useC2 ? 0 : (int)dist) + 4
+    );
+
+    for (const Path64& path : clearedBounded) {
+        if (path.size() == 0) {
+            continue;
+        }
+
+        // bound box check
+        BoundBox pathBB(path.front());
+        for (const auto& pt : path) {
+            pathBB.AddPoint(pt);
+        }
+        if (!pathBB.CollidesWith(c2BB)) {
+            continue;  // this path cannot colide with tool
+        }
+
+        vector<PointD> polygon;
+        for (const auto p : path) {
+            polygon.emplace_back((double)p.x, (double)p.y);
+        }
+        polygons.push_back(polygon);
+    }
+
+    // 0.5) Rotate all geometry so the vector from c1 to c2 points up (y+)
+    {
+        const double angle = std::numbers::pi / 2 - atan2(c2.y - c1.y, c2.x - c1.x);
+        const double ca = cos(angle);
+        const double sa = sin(angle);
+        c1 = {(long long)(ca * c1.x - sa * c1.y), (long long)(sa * c1.x + ca * c1.y)};
+        c2 = {(long long)(ca * c2.x - sa * c2.y), (long long)(sa * c2.x + ca * c2.y)};
+        vector<vector<PointD>> rotatedPolygons;
+        for (vector<PointD>& pgon : polygons) {
+            vector<PointD> rotated;
+            for (auto& p : pgon) {
+                rotated.push_back({ca * p.x - sa * p.y, sa * p.x + ca * p.y});
+            }
+            rotatedPolygons.push_back(rotated);
+        }
+
+        polygons = rotatedPolygons;
+    }
+
+    // 1) Find all x-coordinates of interest:
+    vector<double> xs;
+    for (const auto& polygon : polygons) {
+        // 1.a) All polygon vertices
+        for (const auto& p : polygon) {
+            xs.push_back(p.x);
+        }
+
+        // 1.b) Intersection of all polygons with c1
+        // 1.c) Intersection of all polygons with c2
+        for (size_t i = 0; i < polygon.size(); i++) {
+            const auto& p0 = polygon[i];
+            const auto& p1 = polygon[(i + 1) % polygon.size()];
+            if (Line2CircleIntersect(c1, toolRadiusScaled, p0, p1, inters)) {
+                for (const auto p : inters) {
+                    xs.push_back(p.x);
+                }
+            }
+            if (Line2CircleIntersect(c2, toolRadiusScaled, p0, p1, inters)) {
+                for (const auto p : inters) {
+                    xs.push_back(p.x);
+                }
+            }
+        }
+    }
+
+    // 1.e) Compute intersection points between c1 and c2
+    {
+        pair<PointD, PointD> res;
+        if (Circle2CircleIntersect(c1, c2, toolRadiusScaled, res)) {
+            xs.push_back(res.first.x);
+            xs.push_back(res.second.x);
+        }
+    }
+
+    // 1.f) Add c1's and c2's vertical tangents to the list
+    xs.push_back((double)c1.x - toolRadiusScaled);
+    xs.push_back((double)c1.x + toolRadiusScaled);
+
+    const double xmin = (double)c2.x - toolRadiusScaled;
+    const double xmax = (double)c2.x + toolRadiusScaled;
+    xs.push_back(xmin);
+    xs.push_back(xmax);
+
+    // 1.g) x=c2.X
+    xs.push_back(c2.x);
+
+    // 2) Sort these x-coordinates. Discard all values before c2-r or after c2+r
+    {
+        vector<double> xfilter;
+        for (const double x : xs) {
+            if (xmin <= x && x <= xmax) {
+                xfilter.push_back(x);
+            }
+        }
+        xs = xfilter;
+        std::sort(xs.begin(), xs.end());
+    }
+
+    const auto interpX = [](const PointD p0, const PointD p1, double x) {
+        const double interp = (x - p0.x) / (p1.x - p0.x);
+        const double y = (p1.y * interp) + (p0.y * (1 - interp));
+        return y;
+    };
+
+    // 3) For each non-empty range in x, construct a vertical line through its midpoint
+    const vector<PointD> circles = {PointD(c2.x, c2.y), PointD(c1.x, c1.y)};
+    double area = 0;
+    double conventionalArea = 0;
+    for (size_t ix = 0; ix + 1 < xs.size(); ix++) {
+        const double x0 = xs[ix];
+        const double x1 = xs[ix + 1];
+        if (x0 == x1) {
+            continue;
+        }
+        const double xtest = (x0 + x1) / 2;
+
+        // 3.a) Compute the intersection point(s) between the line and each polygon and circle. Keep
+        // track of which shape crossing each parameter came from (polygon index and edge index, or
+        // circle index and top/bottom flag)
+
+        // y, polygon index (or polygons.size() + circle index), edge index (or 0/1 for top/bottom half)
+        vector<tuple<double, size_t, size_t>> ys;
+
+        for (size_t ipolygon = 0; ipolygon < polygons.size(); ipolygon++) {
+            const auto& polygon = polygons[ipolygon];
+            for (size_t iedge = 0; iedge < polygon.size(); iedge++) {
+                const auto& p0 = polygon[iedge];
+                const auto& p1 = polygon[(iedge + 1) % polygon.size()];
+                // note: we skip if the edge is vertical, p0.x == p1.x == xtest
+                if (min(p0.x, p1.x) < xtest && max(p0.x, p1.x) > xtest) {
+                    const double y = interpX(p0, p1, xtest);
+                    ys.emplace_back(y, ipolygon, iedge);
+                }
+            }
+        }
+
+        for (size_t icircle = 0; icircle < circles.size(); icircle++) {
+            const PointD c = circles[icircle];
+            const double dx = abs(xtest - c.x);
+            if (dx < toolRadiusScaled) {  // skip tangent; xtest can't be a tangent anyway
+                const double dy = sqrt((toolRadiusScaled * toolRadiusScaled) - (dx * dx));
+                ys.emplace_back(c.y + dy, polygons.size() + icircle, 0);
+                ys.emplace_back(c.y - dy, polygons.size() + icircle, 1);
+            }
+        }
+
+        // 3.b) Sort these intersection on their y-coordinate.
+        std::sort(
+            ys.begin(),
+            ys.end(),
+            [](const std::tuple<double, size_t, size_t>& a,
+               const std::tuple<double, size_t, size_t>& b) {
+                return std::get<0>(a) < std::get<0>(b);
+            }
+        );
+
+        // 3.c) Loop over y-coordinates. At each, we will update state to account for stepping over
+        // that crossing:
+        //     Init (i.e. y=-inf): outsideCount = 1 (outside c2 and inside all other shapes)
+        std::vector<bool> outside;
+        outside.reserve(polygons.size() + circles.size());
+        for (size_t i = 0; i < polygons.size() + circles.size(); i++) {
+            outside.push_back(i == (polygons.size()));  // poly_0, ..., poly_n-1, c2, c1
+        }
+        int outsideCount = 1;
+        for (const auto& [_, ishape, ipart] : ys) {
+            const bool prevOutside = outside[ishape];
+            const int prevCount = outsideCount;
+            outside[ishape] = !outside[ishape];
+            outsideCount += prevOutside ? -1 : 1;
+
+            // Sign
+            // We want to compute integral(exitY - entranceY)
+            // We do this in two steps: -integral(entranceY - 0) + integral(exitY - 0)
+            const double entranceExitSign = prevOutside ? -1 : 1;
+
+            if (outsideCount == 0 || prevCount == 0) {
+                if (ishape < polygons.size()) {
+                    // crossed a polygon
+                    const auto& polygon = polygons[ishape];
+                    const auto& p0 = polygon[ipart];
+                    const auto& p1 = polygon[(ipart + 1) % polygon.size()];
+                    const auto y0 = interpX(p0, p1, x0);
+                    const auto y1 = interpX(p0, p1, x1);
+                    const double newArea = (y0 + y1) / 2 * (x1 - x0);
+                    area += entranceExitSign * newArea;
+                    if (xtest < c2.x) {
+                        conventionalArea += entranceExitSign * newArea;
+                    }
+                }
+                else {
+                    // crossed a circle
+                    const auto c = circles[ishape - polygons.size()];
+                    const double circleSign = ipart == 0 ? 1 : -1;
+
+                    // first, compute area of sector - area of triangle = area of segment
+                    const auto clamp = [](double a) {
+                        return max(-1.0, min(1.0, a));
+                    };
+                    // clamp is required only because of floating point rounding errors
+                    const double phi0 = acos(clamp((x0 - c.x) / toolRadiusScaled)) * circleSign;
+                    const double phi1 = acos(clamp((x1 - c.x) / toolRadiusScaled)) * circleSign;
+                    const double areaSector = toolRadiusScaled * toolRadiusScaled / 2
+                        * abs(phi1 - phi0);
+
+                    const double y0 = c.y
+                        + circleSign
+                            * sqrt(toolRadiusScaled * toolRadiusScaled - (x0 - c.x) * (x0 - c.x));
+                    const double y1 = c.y
+                        + circleSign
+                            * sqrt(toolRadiusScaled * toolRadiusScaled - (x1 - c.x) * (x1 - c.x));
+                    const double tbase = sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+                    const double tmidx = (x0 + x1) / 2;
+                    const double tmidy = (y0 + y1) / 2;
+                    const double th = sqrt(
+                        ((tmidx - c.x) * (tmidx - c.x)) + ((tmidy - c.y) * (tmidy - c.y))
+                    );
+                    const double areaTriangle = tbase * th / 2;
+                    const double areaSegment = areaSector - areaTriangle;
+
+                    // then add on trapezoid between the segment and 0
+                    // the sign of the segment area is negative for bottom half of the circle,
+                    // positive for top half
+                    const double areaTrapezoid = (x1 - x0) * (y0 + y1) / 2;
+                    const double newArea = (circleSign * areaSegment) + areaTrapezoid;
+                    area += entranceExitSign * newArea;
+                    if (xtest < c2.x) {
+                        conventionalArea += entranceExitSign * newArea;
+                    }
+                }
+            }
+        }
+    }
+
+    Perf_CalcCutAreaCirc.Stop();
+
+    return {area, conventionalArea};
+}
+
+void Adaptive2d::ApplyStockToLeave(Paths64& inputPaths)
+{
+    if (stockToLeave > NTOL) {
+        if (opType == OperationType::otClearingOutside
+            || opType == OperationType::otProfilingOutside) {
+            inputPaths = OffsetPaths(inputPaths, stockToLeave * scaleFactor);
+        }
+        else {
+            inputPaths = OffsetPaths(inputPaths, -stockToLeave * scaleFactor);
+        }
+    }
+    else {
+        // no offset needed, but do some minimal smoothing
+        inputPaths = OffsetPaths(inputPaths, -1);
+        filterCloseValues(inputPaths);
+        inputPaths = OffsetPaths(inputPaths, 1);
+        filterCloseValues(inputPaths);
+    }
+}
+
+//*****************************************
+// SVG Debug Info
+//*****************************************
+// Write combined SVG with all accumulated paths from all regions
+void writePreprocessingSVG(const DebugSVGInfo& svgInfo)
+{
+    // Calculate overall bounding box
+    int64_t minX = INT64_MAX, minY = INT64_MAX, maxX = INT64_MIN, maxY = INT64_MIN;
+
+    auto updateBBox = [&](const Paths64& paths) {
+        for (const Path64& path : paths) {
+            for (const auto& pt : path) {
+                minX = std::min(minX, pt.x);
+                minY = std::min(minY, pt.y);
+                maxX = std::max(maxX, pt.x);
+                maxY = std::max(maxY, pt.y);
+            }
+        }
+    };
+
+    // Regional collections (need unwrapping)
+    for (const Paths64& regionPaths : svgInfo.allFinishingPaths) {
+        updateBBox(regionPaths);
+    }
+    for (const Paths64& regionPaths : svgInfo.allToolBoundPaths) {
+        updateBBox(regionPaths);
+    }
+
+    // Single collections (direct)
+    updateBBox(svgInfo.step3Paths);
+    updateBBox(svgInfo.step4Paths);
+    updateBBox(svgInfo.step5e_inputPaths);
+
+    long long padding = std::max(maxX - minX, maxY - minY) / 10;
+    long long legendWidth = (maxX - minX) / 5;  // Legend takes 20% of width
+    minX -= padding + legendWidth;
+    minY -= padding;
+    maxX += padding;
+    maxY += padding;
+
+    std::ofstream svg("adaptive_preprocessing.svg");
+    svg << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+    svg << "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"" << minX << " " << -maxY << " "
+        << (maxX - minX) << " " << (maxY - minY) << "\">\n";
+
+    // Add JavaScript for toggling visibility
+    svg << "<script type=\"text/javascript\"><![CDATA[\n";
+    svg << "function toggle(id) {\n";
+    svg << "  var el = document.getElementById(id);\n";
+    svg << "  var box = document.getElementById(id + '-box');\n";
+    svg << "  if (el.style.display === 'none') {\n";
+    svg << "    el.style.display = 'inline';\n";
+    svg << "    box.setAttribute('fill', box.getAttribute('data-color'));\n";
+    svg << "  } else {\n";
+    svg << "    el.style.display = 'none';\n";
+    svg << "    box.setAttribute('fill', '#cccccc');\n";
+    svg << "  }\n";
+    svg << "}\n";
+    svg << "]]></script>\n";
+
+    auto renderPathGroup =
+        [&](const std::string& groupId, const std::string& strokeColor, const Paths64& paths) {
+            svg << "<g id=\"" << groupId << "\">\n";
+            for (size_t i = 0; i < paths.size(); i++) {
+                const Path64& ip = paths[i];
+                if (!ip.empty()) {
+                    // Merge consecutive edges of the same dashedness into one <path> so that
+                    // stroke-dasharray renders continuously across short segments.
+                    bool inPath = false;
+                    bool curDash = false;
+                    for (size_t j = 0; j < ip.size(); j++) {
+                        const Point64& p1 = ip[j];
+                        const Point64& p2 = (j + 1 < ip.size()) ? ip[j + 1] : ip[0];
+                        bool edgeDash = !(p1.z == 1 && p2.z == 1);
+
+                        if (!inPath || edgeDash != curDash) {
+                            if (inPath) {
+                                svg << "\"/>\n";
+                            }
+                            curDash = edgeDash;
+                            inPath = true;
+                            svg << "<path stroke=\"" << strokeColor << "\" stroke-width=\""
+                                << (padding / 100) << "\" fill=\"none\"";
+                            if (curDash) {
+                                svg << " stroke-dasharray=\"" << (padding / 8) << ","
+                                    << (padding / 8) << "\"";
+                            }
+                            svg << " d=\"M" << p1.x << "," << -p1.y;
+                        }
+                        svg << " L" << p2.x << "," << -p2.y;
+                    }
+                    if (inPath) {
+                        svg << "\"/>\n";
+                    }
+                    // Add markers for Z=1 vertices
+                    for (const auto& pt : ip) {
+                        if (pt.z == 1) {
+                            svg << "<circle cx=\"" << pt.x << "\" cy=\"" << -pt.y << "\" r=\""
+                                << (3 * padding / 50) << "\" fill=\"" << strokeColor << "\"/>\n";
+                        }
+                    }
+                }
+            }
+            svg << "</g>\n";
+        };
+
+    // Render all path groups
+    renderPathGroup("step3-paths", "green", svgInfo.step3Paths);
+    renderPathGroup("step4-paths", "orange", svgInfo.step4Paths);
+    renderPathGroup("step5a-paths", "cyan", svgInfo.step5a_stockRev);
+    renderPathGroup("step5b-paths", "magenta", svgInfo.step5b_outsideOfStock);
+    renderPathGroup("step5c-paths", "yellow", svgInfo.step5c_inputPathsUnion);
+    renderPathGroup("step5d-paths", "brown", svgInfo.step5d_clearedArea);
+    renderPathGroup("step5-paths", "purple", svgInfo.step5e_inputPaths);
+    for (size_t regionIdx = 0; regionIdx < svgInfo.allToolBoundPaths.size(); regionIdx++) {
+        renderPathGroup(
+            "tool-bound-paths-" + std::to_string(regionIdx + 1),
+            "blue",
+            svgInfo.allToolBoundPaths[regionIdx]
+        );
+    }
+    for (size_t regionIdx = 0; regionIdx < svgInfo.allFinishingPaths.size(); regionIdx++) {
+        renderPathGroup(
+            "finishing-paths-" + std::to_string(regionIdx + 1),
+            "red",
+            svgInfo.allFinishingPaths[regionIdx]
+        );
+    }
+    for (size_t regionIdx = 0; regionIdx < svgInfo.allFinalClearedPaths.size(); regionIdx++) {
+        renderPathGroup(
+            "final-cleared-paths-" + std::to_string(regionIdx + 1),
+            "lime",
+            svgInfo.allFinalClearedPaths[regionIdx]
+        );
+    }
+
+    // Legend (positioned in top-left within viewBox)
+    long long legendX = minX + padding / 2;
+    long long legendY = -maxY + padding;
+    long long boxSize = legendWidth / 15;
+    long long lineHeight = boxSize * 2;
+
+    // Calculate legend height based on number of entries
+    size_t numRegions = svgInfo.allToolBoundPaths.size();
+    size_t numLegendItems = 7 + numRegions * 3;  // 7 for steps 3,4,5a,5b,5c,5d,5 + 3 per region
+                                                 // (step 6, step 8, final cleared)
+    long long headingOffset = lineHeight;        // Space for heading
+
+    svg << "<g id=\"legend\">\n";
+
+    // Background for legend
+    svg << "<rect x=\"" << legendX << "\" y=\"" << legendY << "\" width=\"" << legendWidth
+        << "\" height=\"" << (lineHeight * numLegendItems + padding + headingOffset)
+        << "\" fill=\"white\" stroke=\"black\" stroke-width=\"" << (padding / 200)
+        << "\" opacity=\"0.9\"/>\n";
+
+    // Legend heading
+    svg << "<text x=\"" << (legendX + legendWidth / 2) << "\" y=\"" << (legendY + boxSize)
+        << "\" font-size=\"" << (boxSize * 1.2) << "\" text-anchor=\"middle\" font-weight=\"bold\""
+        << ">Click to Toggle</text>\n";
+
+    // Legend items (in step order)
+    int legendItem = 0;
+
+    auto renderLegendItem =
+        [&](const std::string& groupId, const std::string& color, const std::string& label) {
+            svg << "<rect id=\"" << groupId << "-box\" data-color=\"" << color << "\" x=\""
+                << (legendX + boxSize) << "\" y=\""
+                << (legendY + headingOffset + lineHeight * legendItem + boxSize) << "\" width=\""
+                << boxSize << "\" height=\"" << boxSize << "\" fill=\"" << color
+                << "\" stroke=\"black\" stroke-width=\"" << (padding / 400)
+                << "\" style=\"cursor:pointer\" onclick=\"toggle('" << groupId << "')\"/>\n";
+            svg << "<text x=\"" << (legendX + boxSize * 3) << "\" y=\""
+                << (legendY + headingOffset + lineHeight * legendItem + boxSize * 1.5)
+                << "\" font-size=\"" << boxSize << "\" style=\"cursor:pointer\" onclick=\"toggle('"
+                << groupId << "')\">" << label << "</text>\n";
+            legendItem++;
+        };
+
+    renderLegendItem("step3-paths", "green", "Step 3: Input Paths");
+    renderLegendItem("step4-paths", "orange", "Step 4: Profiling Areas");
+    renderLegendItem("step5a-paths", "cyan", "Step 5a: Stock Reversed");
+    renderLegendItem("step5b-paths", "magenta", "Step 5b: Outside Stock");
+    renderLegendItem("step5c-paths", "yellow", "Step 5c: Input Paths Union");
+    renderLegendItem("step5d-paths", "brown", "Step 5d: Cleared Area");
+    renderLegendItem("step5-paths", "purple", "Step 5e: Input Paths to be Finished");
+
+    for (size_t regionIdx = 0; regionIdx < numRegions; regionIdx++) {
+        std::string regionLabel = (numRegions > 1) ? " (Region " + std::to_string(regionIdx + 1) + ")"
+                                                   : "";
+        renderLegendItem(
+            "tool-bound-paths-" + std::to_string(regionIdx + 1),
+            "blue",
+            "Step 6: Tool Bound Paths" + regionLabel
+        );
+        renderLegendItem(
+            "finishing-paths-" + std::to_string(regionIdx + 1),
+            "red",
+            "Step 8: Finishing Paths" + regionLabel
+        );
+        renderLegendItem(
+            "final-cleared-paths-" + std::to_string(regionIdx + 1),
+            "lime",
+            "Final Cleared Area" + regionLabel
+        );
+    }
+
+    svg << "</g>\n";
+
+    svg << "</svg>";
+    svg.close();
+}
+
+
+//********************************************
+// Adaptive2d - Execute
+//********************************************
+
+std::list<AdaptiveOutput> Adaptive2d::Execute(
+    const DPaths& stockPaths,
+    const DPaths& paths,
+    const DPaths& clearedPaths,
+    std::function<bool(TPaths)> progressCallbackFn
+)
+{
+    //**********************************
+    // Initializations
+    //**********************************
+
+    // keep the tolerance in workable range
+    tolerance = max(tolerance, 0.01);
+    tolerance = min(tolerance, 1.0);
+
+    // 1/"tolerance" = number of min-size adaptive steps per stepover
+    scaleFactor = MIN_STEP_CLIPPER / tolerance / min(1.0, stepOverFactor * toolDiameter);
+
+    current_region = 0;
+    cout << "Tool Diameter: " << toolDiameter << endl;
+    cout << "Min step size: " << round(MIN_STEP_CLIPPER / scaleFactor * 1000 * 10) / 10 << " um"
+         << endl;
+    cout << flush;
+
+    toolRadiusScaled = long(toolDiameter * scaleFactor / 2);
+    stepOverScaled = toolRadiusScaled * stepOverFactor;
+    progressCallback = &progressCallbackFn;
+    lastProgressTime = clock();
+    stopProcessing = false;
+
+    if (helixRampTargetDiameter < NTOL) {
+        helixRampTargetDiameter = toolDiameter;
+    }
+    helixRampTargetDiameter = min(helixRampTargetDiameter, toolDiameter);
+    helixRampMinDiameter = max(helixRampMinDiameter, toolDiameter / 8);
+    helixRampTargetDiameter = max(helixRampTargetDiameter, helixRampMinDiameter);
+
+    helixRampMaxRadiusScaled = long(helixRampTargetDiameter * scaleFactor / 2);
+    helixRampMinRadiusScaled = long(helixRampMinDiameter * scaleFactor / 2);
+    finishPassOffsetScaled = finishingProfile ? long(stepOverScaled * FINISHING_THICKNESS_SCALE) : 0;
+
+    // Debug variables for SVG visualization
+    DebugSVGInfo svgInfo;
+
+    // generate tool shape
+    Paths64 toolGeometryPaths = OffsetPath(Path64 {{{0, 0}}}, toolRadiusScaled, EndType::Round);
+    Path64& toolGeometry = toolGeometryPaths[0];
+    // calculate reference area
+    Path64 slotCut = TranslatePath(toolGeometry, (int64_t)(toolRadiusScaled / 2), (int64_t)0);
+    Paths64 crossing = Difference(Paths64 {toolGeometry}, Paths64 {slotCut}, FillRule::EvenOdd);
+    referenceCutArea = fabs(Area(crossing[0]));
+    optimalCutAreaPD = 2 * stepOverFactor * referenceCutArea / toolRadiusScaled;
+#ifdef DEV_MODE
+    cout << "optimalCutAreaPD:" << optimalCutAreaPD << " scaleFactor:" << scaleFactor
+         << " toolRadiusScaled:" << toolRadiusScaled
+         << " helixRampMaxRadiusScaled:" << helixRampMaxRadiusScaled << endl;
+#endif
+    //******************************
+    // Convert input paths to clipper
+    //******************************
+    Paths64 converted;
+    for (size_t i = 0; i < paths.size(); i++) {
+        Path64 path;
+        for (size_t j = 0; j < paths[i].size(); j++) {
+            std::pair<double, double> pt = paths[i][j];
+            path.push_back(Point64(long(pt.first * scaleFactor), long(pt.second * scaleFactor)));
+        }
+        converted.push_back(SimplifyPath(path, FINISHING_CLEAN_PATH_TOLERANCE, false));
+    }
+    Paths64 inputPaths;
+    DeduplicatePaths(converted, inputPaths);
+    ConnectPaths(inputPaths, inputPaths);
+    inputPaths = Union(inputPaths, FillRule::EvenOdd);
+    ApplyStockToLeave(inputPaths);
+
+    //*************************
+    // convert stock paths
+    //*************************
+    for (size_t i = 0; i < stockPaths.size(); i++) {
+        Path64 path;
+        for (size_t j = 0; j < stockPaths[i].size(); j++) {
+            std::pair<double, double> pt = stockPaths[i][j];
+            path.push_back(Point64(long(pt.first * scaleFactor), long(pt.second * scaleFactor)));
+        }
+        stockInputPaths.push_back(path);
+    }
+
+    // Convert cleared area
+    Paths64 initialClearedPaths;
+    for (size_t i = 0; i < clearedPaths.size(); i++) {
+        Path64 p;
+        for (size_t j = 0; j < clearedPaths[i].size(); j++) {
+            long x = long(clearedPaths[i][j].first * scaleFactor);
+            long y = long(clearedPaths[i][j].second * scaleFactor);
+            p.push_back({x, y});
+        }
+        initialClearedPaths.push_back(p);
+    }
+    initialClearedPaths = Union(initialClearedPaths, FillRule::EvenOdd);
+
+    stockInputPaths = Union(stockInputPaths, FillRule::EvenOdd);
+
+    // Handle different clearing modes (inside/outside, clearing/profiling) and invoke the core
+    // adaptive algorithm
+    // 1) If outer clearing: add stock path to inputs
+    // 2) Fix input path orientation
+    // 3) Set Z=1 on all input paths to tag them as needing a finishing pass
+    // 4) Turn profiles into areas; mark new paths as unfinished (Z=0) and then union
+    // 5) If going outside the stock is allowed, add regionOutsideStock to both inputPaths and
+    // 6) Compute toolBounds = offset(input paths, -(toolRadius + finishingThickness)).
+    // 7) Loop over connected components using nesting level.
+    // 8) finishingPass = offset(currentTBP, finishingThickness), filtered for paths with Z=1
+    // 9) Compute bounds = offset(currentTBP, toolRadius)
+    // 10) Run core algorithm on (bounds, toolBounds, finishingPass, clearedArea)
+
+    // 1) If outer clearing: add stock path to inputs
+    if (opType == OperationType::otClearingOutside) {
+        for (const Path64& p : stockInputPaths) {
+            inputPaths.push_back(p);
+        }
+    }
+
+    // 2) Fix input path orientation
+    for (Path64& inputPath : inputPaths) {
+        // nesting count includes self, so odd is positive orientation
+        int nesting = getPathNestingLevel(inputPath, inputPaths);
+        if ((nesting % 2 == 1) ^ IsPositive(inputPath)) {
+            std::reverse(inputPath.begin(), inputPath.end());
+        }
+    }
+
+    // 3) Set Z=1 on all input paths to tag them as needing a finishing pass
+    //
+    // When finishing passes are eventually generated, they will be created only for edges with
+    // z=1 on both end vertices. This is a little bit imprecise -- ideally the segments themselves
+    // would be tagged instead of their end vertices, but clipper doesn't support that feature
+    // natively. From what I've seen this is good enough in practice, but if it becomes problematic
+    // we can try to leverage vertex z-tagging to create a more complicated system for indirectly
+    // tagging edges.
+    for (Path64& inputPath : inputPaths) {
+        for (Point64& p : inputPath) {
+            p.z = 1;
+        }
+    }
+    svgInfo.step3Paths = inputPaths;
+
+    // 4) Turn profiles into areas; mark new paths as unfinished (Z=0) and then union
+    //
+    // Adaptive "profiling" clears a small area offset from the input edges, but since the goal of
+    // the operation is profiling, rather than area clearing, only the input edge needs to be
+    // finished. The far sides of those areas do not require a finishing pass
+    if (opType == OperationType::otProfilingOutside || opType == OperationType::otProfilingInside) {
+        // offset by an extra finishPassOffsetScaled to compensate for undoing that later
+        long offset = 2 * (toolRadiusScaled + helixRampMaxRadiusScaled + finishPassOffsetScaled)
+            + MIN_STEP_CLIPPER;
+        if (opType == OperationType::otProfilingInside) {
+            offset = -offset;
+        }
+
+        Paths64 fullPaths;
+
+        for (Path64& inputPath : inputPaths) {
+            Paths64 offsetPaths = OffsetPath(inputPath, offset);
+
+            if (IsPositive(inputPath) ^ (offset > 0)) {
+                std::reverse(inputPath.begin(), inputPath.end());
+            }
+            Paths64 clips = {inputPath};
+            for (Path64& offsetPath : offsetPaths) {
+                for (Point64& p : offsetPath) {
+                    p.z = 0;
+                }
+                if (IsPositive(offsetPath) ^ (offset < 0)) {
+                    std::reverse(offsetPath.begin(), offsetPath.end());
+                }
+                clips.push_back(offsetPath);
+            }
+            fullPaths = Union(fullPaths, clips, FillRule::EvenOdd);
+        }
+
+        inputPaths = fullPaths;
+        svgInfo.step4Paths = fullPaths;
+    }
+    else {
+        svgInfo.step4Paths = inputPaths;  // No change for non-profiling operations
+    }
+
+    // 5) If going outside the stock is allowed, add regionOutsideStock to both inputPaths and
+    // clearedArea. Use Z=0 to mark the stock boundary as not needing to be finished
+    //
+    // We are working towards generating the toolBoundsPath -- the region in which the tool center
+    // is allowed to be. So far we have the basis for allowing the tool within the raw input
+    // regions. In this step, if going outside the stock is allowed, we add a boundary region
+    // outside the stock to the inputs so the tool will be allowed there too.
+    //
+    // All new paths created in this process have vertices tagged with Z=0 to prevent them from
+    // receiving finishing passes. Also, the new regions are added to the representation of
+    // already-cleared area so the algorithm knows that the tool *can* go there but does not need
+    // to.
+    if (!forceInsideOut) {
+
+        // 5a) Shrink the stock boundary to ensure overlap with input paths that hit the boundary
+        Paths64 stockRev = OffsetPaths(stockInputPaths, -2);
+        for (Path64& p : stockRev) {
+            std::reverse(p.begin(), p.end());
+        }
+        svgInfo.step5a_stockRev = stockRev;
+
+        // 5b) Create outside-of-stock region
+        double overshootDistance = 4 * toolRadiusScaled + stockToLeave * scaleFactor;
+        Paths64 outsideOfStock
+            = OffsetPaths(stockInputPaths, overshootDistance, EndType::Polygon, JoinType::Square);
+        svgInfo.step5b_outsideOfStock = outsideOfStock;
+
+        // 5c) Union input paths with stock regions
+        Clipper64 clip;
+        clip.AddSubject(inputPaths);
+        clip.AddClip(stockRev);
+        clip.AddClip(outsideOfStock);
+
+        // Z callback: output Z=1 if both vertices of either input edge have Z=1.
+        // This callback will be invoked on new vertices created while unioning areas (i.e.
+        // intersections between segments)
+        clip.SetZCallback([](const Point64& e1bot,
+                             const Point64& e1top,
+                             const Point64& e2bot,
+                             const Point64& e2top,
+                             Point64& pt) {
+            bool edge1HasZ1 = (e1bot.z == 1 && e1top.z == 1);
+            bool edge2HasZ1 = (e2bot.z == 1 && e2top.z == 1);
+            pt.z = (edge1HasZ1 || edge2HasZ1) ? 1 : 0;
+        });
+
+        clip.Execute(ClipType::Union, FillRule::EvenOdd, inputPaths);
+        svgInfo.step5c_inputPathsUnion = inputPaths;
+
+        // 5d) Update cleared area
+        outsideOfStock
+            = OffsetPaths(stockInputPaths, 100 * toolRadiusScaled, EndType::Polygon, JoinType::Square);
+
+        clip.Clear();
+        clip.AddSubject(initialClearedPaths);
+        clip.AddClip(stockRev);
+        clip.AddClip(outsideOfStock);
+        clip.Execute(ClipType::Union, FillRule::EvenOdd, initialClearedPaths);
+        svgInfo.step5d_clearedArea = initialClearedPaths;
+    }
+
+    // 5e) Use initialClearedPaths to zero out Z-values for parts of the input paths that do not
+    // need to be finished. This was added after the fact and I probably ought to make it a
+    // high-level step of its own, but I didn't want to renumber everything.
+    //
+    // So far, "input" paths are tagged as needing to be finished if the user input them, but not if
+    // they are generated to allow tool movement outside the stock or if they are generated as the
+    // boundary region of a path to be profiled. However, in addition to these exceptions, some
+    // (complete or incomplete) sections of user-specified input paths also do not require finishing
+    // passes because they protrude into regions that are already clear. For example, if the user
+    // runs adaptive on the same face twice, first with a large tool and then again with a small
+    // tool (with rest machining enabled), much of the boundary of the small-tool adaptive operation
+    // may already be cleared, and does not require a finishing pass. Only the input boundaries that
+    // are actually cut in the current operation require a finishing pass. (If the user wants a
+    // full-boundary finishing pass with the small tool in this scenario, they should leave some
+    // stock uncut at the boundary of the large-tool pass.)
+    //
+    // This computation is done by computing the initial non-cleared area and intersecting it with
+    // the input path boundary. The portions of the boundary present in this intersection need to be
+    // finished; the rest do not.
+    //
+    // Unfortunately, Clipper does not natively support this sort of "update z if in intersection"
+    // operation. In order build it out of clipper primitives, we start by creating a copy of the
+    // input path with z-values corresponding to the index/position in the original input. This
+    // enables us to keep track of which vertex is which after taking the intersection. Then create
+    // the updated version of the path by simultaneously iterating through the original input path
+    // and the intersection result and re-assembling the input boundary path with appropriately
+    // (z=0/z=1) tagged vertices to specify if they require a finishing pass.
+    //
+    // There is some subtlety to this tracking+reassembly process because new vertices may be
+    // generated by the intersection operation, subdividing input edges one or more times. These
+    // vertices are assigned new z-values that uniquely identify them, but these z-values do not
+    // correspond to the index of any vertex in the initial path. For these newly generated points,
+    // we separately track their position along the boundary (represented as a floating point number
+    // interpolating the positions of the vertices of their parent edges). We also check if the
+    // parent edge needs to be finished (at least as understood prior to this computation). If so,
+    // we also tag this splitting vertex as needing to be finished to preserve that property when
+    // the edge is split.
+    //
+    // During path reassembly, information about new/split-edge vertices needs to be looked up by a
+    // different process than original vertices, but all of the same information (position/order on
+    // the path, potentially requires finishing) is present, so after the information lookup is
+    // complete they can be handled the same way as original vertices.
+    {
+        // Compute noncleared area = stock - cleared
+        Clipper64 clipDiff;
+        clipDiff.AddSubject(stockInputPaths);
+        clipDiff.AddClip(initialClearedPaths);
+        Paths64 nonclearedPaths;
+        clipDiff.Execute(ClipType::Difference, FillRule::EvenOdd, nonclearedPaths);
+
+        Paths64 updatedPaths;
+        for (const auto& path : inputPaths) {
+            // Create a copy of the path with z value specifying the index. Points are initialized
+            // with z=0 by default, so to make uninitialized-z bugs clear we skip z=0 and set z =
+            // index + 1
+            Path64 indexedPath;
+            for (size_t i = 0; i < path.size(); i++) {
+                indexedPath.emplace_back(path[i].x, path[i].y, i + 1);
+            }
+            // Explicitly close the path, before doing a boolean operation on it as an open (well,
+            // "not implicitly closed") path. Unfortunately clipper treats points as interchangeable
+            // if they have equal x and y even if z is different, so this end vertex also shares the
+            // start vertex's z-value.
+            indexedPath.push_back(indexedPath[0]);
+
+            // Prepare structures to store information about newly generated/edge-splitting points
+            const int firstNewZ = static_cast<int>(path.size()) + 2;
+            int nextNewZ = firstNewZ;
+            std::map<int, double> newZPosition;
+            std::map<int, int64_t> newZNeedsFinishing;
+
+            // Create a new clipper object to avoid overwriting the z callback of the main one
+            Clipper64 clip2;
+            clip2.SetZCallback([&nextNewZ, &newZPosition, &newZNeedsFinishing, &path](
+                                   const Point64& e1bot,
+                                   const Point64& e1top,
+                                   const Point64& e2bot,
+                                   const Point64& e2top,
+                                   Point64& pt
+                               ) {
+                (void)e2bot;
+                (void)e2top;
+                // If the split-edge point is actuall at an edge then we have no need for a new
+                // z-value. Otherwise, generate a new z value
+                if (pt.x == e1bot.x && pt.y == e1bot.y) {
+                    pt.z = e1bot.z;
+                    return;
+                }
+                if (pt.x == e1top.x && pt.y == e1top.y) {
+                    pt.z = e1top.z;
+                    return;
+                }
+                pt.z = nextNewZ++;
+
+                // Compute the position of the new point by interpolating the z-values of its input
+                // parent edge (e1 is the parent edge of the subject/input path; e2 comes from the
+                // clipping/cleared area path)
+
+                // Compute distance from e1bot to e1top
+                double dx_total = e1top.x - e1bot.x;
+                double dy_total = e1top.y - e1bot.y;
+                double dist_total = sqrt(dx_total * dx_total + dy_total * dy_total);
+
+                // Compute distance from e1bot to pt
+                double dx_pt = pt.x - e1bot.x;
+                double dy_pt = pt.y - e1bot.y;
+                double dist_pt = sqrt(dx_pt * dx_pt + dy_pt * dy_pt);
+
+                // Compute interpolated position Z value. In most cases edges are z=n and z=n+1, and
+                // we do a simple interpolation. However, the final edge connects z=path.size() to
+                // z=1, and that interpolation result does not correctly specify the position of the
+                // new point. Instead, we detect that case and interpolate between path.size() and
+                // path.size() + 1.
+                double e1bot_effective = (static_cast<std::size_t>(e1bot.z) == 1
+                                          && static_cast<std::size_t>(e1top.z) == path.size())
+                    ? static_cast<double>((path.size() + 1))
+                    : static_cast<double>(e1bot.z);
+                double e1top_effective = (e1top.z == 1
+                                          && static_cast<std::size_t>(e1bot.z) == path.size())
+                    ? (path.size() + 1)
+                    : static_cast<double>(e1top.z);
+                double interp = dist_pt / dist_total;
+                double interpZ = e1bot_effective + interp * (e1top_effective - e1bot_effective);
+
+                // Update data structures for the new point
+                newZPosition[pt.z] = interpZ;
+
+                // I'm pretty sure e1bot and e1top are always original vertices, but just in case
+                // we can handle the alternative possibility
+                int64_t e1bot_finishing = (e1bot.z >= 1
+                                           && static_cast<std::size_t>(e1bot.z) <= path.size())
+                    ? path[e1bot.z - 1].z
+                    : newZNeedsFinishing[static_cast<int>(e1bot.z)];
+                int64_t e1top_finishing = (e1top.z >= 1
+                                           && static_cast<std::size_t>(e1top.z) <= path.size())
+                    ? path[e1top.z - 1].z
+                    : newZNeedsFinishing[static_cast<int>(e1top.z)];
+                newZNeedsFinishing[pt.z] = e1bot_finishing && e1top_finishing;
+            });
+
+            // Intersect the input boundary (i.e. open path intersection) with the noncleared area
+            clip2.AddOpenSubject({indexedPath});
+            clip2.AddClip(nonclearedPaths);
+            Paths64 unusedClosedPaths, nonclearedInputs;
+            clip2.Execute(ClipType::Intersection, FillRule::EvenOdd, unusedClosedPaths, nonclearedInputs);
+
+            // Prepare for the final reassembly process by collecting all points from the
+            // intersection result and filtering out duplicates. Note that the start/end point is an
+            // expected duplicate, but other points may appear twice if they are present in both
+            // indexedPath and nonclearedPaths.
+            std::vector<Point64> nonclearedPoints;
+            std::set<int64_t> seenZ;
+            for (const auto& nonclearedPath : nonclearedInputs) {
+                for (const auto& pt : nonclearedPath) {
+                    if (seenZ.insert(pt.z).second) {
+                        nonclearedPoints.push_back(pt);
+                    }
+                }
+            }
+            indexedPath.pop_back();  // remove duplicate start point from the input
+
+            // Further prepare for reassembly by sorting the collected points by their position
+            // (z-value for original points, newZPosition for new points). This allows us to
+            // reassemble with a single pass, simultaneously iterating through both the original
+            // input points and the intersection results in order of increasing position.
+            std::sort(
+                nonclearedPoints.begin(),
+                nonclearedPoints.end(),
+                [&newZPosition, &firstNewZ](const Point64& p1, const Point64& p2) {
+                    double val1 = (p1.z >= firstNewZ) ? newZPosition.at(p1.z) : (double)p1.z;
+                    double val2 = (p2.z >= firstNewZ) ? newZPosition.at(p2.z) : (double)p2.z;
+                    return val1 < val2;
+                }
+            );
+
+            // Reassemble the updated input path with new z-values.
+            //
+            // Case 1: Points present in the original input and not the intersection appear in
+            // cleared area and do not require finishing (set z=0).
+            //
+            // Case 2: Points present in the intersection and not the original input are
+            // generated/edge-splitting points and need to be added. They appear in the non-cleared
+            // area, so they should be finished if their parent edge wanted finishing (i.e. use the
+            // value in newZNeedsFinishing).
+            //
+            // Case 3: Points present in both appear in the non-cleared area, so they should be
+            // finished if they are already tagged for finishing (i.e. keep the original z-value
+            // from the input).
+            Path64 updatedPath;
+            auto nonclearedIt = nonclearedPoints.begin();
+            auto indexedIt = indexedPath.begin();
+
+            while (indexedIt != indexedPath.end() || nonclearedIt != nonclearedPoints.end()) {
+                // Get position of next noncleared point (if any remain)
+                double nextNonclearedPos = (nonclearedIt != nonclearedPoints.end())
+                    ? ((nonclearedIt->z >= firstNewZ) ? newZPosition.at(nonclearedIt->z)
+                                                      : static_cast<double>(nonclearedIt->z))
+                    : std::numeric_limits<double>::max();
+
+                // Get position of next indexed path point (if any)
+                double nextPathPos = (indexedIt != indexedPath.end())
+                    ? static_cast<double>(indexedIt->z)
+                    : std::numeric_limits<double>::max();
+
+                if (nextPathPos < nextNonclearedPos) {
+                    // Case 1: original point is not in the noncleared region
+                    Point64 newPt = path[indexedIt->z - 1];
+                    newPt.z = 0;
+                    updatedPath.push_back(newPt);
+                    indexedIt++;
+                }
+                else if (nextNonclearedPos < nextPathPos) {
+                    // Case 2: newly generated/split-edge point in the noncleared region
+                    Point64 newPt = *nonclearedIt;
+                    newPt.z = newZNeedsFinishing.at(newPt.z);
+                    updatedPath.push_back(newPt);
+                    nonclearedIt++;
+                }
+                else {
+                    // Case 3: the same point is present in both lists
+                    Point64 newPt = path[indexedIt->z - 1];
+                    updatedPath.push_back(newPt);
+                    indexedIt++;
+                    nonclearedIt++;
+                }
+            }
+
+            updatedPaths.push_back(updatedPath);
+        }
+
+        inputPaths = updatedPaths;
+        svgInfo.step5e_inputPaths = inputPaths;
+    }
+
+    // 6) Compute toolBounds = offset(input paths, -(toolRadius + finishingThickness)).
+    //
+    // This represents the locations the tool center is allowed to be during the main adatpive
+    // pass, prior to applying finishing profiling.
+
+    // Offset using a Z callback to preserve Z=1 marking
+    // Note that PreserveCollinear must be set of ClipperOffset (it is already set by default on
+    // Clipper64) to avoid accidentally optimizing out collinear points with differing z-values
+    ClipperOffset clipof(2.0, 0.25);
+    clipof.PreserveCollinear(true);
+    clipof.AddPaths(inputPaths, JoinType::Round, EndType::Polygon);
+
+    // Z callback: output Z=1 if both vertices of either input edge have Z=1
+    clipof.SetZCallback([](const Point64& e1bot,
+                           const Point64& e1top,
+                           const Point64& e2bot,
+                           const Point64& e2top,
+                           Point64& pt) {
+        // Check if both vertices of edge 1 have Z=1
+        bool edge1HasZ1 = (e1bot.z == 1 && e1top.z == 1);
+        // Check if both vertices of edge 2 have Z=1
+        bool edge2HasZ1 = (e2bot.z == 1 && e2top.z == 1);
+        // Set output Z=1 if either edge has both vertices with Z=1
+        pt.z = (edge1HasZ1 || edge2HasZ1) ? 1 : 0;
+    });
+
+    Paths64 toolBounds;
+    clipof.Execute(-(toolRadiusScaled + finishPassOffsetScaled), toolBounds);
+
+    // 7) Loop over connected components of toolBounds
+    //
+    // The main adaptive algorithm (ProcessPolyNode) is run on one connected component at a time
+    // to facilitate considering a helix-down entrance exclusively for the initial engagement of
+    // each component and using entrances from the cleared area for all subsequent reengagements.
+    //
+    // Note that connectivity here is determined based on the toolBounds representation, which
+    // indicates where the tool center is allowed to be. If two regions are connected only by
+    // narrow channels that do not fit the tool, they will be split up for independent processing
+    // here. This guarantees that the region provided to ProcessPolyNode can be fully cleared by
+    // repeated reengagement from the cleared area after the initial entrance (which may require
+    // helixing down).
+    //
+    // When we loop over toolBounds, we look for outer boundaries only. When we find one, we also
+    // accumulate all top-level holes inside of them. The boundary path and immediate hole paths are
+    // processed together. Any further-nested paths (i.e. appearing inside a hole) will be processed
+    // in a separate iteration of the loop.
+    for (const auto& current : toolBounds) {
+        // Nesting counts itself and the number of polygons containing it, so nesting % 2 == 1
+        // specifies exterior boundaries and nesting % 2 == 0 specifies holes
+        int nesting = getPathNestingLevel(current, toolBounds);
+        if (nesting % 2 != 0) {
+            // current is an exterior boundary; now find all the holes directly inside it
+            Paths64 currentTBP;
+            currentTBP.push_back(current);
+
+            for (size_t iother = 0; iother < toolBounds.size(); iother++) {
+                const auto& other = toolBounds[iother];
+
+                if (PointInPolygon(other.front(), current) != PointInPolygonResult::IsOutside) {
+                    if (getPathNestingLevel(other, toolBounds) == nesting + 1) {
+                        currentTBP.push_back(other);
+                    }
+                }
+            }
+
+            // 8) finishingPass = offset(currentTBP, finishingThickness)
+            //
+            // Now that we have currentTBP representing where the tool center may be while during
+            // the main clearing operation, we need to reconstruct the required finishing passes for
+            // that region.
+            //
+            // Note that it is
+            // important that we offset the input inward to create the TBP and then offset part of
+            // the way back outwards from the TBP to create the finishing pass, and that we do not
+            // directly compute the finishing pass from the input by only offsetting inwards. If the
+            // input has narrow channels that are just wide enough to fit the tool for a finishing
+            // pass, those regions will not be wide enough for interior clearing. If we actually
+            // executed this "finishing" pass, the tool would be slotting when it entered that
+            // region. By instead constructing our finising pass by offsetting outward from the TBP,
+            // we guarantee that all points on the finishing pass represent a small stepover cut
+            // from already-cleared area. Thin channels that just barely/exactly fit the tool will
+            // not be cut, but that is a reality of an adaptive cutting process -- such regions must
+            // be cut by a slotting operation instead.
+            clipof.Clear();
+            clipof.AddPaths(currentTBP, JoinType::Round, EndType::Polygon);
+
+            Paths64 finishingPass;
+            clipof.Execute(finishPassOffsetScaled, finishingPass);
+
+            // 9) Compute bounds = offset(currentTBP, toolRadius)
+            //
+            // These paths represent the region that will actually be cleared by the interior
+            // clearing process. They do not include the region cleared by the finishing pass.
+            //
+            // When the interior clearing process completes, we will assert that this region is
+            // fully cleared. In order to make the numerics work correctly on this check, we
+            // actually need this region to be *slightly* smaller than its ideal/nominal size.
+            // Specifically, each offset operation we perform can produce up to sqrt(2) units of
+            // error. (This is a necessary result of working on an integer grid because there must
+            // be an orientation for input segments where a tiny perturbation in the input
+            // orientation (which can always be achieved, even on an integer grid) changes the
+            // output location. This is an output change of 1 for an input change of epsilon, but
+            // the non-dicritized output would only have changed by epsilon. Therefore, offset
+            // operations must have potential to accumulate error of up to sqrt(2) units per offset
+            // operation). We perform 2 offset operations to produce this path (input -> TBP ->
+            // BP), and we will do 1 more when computing the cleared area. So when computing BP, we
+            // leave a buffer of 3 sqrt(2) units to ensure it will be seen as fully cleared when
+            // checking a correct interior clearing pass. This process is a bit finicky -- take
+            // great care if you modify it!
+            Paths64 boundPath
+                = OffsetPaths(currentTBP, toolRadiusScaled - ceil(3 * std::numbers::sqrt2));
+
+            // Skip path generation if bounds are fully cleared
+            //
+            // Note: should we also be checking that finishing passes (if any are required) are
+            // also clear? I'd think so, but I'm just documenting now and not going to change it.
+            // If I were to implement that, I'd do subtract(offset(finishing, toolRadius), cleared)
+            // and if the result contains any z=1 segments then there is finishing work left to do.
+            // I don't know if ProcessPolyNode is well equipped to handle a fully pre-cleared
+            // interior region with only finishing work to do; probably it has never been tested and
+            // it is not!
+            {
+                Paths64 boundsToClear = Difference(boundPath, initialClearedPaths, FillRule::EvenOdd);
+                if (!boundsToClear.size()) {
+                    continue;
+                }
+            }
+
+            svgInfo.allToolBoundPaths.push_back(currentTBP);
+            svgInfo.allFinishingPaths.push_back(finishingPass);
+
+            // 10) Run core algorithm on (bounds, toolBounds, finishingPass, clearedArea)
+            ProcessPolyNode(boundPath, currentTBP, finishingPass, initialClearedPaths, svgInfo);
+        }
+    }
+
+#ifdef DEBUG_SVG
+    writePreprocessingSVG(svgInfo);
+#else
+    UNUSED(svgInfo);
+#endif
+
+    return results;
+}
+
+bool Adaptive2d::FindEntryPoint(
+    TPaths& progressPaths,
+    const Paths64& toolBoundPaths,
+    const Paths64& boundPaths,
+    ClearedArea& clearedArea /*output-initial cleared area by helix*/,
+    Point64& entryPoint /*output*/,
+    Point64& toolPos,
+    PointD& toolDir,
+    long& helixRadiusScaled,
+    AdaptiveOutput& adaptiveOutput
+)
+{
+    Paths64 incOffset;
+    Paths64 lastValidOffset;
+    bool found = false;
+    Paths64 clearedPaths;
+
+    Paths64 checkPaths = Difference(toolBoundPaths, clearedArea.GetCleared(), FillRule::EvenOdd);
+
+    for (int iter = 0; iter < 10; iter++) {
+        double step = MIN_STEP_CLIPPER;
+        double currentDelta = -1;
+        incOffset = OffsetPaths(checkPaths, currentDelta, EndType::Polygon, JoinType::Square);
+        while (!incOffset.empty()) {
+            incOffset = OffsetPaths(checkPaths, currentDelta, EndType::Polygon, JoinType::Square);
+            if (!incOffset.empty()) {
+                lastValidOffset = incOffset;
+            }
+            currentDelta -= step;
+        }
+        for (size_t i = 0; i < lastValidOffset.size(); i++) {
+            if (!lastValidOffset[i].empty()) {
+                entryPoint = Compute2DPolygonCentroid(lastValidOffset[i]);
+                found = true;
+                break;
+            }
+        }
+        // check if the start point is in any of the holes
+        // this may happen in case when toolBoundPaths are symmetric (boundary + holes)
+        // we need to break simetry and try again
+        for (size_t j = 0; j < checkPaths.size(); j++) {
+            PointInPolygonResult pip = PointInPolygon(entryPoint, checkPaths[j]);
+            if ((j == 0 && pip == PointInPolygonResult::IsOutside)
+                || (j > 0 && pip != PointInPolygonResult::IsOutside)) {
+                found = false;
+                break;
+            }
+        }
+        // check if helix fits
+        const auto checkHelixFit = [&](long testHelixRadiusScaled) {
+            Path64 p1;
+            p1.push_back(entryPoint);
+            clearedPaths
+                = OffsetPath(p1, (double)(testHelixRadiusScaled + toolRadiusScaled), EndType::Round);
+            clearedPaths = SimplifyPaths(clearedPaths, CLEAN_POLYGONS_TOLERANCE);
+            // we got first cleared area - check if it is crossing boundary
+            Paths64 crossing = Difference(clearedPaths, boundPaths, FillRule::EvenOdd);
+
+            return crossing.empty();
+        };
+
+        if (found) {
+            // check that helix fits, and make initial polygon cleared by helix ramp
+            if (!checkHelixFit(helixRampMinRadiusScaled)) {
+                // min-size helix does not fit
+                found = false;
+            }
+            else {
+                // find the largest helix that fits
+                // minSize = largest known fit; maxSize = largest possible fit
+                long minSize = helixRampMinRadiusScaled;
+                long maxSize = helixRampMaxRadiusScaled;
+                while (minSize < maxSize) {
+                    long testSize = (minSize + maxSize + 1) / 2;  // always testSize > minSize
+                    if (checkHelixFit(testSize)) {
+                        minSize = testSize;
+                    }
+                    else {
+                        maxSize = testSize - 1;  // always maxSize >= minSize
+                    }
+                }
+                helixRadiusScaled = minSize;
+                checkHelixFit(helixRadiusScaled);  // set clearedPaths for final size
+                clearedArea.AddClearedPaths(clearedPaths);
+            }
+        }
+
+        if (!found) {  // break simetry and try again
+            Rect64 bounds = GetBounds(checkPaths);
+            Path64 rect;
+            rect.push_back(Point64(bounds.left, bounds.bottom));
+            rect.push_back(Point64(bounds.left, (bounds.top + bounds.bottom) / 2));
+            rect.push_back(Point64((bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2));
+            rect.push_back(Point64((bounds.left + bounds.right) / 2, bounds.bottom));
+            checkPaths = Intersect(Paths64 {rect}, checkPaths, FillRule::EvenOdd);
+        }
+        if (found) {
+            break;
+        }
+    }
+
+    if (!found) {
+        adaptiveOutput.StartPointNotFound = true;
+        cerr << "Start point not found!" << endl;
+    }
+    if (found) {
+        // visualize/progress for helix
+        Path64 hp;
+        hp.push_back(entryPoint);
+        Paths64 hps = OffsetPath(hp, helixRadiusScaled, EndType::Round);
+        AddPathsToProgress(progressPaths, hps);
+
+        toolPos = Point64(entryPoint.x, entryPoint.y - helixRadiusScaled);
+        toolDir = PointD(1.0, 0.0);
+    }
+    return found;
+}
+
+//************************************************************
+//  IsClearPath - returns true if path is clear from obstacles
+//***********************************************************
+bool Adaptive2d::IsClearPath(const Path64& tp, ClearedArea& cleared, double safetyClearance)
+{
+    Perf_IsClearPath.Start();
+    Paths64 toolShape = OffsetPath(tp, toolRadiusScaled + safetyClearance, EndType::Round);
+    Paths64 crossing = Difference(toolShape, cleared.GetCleared(), FillRule::EvenOdd);
+    double collisionArea = 0;
+    for (auto& p : crossing) {
+        collisionArea += Area(p);
+    }
+    Perf_IsClearPath.Stop();
+    return collisionArea < 1.0;
+}
+
+bool Adaptive2d::IsAllowedToCutTrough(
+    const Point64& p1,
+    const Point64& p2,
+    ClearedArea& cleared,
+    const Paths64& toolBoundPaths,
+    double areaFactor,
+    bool skipBoundsCheck
+)
+{
+    Perf_IsAllowedToCutTrough.Start();
+
+    if (!skipBoundsCheck && !IsPointWithinCutRegion(toolBoundPaths, p2)) {
+        // last point outside boundary - its not clear to cut
+        Perf_IsAllowedToCutTrough.Stop();
+        return false;
+    }
+    else if (!skipBoundsCheck && !IsPointWithinCutRegion(toolBoundPaths, p1)) {
+        // first point outside boundary - its not clear to cut
+        Perf_IsAllowedToCutTrough.Stop();
+        return false;
+    }
+    else {
+        double distance = sqrt(DistanceSqrd(p1, p2));
+        double stepSize = min(0.5 * stepOverScaled, 8 * MIN_STEP_CLIPPER);
+        if (distance < stepSize / 2) {  // not significant cut
+            Perf_IsAllowedToCutTrough.Stop();
+            return true;
+        }
+        if (distance < stepSize) {  // adjust for numeric instability with small distances
+            areaFactor *= 2;
+        }
+
+        Point64 toolPos1 = p1;
+        long steps = long(distance / stepSize) + 1;
+        stepSize = distance / steps;
+        for (long i = 1; i <= steps; i++) {
+            double p = double(i) / steps;
+            Point64 toolPos2(long(p1.x + double(p2.x - p1.x) * p), long(p1.y + double(p2.y - p1.y) * p));
+            double area = CalcCutArea(toolPos1, toolPos2, cleared).first;
+            // if we are cutting above optimal -> not clear to cut
+            if (area > areaFactor * stepSize * optimalCutAreaPD) {
+                Perf_IsAllowedToCutTrough.Stop();
+                return false;
+            }
+            // if tool is outside boundary -> its not clear to cut
+            if (!skipBoundsCheck && !IsPointWithinCutRegion(toolBoundPaths, toolPos2)) {
+                Perf_IsAllowedToCutTrough.Stop();
+                return false;
+            }
+            toolPos1 = toolPos2;
+        }
+    }
+    Perf_IsAllowedToCutTrough.Stop();
+    return true;
+}
+
+bool Adaptive2d::ResolveLinkPath(
+    const Point64& startPoint,
+    const Point64& endPoint,
+    ClearedArea& clearedArea,
+    Path64& output
+)
+{
+    // Future work: reimplement this function with a modified version of the
+    // algorithm from https://annas-archive.li/scidb/10.1002/net.3230140304/
+    // 1) offset cleared area by tool radius, to effectively reduce the tool to a point
+    // 2) actually further offset by whatever distance we want G0 to be from stock
+    // 3) if start/end are outside that area, generate straight-line paths to them
+    // 4) perform delaunay triangulation with clipper 2 (needs upgraded clipper!)
+    // 5) do shortest path search along the triangulation from start to end,
+    // producing a triangle strip (exact details tbd)
+    // 6) finish the shortest path algorithm as specified in the paper
+    // The result is O(n log n) shortest path (up to selection of the
+    // appropriate triangle strip), which should be an improvement in both run
+    // time and result over our current algorithm
+
+    vector<pair<Point64, Point64>> queue;
+    queue.emplace_back(startPoint, endPoint);
+    Path64 checkPath;
+    double totalLength = 0;
+    double directDistance = sqrt(DistanceSqrd(startPoint, endPoint));
+    Paths64 linkPaths;
+
+    double scanStep = 2 * MIN_STEP_CLIPPER;
+    if (scanStep > scaleFactor * 0.1) {
+        scanStep = scaleFactor * 0.1;
+    }
+    if (scanStep < scaleFactor * 0.01) {
+        scanStep = scaleFactor * 0.01;
+    }
+    long limit = 10000;
+
+    double clearance = stepOverScaled;
+    double offClearance = 2 * stepOverScaled;
+    if (offClearance > directDistance / 2) {
+        offClearance = directDistance / 2;
+        clearance = 0;
+    }
+
+    long cnt = 0;
+
+    // to hold CLP results
+    Point64 clp;
+    size_t pindex;
+    size_t sindex;
+    double par;
+
+    // put a time limit on the resolving the link path
+    clock_t time_limit = (clock_t)(max(keepToolDownDistRatio, 3.0) * CLOCKS_PER_SEC / 6);
+
+    clock_t time_out = clock() + time_limit;
+
+    while (!queue.empty()) {
+        if (stopProcessing) {
+            return false;
+        }
+        if (clock() > time_out) {
+            cout << "Unable to resolve tool down linking path (limit reached)." << endl;
+            return false;
+        }
+
+        cnt++;
+        if (cnt > limit) {
+            cout << "Unable to resolve tool down linking path @(" << endPoint.x / scaleFactor << ","
+                 << endPoint.y / scaleFactor << ") (" << limit << " points limit reached)." << endl;
+            return false;
+        }
+        pair<Point64, Point64> pointPair = queue.back();
+        queue.pop_back();
+
+        // check for self intersections - if found discard the link path
+        for (size_t i = 0; i < linkPaths.size(); i++) {
+            if (linkPaths[i].front() != pointPair.first && linkPaths[i].back() != pointPair.first
+                && linkPaths[i].front() != pointPair.second && linkPaths[i].back() != pointPair.second
+                && IntersectionPoint(
+                    linkPaths[i].front(),
+                    linkPaths[i].back(),
+                    pointPair.first,
+                    pointPair.second,
+                    clp
+                )) {
+                cout << "Unable to resolve tool down linking path (self-intersects)." << endl;
+                return false;
+            }
+        }
+
+        PointD direction = DirectionV(pointPair.first, pointPair.second);
+        checkPath.clear();
+        if (pointPair.first == startPoint) {
+            checkPath.push_back(Point64(
+                pointPair.first.x + offClearance * direction.x,
+                pointPair.first.y + offClearance * direction.y
+            ));
+        }
+        else {
+            checkPath.push_back(pointPair.first);
+        }
+        if (pointPair.second == endPoint) {
+            checkPath.push_back(Point64(
+                pointPair.second.x - offClearance * direction.x,
+                pointPair.second.y - offClearance * direction.y
+            ));
+        }
+        else {
+            checkPath.push_back(pointPair.second);
+        }
+
+        if (IsClearPath(checkPath, clearedArea, clearance)) {
+            totalLength += sqrt(DistanceSqrd(pointPair.first, pointPair.second));
+            if (totalLength > keepToolDownDistRatio * directDistance) {
+                return false;
+            }
+            Path64 link;
+            link.push_back(pointPair.first);
+            link.push_back(pointPair.second);
+            linkPaths.push_back(link);
+        }
+        else {
+            if (sqrt(DistanceSqrd(pointPair.first, pointPair.second)) < 4) {
+                // segment became too short but still not clear
+                return false;
+            }
+            PointD pDir(-direction.y, direction.x);
+            // find mid point
+            Point64 midPoint(
+                0.5 * double(pointPair.first.x + pointPair.second.x),
+                0.5 * double(pointPair.first.y + pointPair.second.y)
+            );
+            for (long i = 1;; i++) {
+                if (stopProcessing) {
+                    return false;
+                }
+                double offset = i * scanStep;
+                Point64 checkPoint1(midPoint.x + offset * pDir.x, midPoint.y + offset * pDir.y);
+                Point64 checkPoint2(midPoint.x - offset * pDir.x, midPoint.y - offset * pDir.y);
+
+                if (
+                    DistancePointToPathsSqrd(clearedArea.GetCleared(), checkPoint1, clp, pindex, sindex, par)
+                    < DistancePointToPathsSqrd(clearedArea.GetCleared(), checkPoint2, clp, pindex, sindex, par)
+                ) {
+                    // exchange points
+                    Point64 tmp = checkPoint2;
+                    checkPoint2 = checkPoint1;
+                    checkPoint1 = tmp;
+                }
+
+                checkPath.clear();
+                checkPath.push_back(checkPoint1);
+                if (IsClearPath(checkPath, clearedArea, clearance + 1)) {  // check if point clear
+                    queue.emplace_back(pointPair.first, checkPoint1);
+                    queue.emplace_back(checkPoint1, pointPair.second);
+                    break;
+                }
+                else {  // check the other side
+
+                    checkPath.clear();
+                    checkPath.push_back(checkPoint2);
+                    if (IsClearPath(checkPath, clearedArea, clearance + 1)) {
+                        queue.emplace_back(pointPair.first, checkPoint2);
+                        queue.emplace_back(checkPoint2, pointPair.second);
+                        break;
+                    }
+                }
+                if (offset > keepToolDownDistRatio * directDistance) {
+                    return false;  // can't find keep tool down link
+                }
+            }
+        }
+    }
+    if (linkPaths.empty()) {
+        return false;
+    }
+    ConnectPaths(linkPaths, linkPaths);
+    output = linkPaths[0];
+    return true;
+}
+
+bool Adaptive2d::MakeLeadPath(
+    bool leadIn,
+    const Point64& startPoint,
+    const PointD& startDir,
+    Point64 beaconPoint,
+    ClearedArea& clearedAreaOriginal,
+    const Paths64& toolBoundPaths,
+    Path64& output,
+    AdaptiveOutput& adaptiveOutput
+)
+{
+    output.push_back(startPoint);
+    double stepSize = min(MIN_STEP_CLIPPER * 8, 0.2 * stepOverScaled + 1);
+
+    // make a copy of clearedArea to update as the path progresses (for lead out only)
+    ClearedArea clearedArea(toolRadiusScaled);
+    clearedArea.SetClearedPaths(clearedAreaOriginal.GetCleared());
+
+    // compute acceptable tool end locations
+    Paths64 cleared = OffsetPaths(clearedArea.GetCleared(), -(toolRadiusScaled + stepSize));
+
+    // move the beacon to an acceptable location if necessary
+    if (cleared.size() == 0) {
+        return false;
+    }
+
+    if (getPathNestingLevel(Path64 {beaconPoint}, cleared) % 2 == 0) {
+        Point64 clp;  // to store closest point
+        size_t clpPathIndex;
+        size_t clpSegmentIndex;
+        double clpParameter;
+        DistancePointToPathsSqrd(cleared, beaconPoint, clp, clpPathIndex, clpSegmentIndex, clpParameter);
+        beaconPoint = clp;
+    }
+
+    Point64 currentPoint = startPoint;
+    PointD targetDir = DirectionV(currentPoint, beaconPoint);
+
+    double distanceToBeacon = sqrt(DistanceSqrd(startPoint, beaconPoint));
+    double minExitLength = min(toolRadiusScaled / 5., min(stepOverScaled, distanceToBeacon / 2));
+    double maxLength = max(distanceToBeacon * 2, stepSize * 10);
+    std::optional<double> clearedStartLen;
+    PointD nextDir = startDir;
+    Point64 nextPoint
+        = Point64(currentPoint.x + nextDir.x * stepSize, currentPoint.y + nextDir.y * stepSize);
+    Path64 checkPath;
+    double adaptFactor = 0.4;
+    double alfa = std::numbers::pi / 64;
+    double pathLen = 0;
+    checkPath.push_back(currentPoint);
+    for (int i = 0; i < 10000; i++) {
+        if (IsAllowedToCutTrough(currentPoint, nextPoint, clearedArea, toolBoundPaths)) {
+            if (!leadIn) {
+                // For lead out paths, update/recompute the cleared area
+                checkPath.push_back(nextPoint);
+                clearedArea.ExpandCleared(checkPath);
+                checkPath.clear();
+                checkPath.push_back(nextPoint);
+
+                cleared = OffsetPaths(clearedArea.GetCleared(), -(toolRadiusScaled + stepSize));
+            }
+
+            output.push_back(nextPoint);
+            currentPoint = nextPoint;
+            pathLen += stepSize;
+            targetDir = DirectionV(currentPoint, beaconPoint);
+            nextDir = PointD(
+                nextDir.x + adaptFactor * targetDir.x,
+                nextDir.y + adaptFactor * targetDir.y
+            );
+            NormalizeV(nextDir);
+
+            // check if cleared
+            if (getPathNestingLevel(Path64 {currentPoint}, cleared) % 2 == 1) {
+                if (!clearedStartLen) {
+                    clearedStartLen = {pathLen};
+                }
+
+                // if the path is long enough, exit with success
+                if (pathLen > minExitLength && pathLen - *clearedStartLen > MIN_STEP_CLIPPER) {
+                    return true;
+                }
+            }
+            else {
+                clearedStartLen = {};
+            }
+
+            // if traveled too far without getting to a clear area, exit with failure
+            if (pathLen > maxLength) {
+                if (getPathNestingLevel(Path64 {currentPoint}, clearedArea.GetCleared()) % 2 == 1) {
+                    return true;
+                }
+                else {
+                    adaptiveOutput.LeadPathFailed = true;
+                    cerr << "MakeLeadPath failed: overtravel without getting to cleared area" << endl;
+                    return false;
+                }
+            }
+        }
+        else {
+            nextDir = rotate(nextDir, leadIn ? -alfa : alfa);
+        }
+        nextPoint
+            = Point64(currentPoint.x + nextDir.x * stepSize, currentPoint.y + nextDir.y * stepSize);
+    }
+
+    return false;
+}
+
+std::optional<TPaths> Adaptive2d::FindLinkPath(
+    const std::optional<Point64>& prevPoint,
+    const Point64& pathStart,
+    const PointD& pathDir,
+    ClearedArea& cleared,
+    const Paths64& toolBoundPaths,
+    AdaptiveOutput& adaptiveOutput
+)
+{
+    Perf_AppendToolPath.Start();
+    TPaths result;
+
+    Point64 endPoint(pathStart);
+
+    // if the link distance is very short, no special linking is required
+    double linkDistance = prevPoint ? sqrt(DistanceSqrd(*prevPoint, endPoint)) : stepOverScaled;
+    if (linkDistance >= NTOL) {
+        size_t clpPathIndex;
+        size_t clpSegmentIndex;
+        double clpParameter;
+        Point64 clp;
+
+        double beaconOffset = max(min(stepOverScaled, linkDistance / 2) * 1.5, 8 * MIN_STEP_CLIPPER);
+
+        // plan the lead in, as a reverse-direction lead out
+        double eDistToBounds = DistancePointToPathsSqrd(
+            toolBoundPaths,
+            endPoint,
+            clp,
+            clpPathIndex,
+            clpSegmentIndex,
+            clpParameter
+        );
+
+        PointD revEndDir = {-pathDir.x, -pathDir.y};
+
+        PointD endBoundaryDir = GetPathDirectionV(toolBoundPaths[clpPathIndex], clpSegmentIndex);
+        if (eDistToBounds > beaconOffset) {
+            endBoundaryDir = pathDir;  // if boundary is far away, use beacon to leave the path
+        }
+        PointD endBeaconDir = {revEndDir.x - endBoundaryDir.y, revEndDir.y + endBoundaryDir.x};
+        NormalizeV(endBeaconDir);
+
+        Point64 endBeacon(
+            endPoint.x + beaconOffset * endBeaconDir.x,
+            endPoint.y + beaconOffset * endBeaconDir.y
+        );
+
+        Path64 leadInPath;
+        bool leadInOk = MakeLeadPath(
+            true,
+            endPoint,
+            revEndDir,
+            endBeacon,
+            cleared,
+            toolBoundPaths,
+            leadInPath,
+            adaptiveOutput
+        );
+        std::reverse(leadInPath.begin(), leadInPath.end());
+
+        if (!leadInOk) {
+            Perf_AppendToolPath.Stop();
+            return {};
+        }
+
+        // Compute linking path
+        Path64 linkPath;
+        MotionType linkType = MotionType::mtCutting;
+
+        if (prevPoint) {
+            if (ResolveLinkPath(*prevPoint, leadInPath.front(), cleared, linkPath)) {
+                linkType = MotionType::mtLinkClear;
+                double remainingLeadInExtension = stepOverScaled / 2;
+                while (linkPath.size() >= 2 && remainingLeadInExtension > NTOL) {
+                    Point64 p1 = linkPath.at(linkPath.size() - 2);
+                    Point64 p2 = linkPath.at(linkPath.size() - 1);
+                    double l = sqrt(DistanceSqrd(p1, p2));
+                    if (l >= remainingLeadInExtension) {
+                        Point64 splitPoint(
+                            p1.x + (p2.x - p1.x) * (l - remainingLeadInExtension) / l,
+                            p1.y + (p2.y - p1.y) * (l - remainingLeadInExtension) / l
+                        );
+                        linkPath.pop_back();
+                        linkPath.push_back(splitPoint);
+                        leadInPath.insert(leadInPath.begin(), splitPoint);
+                        remainingLeadInExtension = 0;
+                        Path64 checkPath;
+                        checkPath.push_back(p2);
+                        checkPath.push_back(splitPoint);
+                        if (!IsClearPath(checkPath, cleared, 0)) {
+                            remainingLeadInExtension = stepOverScaled / 2;
+                        }
+                    }
+                    else {
+                        linkPath.pop_back();
+                        leadInPath.insert(leadInPath.begin(), p1);
+                        remainingLeadInExtension -= l;
+                        if (remainingLeadInExtension < NTOL) {
+                            Path64 checkPath;
+                            checkPath.push_back(p2);
+                            checkPath.push_back(p1);
+                            if (!IsClearPath(checkPath, cleared, 0)) {
+                                remainingLeadInExtension = stepOverScaled / 2;
+                            }
+                        }
+                    }
+                }
+            }
+            else {
+                linkType = MotionType::mtLinkNotClear;
+                double dist = sqrt(DistanceSqrd(*prevPoint, leadInPath.front()));
+                if (dist < 2 * stepOverScaled
+                    && IsAllowedToCutTrough(
+                        Point64(
+                            prevPoint->x + (leadInPath.front().x - prevPoint->x) / dist,
+                            prevPoint->y + (leadInPath.front().y - prevPoint->y) / dist
+                        ),
+                        Point64(
+                            leadInPath.front().x - (leadInPath.front().x - prevPoint->x) / dist,
+                            leadInPath.front().y - (leadInPath.front().y - prevPoint->y) / dist
+                        ),
+                        cleared,
+                        toolBoundPaths
+                    )) {
+                    linkType = MotionType::mtCutting;
+                }
+                // add direct linking move at clear height
+
+                linkPath.clear();
+                linkPath.push_back(*prevPoint);
+                linkPath.push_back(leadInPath.front());
+            }
+        }
+
+        /* paths smoothing*/
+        Paths64 linkPaths;
+        linkPaths.push_back(linkPath);
+        linkPaths.push_back(leadInPath);
+
+        if (linkType == MotionType::mtLinkClear) {
+            SmoothPaths(linkPaths, 0.1 * stepOverScaled, 1, 4);
+        }
+
+        linkPath = linkPaths[0];
+        leadInPath = linkPaths[1];
+
+        if (prevPoint) {
+            // add linking path
+            TPath linkPath1;
+            linkPath1.first = linkType;
+            for (const auto& pt : linkPath) {
+                linkPath1.second.emplace_back(double(pt.x) / scaleFactor, double(pt.y) / scaleFactor);
+            }
+            result.push_back(linkPath1);
+        }
+
+        // add lead-in move
+        TPath linkPath2;
+        linkPath2.first = MotionType::mtCutting;
+        for (const auto& pt : leadInPath) {
+            linkPath2.second.emplace_back(double(pt.x) / scaleFactor, double(pt.y) / scaleFactor);
+        }
+
+        result.push_back(linkPath2);
+    }
+
+    Perf_AppendToolPath.Stop();
+    return {result};
+}
+
+std::optional<std::pair<Point64, PointD>> Adaptive2d::AppendToolPath(
+    AdaptiveOutput& output,
+    const Path64& passToolPath,
+    TPaths& linkPath,
+    ClearedArea& cleared,
+    const Paths64& toolBoundPaths
+)
+{
+    std::optional<std::pair<Point64, PointD>> result;  // new toolPos and toolDir after lead out
+
+    Perf_AppendToolPath.Start();
+
+    for (TPath& lp : linkPath) {
+        output.AdaptivePaths.push_back(lp);
+    }
+
+    TPath cutPath;
+    cutPath.first = MotionType::mtCutting;
+    for (const auto& p : passToolPath) {
+        DPoint nextT;
+        nextT.first = double(p.x) / scaleFactor;
+        nextT.second = double(p.y) / scaleFactor;
+        cutPath.second.push_back(nextT);
+    }
+
+    if (!cutPath.second.empty()) {
+        output.AdaptivePaths.push_back(cutPath);
+
+        // plan the lead out
+        if (passToolPath.size() >= 2) {
+            Point64 prevPoint = passToolPath.back();
+            PointD prevDir = GetPathDirectionV(passToolPath, passToolPath.size() - 1);
+
+            size_t clpPathIndex;
+            size_t clpSegmentIndex;
+            double clpParameter;
+            Point64 clp;
+            double distToBounds = DistancePointToPathsSqrd(
+                toolBoundPaths,
+                prevPoint,
+                clp,
+                clpPathIndex,
+                clpSegmentIndex,
+                clpParameter
+            );
+
+            PointD boundaryDir = GetPathDirectionV(toolBoundPaths[clpPathIndex], clpSegmentIndex);
+            double beaconOffset
+                = max(min(stepOverScaled, PathLength(passToolPath) / 2) * 1.5, 8 * MIN_STEP_CLIPPER);
+            if (distToBounds > beaconOffset) {
+                boundaryDir = prevDir;  // if boundary is far away, use beacon to leave the path
+            }
+            PointD beaconDir = {prevDir.x - boundaryDir.y, prevDir.y + boundaryDir.x};
+            NormalizeV(beaconDir);
+
+            Point64 beacon(
+                prevPoint.x + beaconOffset * beaconDir.x,
+                prevPoint.y + beaconOffset * beaconDir.y
+            );
+
+            Path64 leadOutPath;
+            bool ok = MakeLeadPath(
+                false,
+                prevPoint,
+                prevDir,
+                beacon,
+                cleared,
+                toolBoundPaths,
+                leadOutPath,
+                output
+            );
+
+            if (ok && leadOutPath.size() >= 1) {
+                // smooth path
+                Paths64 leadOutPaths;
+                leadOutPaths.push_back(leadOutPath);
+                SmoothPaths(leadOutPaths, 0.1 * stepOverScaled, 1, 4);
+                leadOutPath = leadOutPaths[0];
+
+                // scale and output
+                TPath out;
+                out.first = MotionType::mtCutting;
+                for (auto& p : leadOutPath) {
+                    out.second.push_back({((double)p.x) / scaleFactor, ((double)p.y) / scaleFactor});
+                }
+                output.AdaptivePaths.push_back(out);
+                cleared.ExpandCleared(leadOutPath);
+
+                Point64 p2 = leadOutPath.back();
+                Point64 p1 = leadOutPath.size() >= 2 ? leadOutPath[leadOutPath.size() - 2]
+                                                     : prevPoint;
+                PointD dir = DirectionV(p1, p2);
+
+                result = {{p2, dir}};
+            }
+        }
+    }
+    Perf_AppendToolPath.Stop();
+
+    return result;
+}
+
+void Adaptive2d::CheckReportProgress(TPaths& progressPaths, bool force)
+{
+    if (!force && (clock() - lastProgressTime < PROGRESS_TICKS)) {
+        return;  // not yet
+    }
+    lastProgressTime = clock();
+    if (progressPaths.empty()) {
+        return;
+    }
+    if (progressCallback) {
+        if ((*progressCallback)(progressPaths)) {
+            stopProcessing = true;  // call python function, if returns true signal stop processing
+        }
+    }
+    // clean the paths - keep the last point
+    if (progressPaths.back().second.empty()) {
+        return;
+    }
+    TPath* lastPath = &progressPaths.back();
+    DPoint* lastPoint = &lastPath->second.back();
+    DPoint next(lastPoint->first, lastPoint->second);
+    while (progressPaths.size() > 1) {
+        progressPaths.pop_back();
+    }
+    while (!progressPaths.front().second.empty()) {
+        progressPaths.front().second.pop_back();
+    }
+    progressPaths.front().first = MotionType::mtCutting;
+    progressPaths.front().second.push_back(next);
+}
+
+void Adaptive2d::AddPathsToProgress(TPaths& progressPaths, const Paths64& paths, MotionType mt)
+{
+    for (const auto& pth : paths) {
+        if (!pth.empty()) {
+            progressPaths.push_back(TPath());
+            progressPaths.back().first = mt;
+            for (const auto pt : pth) {
+                progressPaths.back().second.emplace_back(
+                    double(pt.x) / scaleFactor,
+                    double(pt.y) / scaleFactor
+                );
+            }
+            progressPaths.back().second.emplace_back(
+                double(pth.front().x) / scaleFactor,
+                double(pth.front().y) / scaleFactor
+            );
+        }
+    }
+}
+
+// performs the intersection of the path (subject) and the area (obj), preserving
+// orientation and (closed-path) connectivity
+Paths64 PathIntersectArea(const Path64& subject, const Paths64& obj, bool isClosed = true)
+{
+    // local copies, since the z-data below must be overwritten
+    Path64 indexedSubject = subject;
+    Paths64 clipObj = obj;
+
+    if (isClosed) {
+        // close path explicitly before treating it as open
+        indexedSubject.push_back(indexedSubject[0]);
+    }
+
+    // init z-data: p[i].z = 2 * i + 1, and new points are the average of their neighbors
+    // this ensures new points have unique z but come between the points they're made from
+    for (size_t i = 0; i < indexedSubject.size(); i++) {
+        indexedSubject[i].z = i * 2 + 1;
+    }
+    for (Path64& path : clipObj) {
+        for (Point64& p : path) {
+            p.z = 0;
+        }
+    }
+    auto zfill =
+        [](const Point64& e1b, const Point64& e1t, const Point64& e2b, const Point64& e2t, Point64& p) {
+            // If the x/y value is an exact match preserve z
+            if (e1b.z != 0 && e1b.x == p.x && e1b.y == p.y) {
+                p.z = e1b.z;
+            }
+            else if (e1t.z != 0 && e1t.x == p.x && e1t.y == p.y) {
+                p.z = e1t.z;
+            }
+            else if (e2b.z != 0 && e2b.x == p.x && e2b.y == p.y) {
+                p.z = e2b.z;
+            }
+            else if (e2t.z != 0 && e2t.x == p.x && e2t.y == p.y) {
+                p.z = e2t.z;
+            }
+            // Otherwise, set the z to the even number in between
+            else if (e1b.z != 0 && e1t.z != 0) {
+                p.z = (e1b.z + e1t.z) / 2;
+            }
+            else if (e2b.z != 0 && e2t.z != 0) {
+                p.z = (e2b.z + e2t.z) / 2;
+            }
+        };
+
+    Clipper64 clip;
+    clip.SetZCallback(zfill);
+    clip.AddOpenSubject(Paths64 {indexedSubject});
+    clip.AddClip(clipObj);
+    Paths64 closed, diff;
+    clip.Execute(ClipType::Intersection, FillRule::EvenOdd, closed, diff);
+
+    // restore orientation
+    for (Path64& p : diff) {
+        for (size_t i = 0; i < p.size() - 1; i++) {
+            if (p[i].z != 0 && p[i + 1].z != 0) {
+                if (p[i].z + 1 != p[i + 1].z && p[i].z + 2 != p[i + 1].z) {
+                    std::reverse(p.begin(), p.end());
+                }
+
+                break;
+            }
+        }
+    }
+
+    // collect result, joining any path that goes through the end point
+    const int zstart = 1;
+    const int zend = indexedSubject.size() * 2 - 1;
+    std::optional<Path64> start, end;
+    Paths64 result;
+    for (Path64& p : diff) {
+        if (p[0].z == zstart) {
+            start = {p};
+        }
+        else if (p.back().z == zend) {
+            end = {p};
+        }
+        else {
+            result.push_back(p);
+        }
+    }
+    if (start && end) {
+        Path64 joined = *end;
+        // append points from start, skipping the first, which is a repeat
+        for (size_t i = 1; i < start->size(); i++) {
+            joined.push_back((*start)[i]);
+        }
+        result.push_back(joined);
+    }
+    else {
+        if (start) {
+            result.push_back(*start);
+        }
+        if (end) {
+            result.push_back(*end);
+        }
+    }
+
+    return result;
+}
+
+struct IterateNextStepOutput
+{
+    std::optional<double> iterationAngle;
+    bool tooManyIterations = false;
+    bool failed;
+    double area;
+    double errorFraction;
+    Point64 newToolPos;
+    PointD newToolDir;
+};
+
+void Adaptive2d::ProcessPolyNode(
+    Paths64 boundPaths,
+    Paths64 toolBoundPaths,
+    Paths64 finishingPaths,
+    const Paths64& initialClearedPaths,
+    DebugSVGInfo& svgInfo
+)
+{
+    Perf_ProcessPolyNode.Start();
+    current_region++;
+    cout << "** Processing region: " << current_region << endl;
+
+    // node paths are already constrained to tool boundary path for adaptive path before finishing
+    // pass
+    Point64 entryPoint;
+    long helixRadiusScaled;
+    TPaths progressPaths;
+    progressPaths.reserve(10000);
+
+    toolBoundPaths = SimplifyPaths(toolBoundPaths, CLEAN_POLYGONS_TOLERANCE);
+    toolBoundPaths = Union(toolBoundPaths, FillRule::EvenOdd);
+
+    boundPaths = SimplifyPaths(boundPaths, CLEAN_POLYGONS_TOLERANCE);
+    boundPaths = Union(boundPaths, FillRule::EvenOdd);
+
+    // toolBoundPaths shrunk by some buffer room: sqrt(2) allowance each for a difference and an offset
+    Paths64 tbpMinus = OffsetPaths(toolBoundPaths, -ceil(2 * std::numbers::sqrt2));
+    tbpMinus = SimplifyPaths(tbpMinus, CLEAN_POLYGONS_TOLERANCE);
+    tbpMinus = Union(tbpMinus, FillRule::EvenOdd);
+
+    AddPathsToProgress(progressPaths, toolBoundPaths, MotionType::mtLinkClear);
+
+    Point64 toolPos;
+    PointD toolDir;
+
+    // Initialize cleared area from previously cleared paths
+    ClearedArea cleared(toolRadiusScaled);
+    cleared.SetClearedPaths(initialClearedPaths);
+
+    CheckReportProgress(progressPaths, true);
+
+    Path64 passToolPath;  // to store pass toolpath
+    Path64 toClearPath;
+    Point64 clp;  // to store closest point
+    size_t clpPathIndex;
+    size_t clpSegmentIndex;
+    double clpParameter;
+    vector<PointD> gyro;          // used to average tool direction
+    vector<double> angleHistory;  // use to predict deflection angle
+    double angle = std::numbers::pi;
+    Interpolation interp;  // interpolation instance
+
+    long total_iterations = 0;
+    long total_points = 0;
+    long total_exceeded = 0;
+    long total_output_points = 0;
+    long over_cut_count = 0;
+    long bad_engage_count = 0;
+
+    double perf_total_len = 0;
+
+    AdaptiveOutput output;
+    output.clipperScale = double(scaleFactor);
+#ifdef DEV_MODE
+    clock_t start_clock = clock();
+#endif
+    ClearedArea clearedBeforePass(toolRadiusScaled);
+    clearedBeforePass.SetClearedPaths(cleared.GetCleared());
+
+    PointD lastExpandToolDir = toolDir;
+
+    const auto iterateNextStep = [&](const Point64& toolPos, const PointD& toolDir, bool warnRotate) {
+        IterateNextStepOutput out;
+        out.tooManyIterations = false;
+        out.failed = false;
+
+        Perf_DistanceToBoundary.Start();
+
+        double distanceToBoundary = sqrt(
+            DistancePointToPathsSqrd(toolBoundPaths, toolPos, clp, clpPathIndex, clpSegmentIndex, clpParameter)
+        );
+        PointD boundaryDir = GetPathDirectionV(toolBoundPaths[clpPathIndex], clpSegmentIndex);
+
+        Perf_DistanceToBoundary.Stop();
+        double distanceToEngage = sqrt(DistanceSqrd(toolPos, entryPoint));
+
+        double targetAreaPD = optimalCutAreaPD;
+
+        // set the step size: 1x to 8x base size
+        double slowDownDistance = max(double(toolRadiusScaled) / 4, MIN_STEP_CLIPPER * 8);
+        long nominalStep;
+        if (distanceToBoundary < slowDownDistance || distanceToEngage < slowDownDistance) {
+            nominalStep = long(MIN_STEP_CLIPPER);
+        }
+        else if (fabs(angle) > NTOL) {
+            nominalStep = long(MIN_STEP_CLIPPER / fabs(angle));
+        }
+        else {
+            nominalStep = long(MIN_STEP_CLIPPER * 8);
+        }
+
+        // clamp the step size - for stability
+        if (nominalStep > min(long(toolRadiusScaled / 4), long(MIN_STEP_CLIPPER * 8))) {
+            nominalStep = min(long(toolRadiusScaled / 4), long(MIN_STEP_CLIPPER * 8));
+        }
+        if (nominalStep < MIN_STEP_CLIPPER) {
+            nominalStep = long(MIN_STEP_CLIPPER);
+        }
+
+        //*****************************
+        // ANGLE vs AREA ITERATIONS
+        //*****************************
+        double predictedAngle = averageDV(angleHistory);
+        double maxError = AREA_ERROR_FACTOR * optimalCutAreaPD;
+        double errorFraction = 1;
+        double area = 0;
+        bool isConventional = false;
+        const double conventionalCutoff = 0.51;  // allow some room for rounding, but otherwise < 50%
+        double areaPD = 0;
+        interp.clear();
+        /******************************/
+        Perf_PointIterations.Start();
+        int iteration;
+        bool pointNotInterp;
+        bool foundArea = false;
+        Point64 newToolPos;
+        PointD newToolDir;
+        for (iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
+            total_iterations++;
+            if (iteration == 0) {
+                angle = predictedAngle;
+                pointNotInterp = true;
+            }
+            else if (iteration == 1) {
+                angle = interp.MIN_ANGLE;  // max engage
+                pointNotInterp = true;
+            }
+            else if (iteration == 2) {
+                if (interp.bothSides()) {
+                    angle = interp.interpolateAngle();
+                    pointNotInterp = false;
+                }
+                else {
+                    angle = interp.MAX_ANGLE;  // min engage
+                    pointNotInterp = true;
+                }
+            }
+            else if (iteration == 3 && !foundArea) {
+                // Expand cleared area
+                cleared.ExpandCleared(toClearPath);
+                toClearPath.clear();
+                lastExpandToolDir = toolDir;
+
+                // Find nearby uncleared area in the forward direction
+                Paths64 clearedArea = cleared.GetCleared();
+
+                // 1.5 > sqrt(2) for the constructed triangle to contain possible steps
+                double dist = (nominalStep + toolRadiusScaled) * 1.5;
+                PointD leftAngle = rotate(toolDir, -std::numbers::pi / 4);
+                PointD rightAngle = rotate(toolDir, std::numbers::pi / 4);
+                Path64 triangle = {toolPos};
+                triangle.push_back(
+                    Point64 {
+                        (long long)(toolPos.x + rightAngle.x * dist),
+                        (long long)(toolPos.y + rightAngle.y * dist)
+                    }
+                );
+                triangle.push_back(
+                    Point64 {
+                        (long long)(toolPos.x + leftAngle.x * dist),
+                        (long long)(toolPos.y + leftAngle.y * dist)
+                    }
+                );
+
+                clearedArea = Difference(Paths64 {triangle}, clearedArea, FillRule::EvenOdd);
+
+                if (clearedArea.empty()) {
+                    continue;
+                }
+
+                // Find the closest point on the boundary, and try stepping towards it
+                DistancePointToPathsSqrd(
+                    clearedArea,
+                    toolPos,
+                    clp,
+                    clpPathIndex,
+                    clpSegmentIndex,
+                    clpParameter
+                );
+                double dy = clp.y - toolPos.y;
+                double dx = clp.x - toolPos.x;
+                double len = sqrt(dx * dx + dy * dy);
+                angle = asin((dy * toolDir.x - dx * toolDir.y) / len);
+                pointNotInterp = true;
+            }
+            else if (!foundArea) {
+                // if the previous iteration didn't cut area then nothing will; exit early
+                angle = 0;
+                area = 0;
+                areaPD = 0;
+                break;
+            }
+            else {
+                angle = interp.interpolateAngle();
+                pointNotInterp = false;
+            }
+            angle = interp.clampAngle(angle);
+
+            newToolDir = rotate(toolDir, angle);
+            newToolPos = Point64(
+                long(toolPos.x + newToolDir.x * nominalStep),
+                long(toolPos.y + newToolDir.y * nominalStep)
+            );
+
+            // Skip iteration if this Point64 has already been processed
+            bool intRepeat = false;
+            if (interp.m_best && newToolPos == interp.m_best->angle.second) {
+                interp.m_best
+                    = {{angle, newToolPos}, interp.m_best->error, interp.m_best->isConventional};
+                intRepeat = true;
+            }
+            if (interp.m_bound && newToolPos == interp.m_bound->angle.second) {
+                interp.m_bound
+                    = {{angle, newToolPos}, interp.m_bound->error, interp.m_bound->isConventional};
+                intRepeat = true;
+            }
+
+            if (intRepeat) {
+                if (interp.m_best && interp.m_bound
+                    && abs(interp.m_best->angle.second.x - interp.m_bound->angle.second.x) <= 1
+                    && abs(interp.m_best->angle.second.y - interp.m_bound->angle.second.y) <= 1) {
+                    if (pointNotInterp) {
+                        // if this happens while testing min/max of the range it doesn't mean
+                        // anything; only exit early if interpolation is down to adjacent
+                        // integers
+                        continue;
+                    }
+
+                    // exit early, selecting the better of the two adjacent integers
+                    newToolDir = rotate(toolDir, interp.m_best->angle.first);
+                    newToolPos = interp.m_best->angle.second;
+                    double error = interp.m_best->error;
+                    isConventional = interp.m_best->isConventional;
+
+                    areaPD = error + targetAreaPD;
+                    area = areaPD * sqrt(DistanceSqrd(toolPos, newToolPos));
+                    out.iterationAngle = angle;
+                    break;
+                }
+                continue;
+            }
+
+            const auto caRet = CalcCutArea(toolPos, newToolPos, cleared);
+            area = std::get<0>(caRet);
+            double conventionalArea = std::get<1>(caRet);
+            double fractionConventional = (area == 0) ? 0 : conventionalArea / area;
+            isConventional = fractionConventional >= conventionalCutoff;
+            if (area > 0) {
+                foundArea = true;
+            }
+
+            areaPD = area / sqrt(DistanceSqrd(toolPos, newToolPos));  // area per distance
+            double error = areaPD - targetAreaPD;
+            errorFraction = abs(error / optimalCutAreaPD);
+            interp.addPoint(error, {angle, newToolPos}, pointNotInterp, isConventional);
+            if (fabs(error) < maxError && !isConventional) {
+                out.iterationAngle = angle;
+                break;
+            }
+            if (iteration == MAX_ITERATIONS - 1) {
+                out.tooManyIterations = true;
+            }
+        }
+        Perf_PointIterations.Stop();
+
+        bool recalcArea = false;
+
+        if (area > 0) {
+            //**********************************************
+            // CHECK AND RECORD NEW TOOL POS
+            //**********************************************
+            long rotateStep = 0;
+            double rotateIncrement;
+            {
+                double boundaryAngle = atan2(boundaryDir.y, boundaryDir.x);
+                double toolAngle = atan2(newToolDir.y, newToolDir.x);
+                double delta = boundaryAngle - toolAngle;
+                if (delta > std::numbers::pi) {
+                    delta -= 2 * std::numbers::pi;
+                }
+                if (delta < -std::numbers::pi) {
+                    delta += 2 * std::numbers::pi;
+                }
+                rotateIncrement = (delta > 0 ? 1 : -1) * std::numbers::pi / 90;
+            }
+            while (!IsPointWithinCutRegion(toolBoundPaths, newToolPos) && rotateStep < 180) {
+                rotateStep++;
+                // if new tool pos. outside boundary rotate until back in
+                recalcArea = true;
+                newToolDir = rotate(newToolDir, rotateIncrement);
+                newToolPos = Point64(
+                    long(toolPos.x + newToolDir.x * nominalStep),
+                    long(toolPos.y + newToolDir.y * nominalStep)
+                );
+            }
+            if (rotateStep >= 180) {
+#ifdef DEV_MODE
+                if (warnRotate) {
+                    output.UnexpectedRotateIterations = true;
+                    cerr << "Warning: unexpected number of rotate iterations." << endl;
+                }
+#else
+                UNUSED(warnRotate);
+#endif
+                out.failed = true;
+            }
+
+            if (recalcArea) {
+                const auto caRet = CalcCutArea(toolPos, newToolPos, cleared);
+                area = std::get<0>(caRet);
+                areaPD = area / sqrt(DistanceSqrd(toolPos, newToolPos));  // area per distance
+                double error = areaPD - targetAreaPD;
+                errorFraction = abs(error / optimalCutAreaPD);
+
+                double conventionalArea = std::get<1>(caRet);
+                double fractionConventional = area == 0 ? 0 : conventionalArea / area;
+                isConventional = fractionConventional >= conventionalCutoff;
+            }
+
+            // safety condition
+            if (area > sqrt(DistanceSqrd(toolPos, newToolPos)) * optimalCutAreaPD
+                && areaPD > 2 * optimalCutAreaPD) {
+                over_cut_count++;
+                out.failed = true;
+            }
+        }
+
+        out.area = area;
+        out.failed |= isConventional;
+        out.failed |= area < 1;
+        out.newToolPos = newToolPos;
+        out.newToolDir = newToolDir;
+        out.errorFraction = errorFraction;
+        return out;
+    };
+
+    const auto initToolDir = [&](const Point64& toolPos, const PointD& baseDir) {
+        PointD testDirs[] = {
+            {baseDir.x, baseDir.y},
+            {-baseDir.y, baseDir.x},
+            {-baseDir.x, -baseDir.y},
+            {baseDir.y, -baseDir.x}
+        };
+        std::optional<std::pair<PointD, double>> bestDir;
+        bool allZero = true;
+        for (const auto& testDir : testDirs) {
+            const auto itResult = iterateNextStep(toolPos, testDir, false);
+            if (itResult.area != 0) {
+                allZero = false;
+            }
+            if (!itResult.failed) {
+                if (!bestDir || itResult.errorFraction < bestDir->second) {
+                    bestDir = {itResult.newToolDir, itResult.errorFraction};
+                }
+            }
+        }
+
+        if (bestDir) {
+            return std::optional<PointD> {bestDir->first};
+        }
+        else if (allZero) {
+            Paths64 clearedArea = cleared.GetCleared();
+            if (DistancePointToPathsSqrd(clearedArea, toolPos, clp, clpPathIndex, clpSegmentIndex, clpParameter)
+                < toolRadiusScaled * toolRadiusScaled) {
+                Point64 p2 = Compute2DPolygonCentroid(clearedArea[clpPathIndex]);
+                return std::optional<PointD> {DirectionV(toolPos, p2)};
+            }
+            return std::optional<PointD> {};
+        }
+        else {
+            return std::optional<PointD> {};
+        }
+    };
+
+    const auto _getEngagePoint = [&](const std::optional<Point64>& prevPos,
+                                     long engagementProtrusion) {
+        // engagePoint, engageDir, heuristicCost
+        std::vector<std::tuple<Point64, PointD, double>> engagePoints;
+
+        const auto addEngagePoint = [&](const Point64& engagePoint, const PointD& engageDir) {
+            double cost_mm = (prevPos ? sqrt(DistanceSqrd(*prevPos, engagePoint)) / scaleFactor : 0);
+            engagePoints.emplace_back(
+                std::tuple<Point64, PointD, double> {engagePoint, engageDir, cost_mm}
+            );
+        };
+
+        Paths64 clearedArea = cleared.GetCleared();
+
+        // offset inward to find places the tool can start
+        long engageBuffer = 2;  // smooths out the integer rounding in the two offsets, +toolRadius
+                                // and -toolRadius
+        Paths64 preEngage = OffsetPaths(clearedArea, -(toolRadiusScaled + engageBuffer));
+
+        // offset outward to find places that would protrude outside the cleared area
+        Paths64 engagePaths = OffsetPaths(preEngage, engageBuffer + engagementProtrusion);
+
+        // clip engage candidates with tool bounds
+        for (Path64& engagePath : engagePaths) {
+            // rotate the closed path so it starts with the closest point
+            // this is useful because if the path does not get clipped, any point on
+            // the path is a valid start location (not just the first) but we want to
+            // test against the closest one
+            Path64 rotated;
+            if (!prevPos) {
+                rotated = engagePath;
+            }
+            else {
+                int iClosest = 0;
+                double dsqClosest = __DBL_MAX__;
+                for (size_t i = 0; i < engagePath.size(); i++) {
+                    double dsq = DistanceSqrd(*prevPos, engagePath[i]);
+                    if (dsq < dsqClosest) {
+                        dsqClosest = dsq;
+                        iClosest = i;
+                    }
+                }
+
+                for (size_t i = 0; i < engagePath.size(); i++) {
+                    rotated.push_back(engagePath[(i + iClosest) % engagePath.size()]);
+                }
+            }
+
+            // clip with tbpMinus instead of toolBoundPaths to ensure that all
+            // resulting points are inside toolBoundPaths, and not rounded to an
+            // integer coordinate outside of it
+            Paths64 openPaths = PathIntersectArea(rotated, tbpMinus);
+
+            for (Path64& open : openPaths) {
+                bool added = false;
+                double dToGo = 0;  // first step is 0 -- start point
+                size_t seg = 0;
+                double segD = 0;
+                while (!added && seg < open.size() - 1) {
+                    // step to next point
+                    Point64 p;
+                    PointD segDir;
+                    do {
+                        Point64 p1 = open[seg];
+                        Point64 p2 = open[seg + 1];
+                        double segLen = sqrt(DistanceSqrd(p1, p2));
+                        segDir = PointD {(p2.x - p1.x) / segLen, (p2.y - p1.y) / segLen};
+                        if (segLen - segD > dToGo) {
+                            // interpolate current segment
+                            segD += dToGo;
+                            dToGo = 0;
+                            double interp = segD / segLen;
+                            p = Point64 {
+                                (long long)(p2.x * interp + p1.x * (1 - interp)),
+                                (long long)(p2.y * interp + p1.y * (1 - interp))
+                            };
+                        }
+                        else {
+                            dToGo -= segLen - segD;
+                            segD = 0;
+                            seg++;
+                            p = p2;  // ensures that we try the endpoint too
+                        }
+                    } while (dToGo > 0 && seg < open.size() - 1);
+
+                    // Attempt to add the point
+                    const auto toolDir = initToolDir(p, segDir);
+                    if (toolDir) {
+                        addEngagePoint(p, *toolDir);
+                        added = true;
+                    }
+
+                    dToGo = MIN_STEP_CLIPPER;  // all subsequent steps are MIN_STEP_CLIPPER
+                }
+            }
+        }
+
+        // sort engagePoints based on connection cost
+        std::sort(
+            engagePoints.begin(),
+            engagePoints.end(),
+            [](std::tuple<Point64, PointD, double> aa, std::tuple<Point64, PointD, double> bb) {
+                return std::get<double>(aa) < std::get<double>(bb);
+            }
+        );
+
+        double bestCost = __DBL_MAX__;
+        TPaths bestLink;
+        Point64 bestPos;
+        PointD bestDir;
+
+        for (const auto& ep : engagePoints) {
+            if (std::get<double>(ep) < bestCost) {
+                std::optional<TPaths> link = FindLinkPath(
+                    prevPos,
+                    std::get<Point64>(ep),
+                    std::get<PointD>(ep),
+                    cleared,
+                    toolBoundPaths,
+                    output
+                );
+                if (!link) {
+                    continue;
+                }
+
+                double cost_mm = 0;
+                std::optional<DPoint> prev = prevPos
+                    ? std::optional<DPoint> {{prevPos->x / (double)scaleFactor, prevPos->y / (double)scaleFactor}}
+                    : std::optional<DPoint> {};
+                for (TPath tp : *link) {
+                    if (tp.first == MotionType::mtLinkNotClear) {
+                        cost_mm += 10000;  // prioritize links that don't require retraction
+                    }
+                    for (size_t i = 0; i < tp.second.size(); i++) {
+                        DPoint cur = tp.second[i];
+                        if (prev) {
+                            double dx = cur.first - prev->first;
+                            double dy = cur.second - prev->second;
+                            double dist = sqrt(dx * dx + dy * dy);
+                            cost_mm += dist;
+                        }
+                        prev = {cur};
+                    }
+                }
+
+                if (cost_mm < bestCost) {
+                    bestCost = cost_mm;
+                    bestLink = *link;
+                    bestPos = std::get<Point64>(ep);
+                    bestDir = std::get<PointD>(ep);
+                }
+            }
+        }
+
+        if (bestCost < __DBL_MAX__) {
+            return std::optional<std::tuple<Point64, PointD, TPaths>> {{bestPos, bestDir, bestLink}};
+        }
+        else {
+            return std::optional<std::tuple<Point64, PointD, TPaths>> {};
+        }
+    };
+
+    const auto getEngagePoint = [&](const std::optional<Point64>& prevPos) {
+        Perf_NextEngagePoint.Start();
+
+        // Compute how far into the material the first engagement should be
+        const double targetArea = optimalCutAreaPD * MIN_STEP_CLIPPER;
+        // Area of a segment of a circle: A = R^2 / 2 * (theta - sin(theta))
+        // 2nd order Taylor expansion: A = R^2 / 2 * (theta^3/6) = R^2 * theta^3 / 12
+        // Solve for theta: theta = (12 * A / R^2)^(1/3)
+        const double theta = std::pow(12 * targetArea / toolRadiusScaled / toolRadiusScaled, 1 / 3.);
+        const double protrusion = toolRadiusScaled - cos(theta / 2) * toolRadiusScaled;
+        const long engagementProtrusion
+            = (long)min(protrusion, stepOverScaled * FINISHING_THICKNESS_SCALE);
+
+        // Get engagement point. First attempt with the desired offsets, then fallback
+        auto result = _getEngagePoint(prevPos, engagementProtrusion);
+        if (!result) {
+            // consider retry at tiny protrusion?
+            // result = _getEngagePoint(prevPos, 4);
+        }
+
+        // update cleared area
+        if (result) {
+            for (const TPath& linkPath : std::get<TPaths>(*result)) {
+                if (linkPath.first == MotionType::mtCutting) {
+                    Path64 p;
+                    for (const DPoint& dp : linkPath.second) {
+                        p.push_back(
+                            Point64 {
+                                (long long)(dp.first * scaleFactor),
+                                (long long)(dp.second * scaleFactor)
+                            }
+                        );
+                    }
+                    cleared.ExpandCleared(p);
+                }
+            }
+        }
+
+        Perf_NextEngagePoint.Stop();
+        return result;
+    };
+
+    std::optional<std::tuple<Point64, PointD, TPaths>> engagePoint = getEngagePoint(std::nullopt);
+    TPaths linkPath;
+    if (engagePoint) {
+        toolPos = std::get<Point64>(*engagePoint);
+        toolDir = std::get<PointD>(*engagePoint);
+        linkPath = std::get<TPaths>(*engagePoint);
+        entryPoint = linkPath.size() > 0
+            ? Point64 {(long long)(linkPath[0].second[0].first * scaleFactor), (long long)(linkPath[0].second[0].second * scaleFactor)}
+            : toolPos;
+        output.StartPoint
+            = DPoint(double(entryPoint.x) / scaleFactor, double(entryPoint.y) / scaleFactor);
+    }
+    else {
+        // Engagement failed; instead helix down
+        if (!FindEntryPoint(
+                progressPaths,
+                toolBoundPaths,
+                boundPaths,
+                cleared,
+                entryPoint,
+                toolPos,
+                toolDir,
+                helixRadiusScaled,
+                output
+            )) {
+            Perf_ProcessPolyNode.Stop();
+            results.push_back(output);
+            return;
+        }
+        output.StartPoint = DPoint(double(toolPos.x) / scaleFactor, double(toolPos.y) / scaleFactor);
+    }
+
+    output.ReturnMotionType = 0;
+    output.HelixCenterPoint.first = double(entryPoint.x) / scaleFactor;
+    output.HelixCenterPoint.second = double(entryPoint.y) / scaleFactor;
+
+    //*******************************
+    // LOOP - PASSES
+    //*******************************
+    for (long pass = 0; pass < PASSES_LIMIT; pass++) {
+        if (stopProcessing) {
+            break;
+        }
+
+        passToolPath.clear();
+        toClearPath.clear();
+        angleHistory.clear();
+        angleHistory.push_back(0);
+
+        // include linking path in cleared area
+        for (TPath lp : linkPath) {
+            if (lp.first == MotionType::mtCutting || lp.first == MotionType::mtLinkClear) {
+                Path64 scaledP;
+                for (auto& p : lp.second) {
+                    scaledP.push_back(
+                        Point64 {(long long)(p.first * scaleFactor), (long long)(p.second * scaleFactor)}
+                    );
+                }
+                cleared.ExpandCleared(scaledP);
+            }
+        }
+
+        // append a new path to progress info paths
+        if (progressPaths.empty()) {
+            progressPaths.push_back(TPath());
+        }
+        else {
+            // append new path if previous not empty
+            if (!progressPaths.back().second.empty()) {
+                progressPaths.push_back(TPath());
+            }
+        }
+
+        angle = std::numbers::pi / 4;  // initial pass angle
+        double cumulativeCutArea = 0;
+        // init gyro
+        gyro.clear();
+        for (int i = 0; i < DIRECTION_SMOOTHING_BUFLEN; i++) {
+            gyro.push_back(toolDir);
+        }
+
+        //*******************************
+        // LOOP - POINTS
+        //*******************************
+        for (long point_index = 0; point_index < POINTS_PER_PASS_LIMIT; point_index++) {
+            if (stopProcessing) {
+                break;
+            }
+
+            total_points++;
+            AverageDirection(gyro, toolDir);
+
+            const auto itResult = iterateNextStep(toolPos, toolDir, true);
+
+            if (itResult.tooManyIterations) {
+                total_exceeded++;
+            }
+
+            if (!itResult.failed) {  // cut is ok - record it
+                if (itResult.iterationAngle) {
+                    angleHistory.push_back(*itResult.iterationAngle);
+                    if (angleHistory.size() > ANGLE_HISTORY_POINTS) {
+                        angleHistory.erase(angleHistory.begin());
+                    }
+                }
+
+                // if the path has changed direction by more than 45 degrees (such that we consider
+                // continuations (>45)+45>90 degrees from the original direction) then we need to
+                // update cleared paths
+                if (lastExpandToolDir.x * itResult.newToolDir.x
+                        + lastExpandToolDir.y * itResult.newToolDir.y
+                    < cos(std::numbers::pi / 4)) {
+                    cleared.ExpandCleared(toClearPath);
+                    toClearPath.clear();
+                    lastExpandToolDir = toolDir;
+                }
+
+                if (toClearPath.empty()) {
+                    toClearPath.push_back(toolPos);
+                }
+                toClearPath.push_back(itResult.newToolPos);
+
+                cumulativeCutArea += itResult.area;
+
+                // append to toolpaths
+                if (passToolPath.empty()) {
+                    passToolPath.push_back(toolPos);
+                }
+                passToolPath.push_back(itResult.newToolPos);
+                perf_total_len += sqrt(DistanceSqrd(toolPos, itResult.newToolPos));
+                toolPos = itResult.newToolPos;
+
+                // append to progress info paths
+                if (progressPaths.empty()) {
+                    progressPaths.push_back(TPath());
+                }
+                progressPaths.back().second.emplace_back(
+                    double(itResult.newToolPos.x) / scaleFactor,
+                    double(itResult.newToolPos.y) / scaleFactor
+                );
+
+                // append gyro
+                gyro.push_back(itResult.newToolDir);
+                gyro.erase(gyro.begin());
+                CheckReportProgress(progressPaths);
+            }
+            else {
+                // cout<<"Break: no cut @" << point_index << endl;
+                break;
+            }
+        } /* end of points loop*/
+
+        if (!toClearPath.empty()) {
+            cleared.ExpandCleared(toClearPath);
+            toClearPath.clear();
+        }
+
+        Paths64 newlyClearedAreas
+            = Difference(cleared.GetCleared(), clearedBeforePass.GetCleared(), FillRule::EvenOdd);
+        cumulativeCutArea = 0;
+        for (Path64& a : newlyClearedAreas) {
+            cumulativeCutArea += Area(a);
+        }
+
+        if (cumulativeCutArea >= 1) {
+            Path64 cleaned;
+            cleaned = SimplifyPath(passToolPath, CLEAN_PATH_TOLERANCE, false);
+            total_output_points += long(cleaned.size());
+            auto newPos = AppendToolPath(output, cleaned, linkPath, cleared, toolBoundPaths);
+            if (newPos) {
+                toolPos = newPos->first;
+                toolDir = newPos->second;
+            }
+            CheckReportProgress(progressPaths);
+            bad_engage_count = 0;
+        }
+        else {
+            bad_engage_count++;
+        }
+
+        if (bad_engage_count > 10000) {
+            output.TooManyFailedEngagements = true;
+            cerr << "Break (next valid engage point not found)." << endl;
+            break;
+        }
+
+        clearedBeforePass.SetClearedPaths(cleared.GetCleared());
+        engagePoint = getEngagePoint(toolPos);
+        if (engagePoint) {
+            toolPos = std::get<Point64>(*engagePoint);
+            toolDir = std::get<PointD>(*engagePoint);
+            linkPath = std::get<TPaths>(*engagePoint);
+            lastExpandToolDir = toolDir;
+        }
+        else {
+            // check if there are any uncleared area left
+            Paths64 remaining;
+            for (const Path64& p : cleared.GetCleared()) {
+                if (!p.empty() && IsPointWithinCutRegion(toolBoundPaths, p.front())
+                    && DistancePointToPathsSqrd(
+                           boundPaths,
+                           p.front(),
+                           clp,
+                           clpPathIndex,
+                           clpSegmentIndex,
+                           clpParameter
+                       ) > 4 * toolRadiusScaled * toolRadiusScaled) {
+                    remaining.push_back(p);
+                }
+            };
+            if (remaining.empty()) {
+                cout << "All cleared." << endl;
+                break;
+            }
+
+            output.UnclearedAreaRemains = true;
+            cerr << "NO ENGAGEMENTS LEFT BUT NOT ALL CELARED!!! " << endl;
+            break;
+        }
+    }
+
+    // sanity check for finishing paths - check the area of finishing cut
+    Paths64 clearedLocations = OffsetPaths(cleared.GetCleared(), long(-toolRadiusScaled));
+
+    Paths64 tbpShrink = OffsetPaths(
+        toolBoundPaths,
+        long(-stepOverScaled * FINISHING_THICKNESS_SCALE - MIN_STEP_CLIPPER)
+    );
+
+    Paths64 uncut = Difference(tbpShrink, clearedLocations, FillRule::EvenOdd);
+
+    if (uncut.size() > 0) {
+        output.FailedToSetUpFinishingPass = true;
+        cerr << "Warning: some cuts may be above optimal step-over. Please double check the "
+                "results."
+             << endl
+             << "Hint: try to modify accuracy and/or step-over." << endl;
+    }
+
+
+    //**********************************
+    //*  FINISHING PASS                *
+    //**********************************
+    if (finishingProfile) {
+        // update tool bound paths to correspond to the finishing paths instead of the interior
+        {
+            Paths64 tbpModified;
+            for (const Path64& fp : finishingPaths) {
+                int offset = (getPathNestingLevel(fp, finishingPaths) % 2 == 1) ? 3 : -3;
+                Paths64 out = OffsetPath(fp, offset);
+
+                bool orientation = IsPositive(fp);
+                for (Path64& p : out) {
+                    if (IsPositive(p) != orientation) {
+                        std::reverse(p.begin(), p.end());
+                    }
+                    tbpModified.push_back(p);
+                }
+            }
+
+            toolBoundPaths = tbpModified;
+        }
+
+        // Split finishingPaths into closed (all Z=1) and open (partial Z=1) paths
+        Paths64 closedFinishingPaths;
+        Paths64 openFinishingPaths;
+
+        for (const Path64& p : finishingPaths) {
+            // Find starting index: first Z=0, or 0 if none found
+            size_t startIdx = 0;
+            for (size_t i = 0; i < p.size(); i++) {
+                if (p[i].z == 0) {
+                    startIdx = i;
+                    break;
+                }
+            }
+
+            // Loop through path starting at startIdx, collecting Z=1 vertices
+            Path64 currentPath;
+            for (size_t offset = 0; offset < p.size(); offset++) {
+                size_t i = (startIdx + offset) % p.size();
+                const Point64& pt = p[i];
+
+                if (pt.z == 1) {
+                    // Add Z=1 point to current path
+                    currentPath.push_back(pt);
+                }
+                else {
+                    // Z=0: if we have accumulated points, save them to open list
+                    if (!currentPath.empty()) {
+                        openFinishingPaths.push_back(currentPath);
+                        currentPath.clear();
+                    }
+                }
+            }
+
+            // After loop completes, check what we accumulated
+            if (currentPath.size() == p.size()) {
+                // All vertices were Z=1 - add to closed list
+                closedFinishingPaths.emplace_back(p);
+            }
+            else if (currentPath.size() > 0) {
+                // Partial Z=1 segment remains - add to open list
+                openFinishingPaths.push_back(currentPath);
+            }
+            else {
+                // No Z=1 vertices found
+            }
+        }
+
+
+        // Create offset version of stock boundary to check if finishing passes are within tool radius
+        Paths64 stockExpandedPaths = OffsetPaths(stockInputPaths, toolRadiusScaled);
+
+        while (!stopProcessing && (!closedFinishingPaths.empty() || !openFinishingPaths.empty())) {
+            Path64 finShiftedPath;
+            bool isClosedPath = PopNextFinishingPass(
+                closedFinishingPaths,
+                openFinishingPaths,
+                toolPos,
+                finShiftedPath,
+                stepOverScaled
+            );
+
+            if (finShiftedPath.empty()) {
+                continue;
+            }
+            // skip finishing passes outside the stock boundary that do not cut any stock
+            Paths64 intersection = PathIntersectArea(finShiftedPath, stockExpandedPaths, isClosedPath);
+            if (intersection.empty()) {
+                continue;
+            }
+
+            progressPaths.push_back(TPath());
+            progressPaths.back().first = MotionType::mtCutting;
+            // show in progress cb
+            for (auto& pt : finShiftedPath) {
+                progressPaths.back().second.emplace_back(
+                    double(pt.x) / scaleFactor,
+                    double(pt.y) / scaleFactor
+                );
+            }
+
+            // For closed paths, close the loop by adding the start point at the end
+            if (isClosedPath && !finShiftedPath.empty()) {
+                progressPaths.back().second.emplace_back(
+                    double(finShiftedPath.front().x) / scaleFactor,
+                    double(finShiftedPath.front().y) / scaleFactor
+                );
+            }
+
+            // Clean path
+            Path64 finCleaned;
+            finCleaned = SimplifyPath(finShiftedPath, FINISHING_CLEAN_PATH_TOLERANCE, false);
+
+            // Ensure correct endpoint after cleaning
+            Point64 endPoint = isClosedPath ? finCleaned.front() : finShiftedPath.back();
+            if (finCleaned.back() != endPoint) {
+                // make sure it ends correctly, but don't risk ruining the final direction by making
+                // a very short segment
+                if (sqrt(DistanceSqrd(endPoint, finCleaned.back())) < FINISHING_CLEAN_PATH_TOLERANCE) {
+                    finCleaned.pop_back();
+                }
+                finCleaned.push_back(endPoint);
+            }
+
+            std::optional<TPaths> linkPath = FindLinkPath(
+                std::optional(toolPos),
+                finCleaned[0],
+                GetPathDirectionV(finCleaned, 1),
+                cleared,
+                toolBoundPaths,
+                output
+            );
+            if (!linkPath) {
+                output.FinishingLeadInFailed = true;
+                cerr << "Failed to generate lead-in for finishing pass; skipping pass" << endl;
+            }
+            else {
+                auto newPos = AppendToolPath(output, finCleaned, *linkPath, cleared, toolBoundPaths);
+                if (newPos) {
+                    toolPos = newPos->first;
+                    toolDir = newPos->second;
+                }
+                else {
+                    toolPos = finCleaned.back();
+                    toolDir = GetPathDirectionV(finCleaned, finCleaned.size() - 1);
+                }
+
+                cleared.ExpandCleared(finCleaned);
+                for (TPath lp : *linkPath) {
+                    if (lp.first == MotionType::mtCutting) {
+                        Path64 scaledP;
+                        for (auto& p : lp.second) {
+                            scaledP.push_back(
+                                Point64 {
+                                    (long long)(p.first * scaleFactor),
+                                    (long long)(p.second * scaleFactor)
+                                }
+                            );
+                        }
+                        cleared.ExpandCleared(scaledP);
+                    }
+                }
+            }
+        }
+
+        Path64 returnPath = {toolPos, entryPoint};
+        output.ReturnMotionType = IsClearPath(returnPath, cleared) ? MotionType::mtLinkClear
+                                                                   : MotionType::mtLinkNotClear;
+    }
+
+    // dump performance results
+    Perf_ProcessPolyNode.Stop();
+#ifdef DEV_MODE
+    Perf_ProcessPolyNode.DumpResults();
+    Perf_PointIterations.DumpResults();
+    Perf_CalcCutAreaCirc.DumpResults();
+    Perf_NextEngagePoint.DumpResults();
+    Perf_ExpandCleared.DumpResults();
+    Perf_DistanceToBoundary.DumpResults();
+    Perf_AppendToolPath.DumpResults();
+    Perf_IsAllowedToCutTrough.DumpResults();
+    Perf_IsClearPath.DumpResults();
+#endif
+    CheckReportProgress(progressPaths, true);
+#ifdef DEV_MODE
+    double duration = ((double)(clock() - start_clock)) / CLOCKS_PER_SEC;
+    cout << "ProcessPolyNode perf:" << perf_total_len / double(scaleFactor) / duration << " mm/sec"
+         << " processed_points:" << total_points << " output_points:" << total_output_points
+         << " total_iterations:" << total_iterations
+         << " iter_per_point:" << (double(total_iterations) / ((double(total_points) + 0.001)))
+         << " total_exceeded:" << total_exceeded << " ("
+         << 100 * double(total_exceeded) / double(total_points) << "%)" << endl;
+#else
+    (void)total_output_points;
+    (void)over_cut_count;
+    (void)total_exceeded;
+    (void)total_points;
+    (void)total_iterations;
+    (void)perf_total_len;
+#endif
+
+    // Calculate newly cleared area (final - initial)
+    // First calculate initial cleared area
+    double initialClearedArea = 0.0;
+    for (const Path64& path : initialClearedPaths) {
+        initialClearedArea += Area(path);
+    }
+
+    // Then calculate final cleared area
+    const Paths64& clearedPaths = cleared.GetCleared();
+    svgInfo.allFinalClearedPaths.push_back(clearedPaths);
+    double finalClearedArea = 0.0;
+    for (const Path64& path : clearedPaths) {
+        finalClearedArea += Area(path);
+    }
+
+    // Convert from scaled units to real units (scaleFactor is applied twice for area)
+    // and subtract initial from final to get only newly cleared area
+    output.ClearedArea = (finalClearedArea - initialClearedArea) / (scaleFactor * scaleFactor);
+
+    results.push_back(output);
+}
+
+}  // namespace AdaptivePath
