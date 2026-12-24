@@ -343,6 +343,28 @@ class TestMcpPartDesignCore(unittest.TestCase):
         # Half of the notch height is in the cylinder: a triangle 1 deep and 1 high.
         self.assertAlmostEqual(result["volume_change"], -0.5 * 2 * math.pi * 29 / 3 * 4, delta=2)
 
+    def test_helix_with_overlapping_turns_is_refused(self):
+        body = self.ok("create_body")["body"]
+        wire = {"type": "circle", "center": [8.5, 1.5], "radius": 1.5}
+        sketch = self.sketch(body, [wire], support="XZ_Plane")
+        # The volume of such a spring was wrong, and thirty turns in 1 mm took 14 seconds.
+        for given in ({"pitch": 2.9, "turns": 5}, {"height": 1, "turns": 30, "angle": 2}):
+            for more in ({}, {"reversed": True}):
+                arguments = {**given, **more, "sketch": sketch}
+                self.refused("INVALID_ARGUMENT", "partdesign_helix", **arguments)
+                self.assertIn(
+                    "run through each other",
+                    json.dumps(self.call("partdesign_helix", **arguments)),
+                )
+        # Turns that only touch, or lie beside each other as in a flat spiral, are fine.
+        for given in ({"pitch": 3, "turns": 5}, {"pitch": 1, "turns": 3, "angle": 75}):
+            result = self.ok("partdesign_helix", sketch=sketch, **given)
+            self.assertAlmostEqual(result["turns"], given["turns"], places=6)
+            self.assertAlmostEqual(result["pitch"], given["pitch"], places=6)
+            self.assertEqual(result["solid_count"], 1)
+            body = self.ok("create_body")["body"]
+            sketch = self.sketch(body, [wire], support="XZ_Plane")
+
     def test_face_references_need_the_current_state_token(self):
         body, _base, pad = self.padded_plate()
         old = self.token(pad)

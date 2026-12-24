@@ -249,6 +249,7 @@ class TestMcpDraft(unittest.TestCase):
             "Arial", json.dumps(self.call("draft_create_text", text="A", size=5, font="Ariel"))
         )
         self.refused("INVALID_ARGUMENT", "draft_create_text", text="A\nB", size=5)
+        self.refused("size", "draft_create_text", text="B8", size=1e-9)
 
     def test_arabic_letters_are_joined(self):
         # Kaf stands alone after reh, which does not reach for the next letter.

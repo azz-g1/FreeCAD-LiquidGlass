@@ -3,6 +3,7 @@
 import FreeCAD as App
 import Part
 
+import os
 import unittest
 
 
@@ -26,6 +27,17 @@ class BRepTests(unittest.TestCase):
         proj = plane_shape.project([edge])
         self.assertFalse(proj.isNull())
         self.assertEqual(len(proj.Edges), 1)
+
+    def testValidateFaceSmallerThanTheTolerance(self):
+        """A face of which nothing is left must raise an error, and not end the program."""
+        font = os.path.join(
+            App.getResourceDir(), "Mod", "TechDraw", "Resources", "fonts", "osifont-lgpl3fe.ttf"
+        )
+        wires = Part.makeWireString("B", font, 1e-9)[0]
+        with self.assertRaises(Part.OCCError):
+            for maker in ("Part::FaceMakerBullseye", "Part::FaceMakerCheese"):
+                for face in Part.makeFace(wires, maker).Faces:
+                    face.validate()
 
     def testEdgeSplitFace(self):
         coords2d = [(0.5, -0.5), (1.0, -0.5), (1.0, 0.5), (0.5, 0.5)]

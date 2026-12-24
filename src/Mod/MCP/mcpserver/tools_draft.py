@@ -596,7 +596,11 @@ _TOOLS = (
         _schema(
             {
                 "text": _string("The text."),
-                "size": {**_LENGTH, "description": "Height of a capital letter in mm."},
+                "size": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "description": "Height of a capital letter in mm.",
+                },
                 "depth": {**_LENGTH, "description": "Make a solid this high in mm."},
                 "font": _string("File name of a font of this Mac without ending; Arial if absent."),
                 "spacing": {"type": "number", "description": "More space between letters in mm."},

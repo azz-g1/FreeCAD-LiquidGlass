@@ -313,6 +313,61 @@ class TestMcpOpenscad(_OpenscadTestCase):
         face.Placement = FreeCAD.Placement(vector(), FreeCAD.Rotation(vector(1, 0, 0), 90))
         self.round_trip(pad, 1, delta=1e-6)
 
+    def exported_volume(self, group):
+        self.document.recompute()
+        self.ok("openscad_export", objects=[group.Name], path="group.csg", overwrite=True)
+        other = FreeCAD.newDocument("McpOpenscadGroup")
+        found = self.ok("openscad_import", path="group.csg", document=other.Name)
+        volume = sum(entry["volume"] for entry in found["objects"])
+        FreeCAD.closeDocument(other.Name)
+        FreeCAD.setActiveDocument(self.document.Name)
+        return volume
+
+    def test_export_of_a_group_leaves_out_operands(self):
+        for kind in ("App::Part", "App::DocumentObjectGroup"):
+            with self.subTest(kind=kind):
+                group = self.document.addObject(kind, "Group")
+                inner = self.document.addObject("App::DocumentObjectGroup", "Inner")
+                base, tool, other = self.box(), self.box("Tool", 4, 8), self.box("Other", 2, 1)
+                first = self.document.addObject("Part::Cut", "First")
+                first.Base, first.Tool = base, tool
+                second = self.document.addObject("Part::Cut", "Second")
+                second.Base, second.Tool = first, other
+                for obj in (base, inner, first, second):
+                    group.addObject(obj)
+                inner.addObject(tool)
+                inner.addObject(other)
+                self.assertAlmostEqual(self.exported_volume(group), 1000 - 32 - 8, places=3)
+
+    def test_export_of_a_group_without_a_common_volume(self):
+        group = self.document.addObject("App::Part", "Group")
+        common = self.document.addObject("Part::Common", "Common")
+        common.Base, common.Tool = self.box(), self.box("Tool", 10, 50)
+        rest = self.box("Rest", 3, 100)
+        for obj in (common.Base, common.Tool, common, rest):
+            group.addObject(obj)
+        self.assertAlmostEqual(self.exported_volume(group), 27, places=3)
+
+    def test_export_of_an_empty_group_is_refused(self):
+        group = self.document.addObject("App::Part", "Group")
+        group.addObject(self.document.addObject("App::DocumentObjectGroup", "Inner"))
+        self.document.recompute()
+        self.refused("EXPORT_FAILED", "openscad_export", objects=["Group"], path="empty.csg")
+
+    def test_export_of_a_group_keeps_what_stands_beside(self):
+        group = self.document.addObject("App::Part", "Group")
+        half, near = self.box(), self.box("Near", 5, 20)
+        near.setExpression("Height", "Box.Height")
+        near.AttachmentSupport = [(half, "")]
+        mirror = self.document.addObject("Part::Mirroring", "Mirror")
+        mirror.Source, mirror.Normal = half, vector(1, 0, 0)
+        for obj in (half, near, mirror):
+            group.addObject(obj)
+        self.assertAlmostEqual(self.exported_volume(group), 1000 + 250 + 1000, places=3)
+        # Only the mirrored half is meant now.
+        half.Visibility = False
+        self.assertAlmostEqual(self.exported_volume(group), 250 + 1000, places=3)
+
     def test_export_of_other_objects(self):
         place = FreeCAD.Placement(vector(5, 6, 7), FreeCAD.Rotation(vector(0, 0, 1), 90))
         hollow = Part.makeBox(10, 10, 10).cut(Part.makeBox(4, 4, 4, vector(3, 3, 3)))

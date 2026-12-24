@@ -41,6 +41,7 @@ _BUILDING = "Building"
 _LEVEL = "Building Storey"
 _HEADROOM = 2000.0
 _MAX_ELEMENTS = 200
+_MAX_STEPS = 100
 _WINDOWS = {
     "window_fixed": "Fixed",
     "window_casement": "Open 1-pane",
@@ -701,6 +702,12 @@ def _bim_add_stairs(arguments: dict) -> dict:
         raise GuardError("INVALID_ARGUMENT", "there is no level above; pass height")
     width = float(arguments.get("width", 1000))
     steps = arguments.get("steps") or math.ceil(height / 175)
+    if steps > _MAX_STEPS:
+        raise GuardError(
+            "INVALID_ARGUMENT",
+            f"a height of {height:.0f} mm needs {steps} steps, but one flight has at most "
+            f"{_MAX_STEPS}; heights are in mm",
+        )
     tread = float(arguments.get("tread", 280))
     landing = arguments.get("landing", False)
     if landing and steps < 4:
@@ -1341,7 +1348,7 @@ _TOOLS = (
                 },
                 "width": {**_LENGTH, "description": "1000 if left out."},
                 "height": {**_LENGTH, "description": "Up to the next level if left out."},
-                "steps": {"type": "integer", "minimum": 2, "maximum": 100},
+                "steps": {"type": "integer", "minimum": 2, "maximum": _MAX_STEPS},
                 "tread": {**_LENGTH, "description": "Depth of a step. 280 if left out."},
                 "landing": _flag("A landing in the middle."),
                 "railing": _flag("Railings at both sides.", True),

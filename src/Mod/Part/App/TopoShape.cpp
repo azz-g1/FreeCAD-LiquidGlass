@@ -2458,13 +2458,16 @@ TopoDS_Shape TopoShape::makeSpiralHelix(
     }
 
     TopoDS_Wire wire = mkWire.Wire();
-    BRepLib::BuildCurves3d(
-        wire,
-        Precision::Confusion() * 1e-6 * (radiusbottom + radiustop),
-        GeomAbs_Shape::GeomAbs_C1,
-        14,
-        10000
-    );  // precision must be reduced for very large parts to avoid #17113
+    // precision must be reduced for very large parts to avoid #17113
+    Standard_Real tolerance = Precision::Confusion() * 1e-6 * (radiusbottom + radiustop);
+    // The angle grows with the turns, and so does its rounding. A tolerance below that cannot be
+    // reached: each edge then gets thousands of spans, and sweeping along them takes minutes.
+    const Standard_Real lastAngle = 2.0 * std::numbers::pi * nbturns;
+    if (lastAngle > 1000.0) {
+        const Standard_Real rounding = std::numeric_limits<Standard_Real>::epsilon() * lastAngle;
+        tolerance = std::max(tolerance, 2.0 * rounding * std::max(radiusbottom, radiustop));
+    }
+    BRepLib::BuildCurves3d(wire, tolerance, GeomAbs_Shape::GeomAbs_C1, 14, 10000);
     return TopoDS_Shape(std::move(wire));
 }
 

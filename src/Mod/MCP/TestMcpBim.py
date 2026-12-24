@@ -367,6 +367,10 @@ class TestMcpBim(unittest.TestCase):
         )
         self.assertEqual(len(self.document.Objects), count + 1)
         self.assertAlmostEqual(made["bound_box"]["XMax"], 16 * 280 + 1000, 3)
+        # As with a height that is not in mm. Thousands of steps would block the program.
+        self.refused("at most 100", "bim_add_stairs", start=[0, 0], height=3000000)
+        high = self.ok("bim_add_stairs", start=[0, 9000], height=17500)
+        self.assertEqual(high["steps"], 100)
         steep = self.ok("bim_add_stairs", start=[0, 5000], height=3000, steps=12, tread=200)
         self.assertIn("steep", steep["warnings_for_use"][0])
 

@@ -124,6 +124,13 @@ class TestMcpMaterial(unittest.TestCase):
         result = self.ok("material_assign", objects=["Box"], custom=custom)
         self.assertEqual(result["material"], custom)
         self.assertAlmostEqual(self.ok("mass_properties", objects=["Box"])["mass"], 1.25)
+        for strength in ({"yield_strength_mpa": 50}, {"tensile_strength_mpa": 60}):
+            for more in (strength, {**strength, "yield_strength_mpa": 45}):
+                with self.subTest(more=more):
+                    wanted = {**custom, **more}
+                    result = self.ok("material_assign", objects=["Box"], custom=wanted)
+                    self.assertEqual(result["material"], wanted)
+        self.assertAlmostEqual(self.ok("mass_properties", objects=["Box"])["mass"], 1.25)
 
     def test_body_passes_the_material_to_its_features(self):
         body = self.document.addObject("PartDesign::Body", "Body")

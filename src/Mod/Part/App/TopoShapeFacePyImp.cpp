@@ -683,12 +683,23 @@ PyObject* TopoShapeFacePy::validate(PyObject* args)
             fix.SetFace(face);
             fix.Load(outerwire);
             fix.Perform();
-            BRepBuilderAPI_MakeFace mkFace(fix.WireAPIMake());
+            // It is null if nothing is left of the wire, as with edges shorter than the tolerance.
+            const auto fixedWire = [&fix]() {
+                TopoDS_Wire wire = fix.WireAPIMake();
+                if (wire.IsNull()) {
+                    throw Standard_Failure("Wire of the face cannot be repaired");
+                }
+                return wire;
+            };
+            BRepBuilderAPI_MakeFace mkFace(fixedWire());
+            if (!mkFace.IsDone()) {
+                throw Standard_Failure("Face cannot be repaired");
+            }
             while (xp.More()) {
                 if (!myMap.Contains(xp.Current())) {
                     fix.Load(TopoDS::Wire(xp.Current()));
                     fix.Perform();
-                    mkFace.Add(fix.WireAPIMake());
+                    mkFace.Add(fixedWire());
                 }
                 xp.Next();
             }

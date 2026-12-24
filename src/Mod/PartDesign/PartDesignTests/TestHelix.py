@@ -296,6 +296,25 @@ class TestHelix(unittest.TestCase):
         self.assertGreater(helix.Shape.BoundBox.YMax, 0)
         self.assertAlmostEqual(helix.Shape.Volume, pi * 25 * 5 * 3, places=2)
 
+    def testManyTurns(self):
+        """The path must stay simple after turn 163, where it once got thousands of spans."""
+        for left_handed in (False, True):
+            path = self.Doc.addObject("Part::Helix", "Path")
+            path.Pitch, path.Height, path.Radius = 8, 8 * 200.5, 850
+            path.SegmentLength = 1
+            path.LocalCoord = int(left_handed)
+            self.Doc.recompute()
+            edges = path.Shape.Edges
+            self.assertEqual(len(edges), 201)
+            self.assertTrue(path.Shape.isValid())
+            for edge in (edges[0], edges[-2]):
+                self.assertEqual(edge.Curve.NbKnots, edges[0].Curve.NbKnots)
+                self.assertAlmostEqual(edge.Length, hypot(2 * pi * 850, 8), places=5)
+            box = path.Shape.BoundBox
+            self.assertAlmostEqual(box.ZLength, 8 * 200.5, places=5)
+            end = path.Shape.Vertexes[-1].Point
+            self.assertLess((end - FreeCAD.Vector(-850, 0, 8 * 200.5)).Length, 1e-5)
+
     def testFlatSpiralKeepsPerTurnFaces(self):
         """Preserve the per-turn sweep used by existing zero-angle spirals."""
         body = self.Doc.addObject("PartDesign::Body", "SpiralBody")

@@ -24,9 +24,11 @@ Importing this module fails without Part, Sketcher or PartDesign, so that the
 provider is then skipped as a whole.
 """
 
+import math
 import re
 
 import FreeCAD
+import Part
 import PartDesign  # noqa: F401  -- registers the PartDesign object types
 
 from mcpserver import guards, live, protocol
@@ -421,6 +423,52 @@ def _partdesign_groove(arguments: dict) -> dict:
     return _revolved(arguments, "partdesign_groove", "PartDesign::Groove", subtractive=True)
 
 
+def _refuse_overlapping_turns(feature) -> None:
+    """Refuse a helix whose neighboring turns run through each other.
+
+    FreeCAD makes such a body all the same, and counts what overlaps twice in its volume.
+    """
+    wanted = {name: getattr(feature, name) for name in ("Mode", "Pitch", "Height", "Turns")}
+    if wanted["Mode"] == "pitch-height-angle":
+        pitch = feature.Pitch.Value
+        turns = feature.Height.Value / pitch
+    elif wanted["Mode"] == "pitch-turns-angle":
+        pitch, turns = feature.Pitch.Value, feature.Turns
+    else:
+        turns = feature.Turns
+        pitch = feature.Height.Value / turns
+    if turns <= 1:
+        return
+    # A small piece of the helix is made quickly and tells the direction of the axis.
+    feature.Mode, feature.Pitch, feature.Turns = "pitch-turns-angle", 1, 0.1
+    feature.recompute()
+    axis = feature.Axis
+    profile = feature.Profile[0].Shape
+    try:
+        face = Part.makeFace(profile, "Part::FaceMakerBullseye")
+    except Part.OCCError:
+        face = None  # the feature itself reports what is wrong with the sketch
+    if face and feature.isValid():
+        out = face.CenterOfMass - feature.Base
+        out -= axis * out.dot(axis)
+        if out.Length:
+            out.normalize()
+        step = axis * pitch + out * (pitch * math.tan(math.radians(feature.Angle.Value)))
+        shared = sum(part.Area for part in face.common(face.translated(step)).Faces)
+        if shared > 1e-6 * face.Area:
+            heights = [
+                (vertex - feature.Base).dot(axis) for vertex in face.tessellate(0.01)[0]
+            ]
+            raise GuardError(
+                "INVALID_ARGUMENT",
+                f"the turns run through each other: the pitch is {pitch:g} mm and the profile is "
+                f"{max(heights) - min(heights):.4g} mm along the axis; use a larger pitch or a "
+                "smaller profile",
+            )
+    for name in ("Mode", "Pitch", "Turns", "Height"):
+        setattr(feature, name, wanted[name])
+
+
 def _partdesign_helix(arguments: dict) -> dict:
     profile = _profile(arguments)
     given = tuple(name for name in ("pitch", "height", "turns") if name in arguments)
@@ -437,6 +485,8 @@ def _partdesign_helix(arguments: dict) -> dict:
         feature.Angle = float(arguments.get("angle", 0))
         feature.LeftHanded = arguments.get("left_handed", False)
         feature.Reversed = arguments.get("reversed", False)
+        if not subtractive:
+            _refuse_overlapping_turns(feature)
 
     feature, result = _solid_feature(
         arguments,

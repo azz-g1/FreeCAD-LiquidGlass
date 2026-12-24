@@ -42,7 +42,7 @@ _VALUES = {
     "thermal_conductivity_w_m_k": ("ThermalConductivity", "W/m/K"),
 }
 _SHORT = ("density_kg_m3", "youngs_modulus_mpa", "yield_strength_mpa", "tensile_strength_mpa")
-_MODELS = ("Density", "IsotropicLinearElastic")
+_MODELS = ("Density", "LinearElastic")  # as in the library, with the strength
 _DEFAULT = "7f9fd73b-50c9-41d8-b7b2-575a030c1eeb"  # what no one has chosen
 _MAX_PARTS = 5000
 _MAX_ROWS = 100

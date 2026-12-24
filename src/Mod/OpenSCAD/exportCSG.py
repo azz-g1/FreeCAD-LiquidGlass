@@ -94,6 +94,7 @@ class Writer:
         self.deflection = deflection
         self.depth = 0
         self.tessellated = []  # (object, number of facets) of what became a polyhedron
+        self.operands = set()  # what is part of another object of the group that is written
 
     def line(self, text):
         self.write("\t" * self.depth + text + "\n")
@@ -120,16 +121,24 @@ class Writer:
         if special:
             self.placed(ob.Placement.toMatrix(), special)
         elif isgroup(ob):
+            content = self.content(ob)
+            if not content:
+                raise ValueError(ob.Label + " has no geometry to export")
             self.placed(getattr(ob, "Placement", FreeCAD.Placement()).toMatrix(),
-                        lambda: self.children("union", [
-                            child for child in ob.Group
-                            if hassolid(child) or isgroup(child)]))
+                        lambda: self.children("union", content))
         elif ob.isDerivedFrom("Mesh::Feature"):
             self.polyhedron(ob, *ob.Mesh.Topology)
         elif hasattr(ob, "Shape") and not ob.Shape.isNull():
             self.shape(ob, ob.Shape)
         else:
             raise ValueError(ob.Label + " has no geometry to export")
+
+    def content(self, group):
+        """Return what to write of a group. Groups without anything to write are left out."""
+        return [
+            child for child in group.Group
+            if child not in self.operands
+            and (self.content(child) if isgroup(child) else hassolid(child))]
 
     def children(self, operation, objects):
         self.block(operation + "()", lambda: [self.object(ob) for ob in objects])
@@ -276,6 +285,47 @@ def isgroup(ob):
     return ob.isDerivedFrom("App::Part") or ob.TypeId == "App::DocumentObjectGroup"
 
 
+# The result of these takes the place of what they are made of.
+REPLACING = {"Part::" + kind for kind in (
+    "Cut", "Fuse", "Common", "MultiFuse", "MultiCommon", "Compound",
+    "Fillet", "Chamfer", "Thickness")}
+
+
+def members(group):
+    """Return all objects in a group and in the groups inside."""
+    found = []
+    for child in group.Group:
+        found.append(child)
+        if isgroup(child):
+            found.extend(members(child))
+    return found
+
+
+def sources(ob):
+    """Return the objects that an object is made of, not those that only give it its place."""
+    def objects(value):
+        if isinstance(value, (tuple, list)):
+            return [ob for item in value for ob in objects(item)]
+        return [value] if isinstance(value, FreeCAD.DocumentObject) else []
+
+    return [
+        source for name in ob.PropertiesList
+        if "Link" in ob.getTypeIdOfProperty(name) and name not in ("AttachmentSupport", "Support")
+        for source in objects(getattr(ob, name))]
+
+
+def operands(group):
+    """Return what must not be written beside the other objects of a group.
+
+    The operands of a boolean operation lie in the same group as its result. Other operations,
+    such as a mirror, can leave their source in place; then it is visible.
+    """
+    return {
+        source for ob in members(group) if not isgroup(ob)
+        for source in sources(ob)
+        if ob.TypeId in REPLACING or (hassolid(ob) and not source.Visibility)}
+
+
 def hassolid(ob):
     if ob.isDerivedFrom("Mesh::Feature"):
         return ob.Mesh.CountFacets > 0
@@ -292,6 +342,7 @@ def export(exportList, filename, deflection=None, segments=None):
     lines = []
     writer = Writer(lines.append, deflection, segments)
     for ob in exportList:
+        writer.operands = operands(ob) if isgroup(ob) else set()
         parent = ob.getParentGeoFeatureGroup()
         outer = parent.getGlobalPlacement() if parent else FreeCAD.Placement()
         writer.placed(outer.toMatrix(), lambda: writer.object(ob))
