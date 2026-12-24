@@ -870,9 +870,8 @@ QIcon BitmapFactoryInst::mergePixmap(
     QIcon overlayedIcon;
 
     int w = QApplication::style()->pixelMetric(QStyle::PM_ListViewIconSize);
-    auto sizes = base.availableSizes();
-    if (sizes.size() == 1) {
-        w = sizes.front().width();
+    if (base.availableSizes().size() == 1) {
+        w = pictureSize(base).width();
     }
 
     overlayedIcon.addPixmap(
@@ -888,6 +887,20 @@ QIcon BitmapFactoryInst::mergePixmap(
     );
 
     return overlayedIcon;
+}
+
+QSize BitmapFactoryInst::pictureSize(const QIcon& icon)
+{
+    const auto sizes = icon.availableSizes();
+    if (sizes.isEmpty()) {
+        return {};
+    }
+    // An icon made of a pixmap never gets larger than that.
+    constexpr QSize full(64, 64);
+    if (sizes.size() == 1 && sizes.front().width() < full.width() && icon.actualSize(full) == full) {
+        return full;
+    }
+    return sizes.front();
 }
 
 qreal BitmapFactoryInst::getMaximumDPR()

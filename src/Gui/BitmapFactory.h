@@ -160,6 +160,10 @@ public:
         Gui::BitmapFactoryInst::Position position
     );
 
+    /// The size to draw \a icon in for a picture that is made of it. An icon that can be drawn at
+    /// any size only names the one it has in menus. Empty if the icon has no sizes.
+    static QSize pictureSize(const QIcon& icon);
+
     static qreal getMaximumDPR();
 
 private:

@@ -4531,7 +4531,7 @@ struct VisibleFraming
 
 }  // namespace
 
-void View3DInventorViewer::animatedViewAll(const SbBox3f& box, int steps, int ms)
+void View3DInventorViewer::animatedViewAll(const SbBox3f& box)
 {
     SoCamera* cam = this->getSoRenderManager()->getCamera();
     if (!cam) {
@@ -4581,13 +4581,31 @@ void View3DInventorViewer::animatedViewAll(const SbBox3f& box, int steps, int ms
     }
     pos += framing.cameraOffset(camrot, shownSize);
 
+    // Nobody can use the program until the camera is there, so it does not wait for nothing.
+    SbVec3f way = pos - campos;
+    if (isOrthographic) {
+        // Moving along the line of sight changes nothing on the screen.
+        way -= direction * way.dot(direction);
+    }
+    constexpr float visible = 1e-3F;
+    if (way.length() < visible * shownSize && std::abs(diff) < visible * shownSize) {
+        return;
+    }
+
     QEventLoop loop;
     QTimer timer;
     timer.setSingleShot(true);
+    timer.setTimerType(Qt::PreciseTimer);
     QObject::connect(&timer, &QTimer::timeout, &loop, &QEventLoop::quit);
 
-    for (int i = 0; i < steps; i++) {
-        float par = float(i) / float(steps);
+    // The time that has passed gives the position, so a slow frame does not make it take longer.
+    constexpr int duration = 120;
+    constexpr int frame = 8;
+    const QEasingCurve curve(QEasingCurve::OutCubic);
+    QElapsedTimer clock;
+    clock.start();
+    for (qint64 time = frame; time < duration; time = clock.elapsed() + frame) {
+        const auto par = float(curve.valueForProgress(double(time) / duration));
 
         if (isOrthographic) {
             float camHeight = height + diff * par;
@@ -4596,7 +4614,7 @@ void View3DInventorViewer::animatedViewAll(const SbBox3f& box, int steps, int ms
 
         SbVec3f curpos = campos * (1.0F - par) + pos * par;
         cam->position.setValue(curpos);
-        timer.start(std::clamp<int>(ms, 0, 5000));  // NOLINT
+        timer.start(frame);
         loop.exec(QEventLoop::ExcludeUserInputEvents);
     }
 }
@@ -4661,10 +4679,7 @@ void View3DInventorViewer::viewAll()
         static_cast<SoPerspectiveCamera*>(cam)->heightAngle = (float)(M_PI / 4.0);
     }
 
-    if (isAnimationEnabled()) {
-        animatedViewAll(box, 10, 20);
-    }
-
+    // This moves the camera there step by step if animations are on.
     viewBoundBox(box);
 }
 
@@ -5034,7 +5049,7 @@ void View3DInventorViewer::alignToSelection()
 void View3DInventorViewer::viewBoundBox(const SbBox3f& box)
 {
     if (isAnimationEnabled()) {
-        animatedViewAll(box, 10, 20);
+        animatedViewAll(box);
     }
 
     SoCamera* cam = getSoRenderManager()->getCamera();

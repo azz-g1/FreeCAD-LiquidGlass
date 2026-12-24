@@ -574,7 +574,7 @@ private:
     {
         int hue, sat, val, alp;
         QIcon Normal = Gui::BitmapFactory().iconFromTheme(name);
-        QImage imgConstr(Normal.pixmap(std::as_const(Normal).availableSizes()[0]).toImage());
+        QImage imgConstr(Normal.pixmap(Gui::BitmapFactoryInst::pictureSize(Normal)).toImage());
         QImage imgExt(imgConstr);
         QImage imgInt(imgConstr);
         QImage imgConstrExt(imgConstr);
