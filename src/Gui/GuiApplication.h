@@ -59,6 +59,12 @@ public Q_SLOTS:
 
 protected:
     bool event(QEvent* event) override;
+
+private:
+    static void saveSettings();
+
+    /// The main window was closed because the system asks the program to quit.
+    bool closedForQuit = false;
 };
 
 class GUISingleApplication: public GUIApplication

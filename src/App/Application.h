@@ -744,6 +744,9 @@ public:
     /// Destroy the application.
     static void destruct();
 
+    /// Write the system, the user and all other parameters to their files.
+    static void saveParameters();
+
     /// Detach from the console.
     static void destructObserver();
 

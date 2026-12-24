@@ -2026,7 +2026,7 @@ void Application::cleanupUnits()
     }
 }
 
-void Application::destruct()
+void Application::saveParameters()
 {
     // saving system parameter
     if (_pcSysParamMngr->IgnoreSave()) {
@@ -2048,7 +2048,7 @@ void Application::destruct()
     }
 
     // now save all other parameter files
-    auto& paramMgr = _pcSingleton->mpcPramManager;
+    const auto& paramMgr = _pcSingleton->mpcPramManager;
     for (const auto &it : paramMgr) {
         if ((it.second != _pcSysParamMngr) && (it.second != _pcUserParamMngr)) {
             if (it.second->HasFileName() && !it.second->IgnoreSave()) {
@@ -2058,8 +2058,13 @@ void Application::destruct()
             }
         }
     }
+}
 
-    paramMgr.clear();
+void Application::destruct()
+{
+    saveParameters();
+
+    _pcSingleton->mpcPramManager.clear();
     _pcSysParamMngr = nullptr;
     _pcUserParamMngr = nullptr;
 

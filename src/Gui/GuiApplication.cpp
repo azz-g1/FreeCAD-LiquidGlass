@@ -53,6 +53,7 @@
 
 #include "GuiApplication.h"
 #include "Application.h"
+#include "Command.h"
 #include "MainWindow.h"
 #include "SpaceballEvent.h"
 
@@ -162,6 +163,21 @@ bool GUIApplication::notify(QObject* receiver, QEvent* event)
 
 void GUIApplication::commitData(QSessionManager& manager)
 {
+#ifdef FC_OS_MACOSX
+    // The Dock and a logout come here first, and then send the event QEvent::Quit. If the main
+    // window quits on its own when it is closed, the system ends the program right there, in the
+    // middle of closing, and the settings are lost.
+    QWidget* mainWindow = Gui::getMainWindow();
+    const QVariant quitOnClosed = mainWindow->property("QuitOnClosed");
+    mainWindow->setProperty("QuitOnClosed", QVariant());
+    closedForQuit = mainWindow->close();
+    if (!closedForQuit) {
+        // cancel the shutdown
+        mainWindow->setProperty("QuitOnClosed", quitOnClosed);
+        manager.release();
+        manager.cancel();
+    }
+#else
     if (manager.allowsInteraction()) {
         if (!Gui::getMainWindow()->close()) {
             // cancel the shutdown
@@ -175,6 +191,7 @@ void GUIApplication::commitData(QSessionManager& manager)
         App::GetApplication().closeAllDocuments();
         Gui::getMainWindow()->close();
     }
+#endif
 }
 
 bool GUIApplication::event(QEvent* ev)
@@ -203,7 +220,36 @@ bool GUIApplication::event(QEvent* ev)
         }
     }
 
-    return GUIApplicationNativeEventAware::event(ev);
+    const bool handled = GUIApplicationNativeEventAware::event(ev);
+#ifdef FC_OS_MACOSX
+    // When the Dock or a logout ends the program, the system calls exit() as soon as this event
+    // is accepted. Then the event loop does not return, and what usually saves the settings after
+    // it is never reached.
+    if (ev->type() == QEvent::Quit && Application::Instance) {
+        if (ev->isAccepted()) {
+            saveSettings();
+        }
+        else if (closedForQuit) {
+            // Another window stays open, but without the main window there is nothing to go on with.
+            exit(0);
+        }
+    }
+#endif
+    return handled;
+}
+
+void GUIApplication::saveSettings()
+{
+    try {
+        MacroCommand::save();
+        App::Application::saveParameters();
+    }
+    catch (const Base::Exception& e) {
+        Base::Console().error("Saving the settings failed: {}\n", e.what());
+    }
+    catch (const std::exception& e) {
+        Base::Console().error("Saving the settings failed: {}\n", e.what());
+    }
 }
 
 // ----------------------------------------------------------------------------
