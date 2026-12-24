@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QEvent>
 #include <QHBoxLayout>
+#include <QLabel>
 #include <QMdiArea>
 #include <QMdiSubWindow>
 #include <QMouseEvent>
@@ -74,6 +75,7 @@ DocumentTabs::DocumentTabs(QMdiArea* mdiArea, QStatusBar* bar)
     , start(new QToolButton(this))
     , scroller(new SideScroller(tr("More documents"), this))
     , tabs(new EqualTabBar)
+    , total(new QLabel(this))
 {
     // The style sheet gives the box its look.
     setObjectName(QStringLiteral("documentTabs"));
@@ -82,6 +84,7 @@ DocumentTabs::DocumentTabs(QMdiArea* mdiArea, QStatusBar* bar)
     row->setSpacing(2);
     row->addWidget(start);
     row->addWidget(scroller);
+    row->addWidget(total);
 
     start->setObjectName(QStringLiteral("startTab"));
     start->setCheckable(true);
@@ -89,6 +92,10 @@ DocumentTabs::DocumentTabs(QMdiArea* mdiArea, QStatusBar* bar)
     start->setFocusPolicy(Qt::NoFocus);
     start->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
     connect(start, &QToolButton::clicked, this, &DocumentTabs::showStart);
+
+    total->setObjectName(QStringLiteral("documentCount"));
+    total->setAlignment(Qt::AlignCenter);
+    total->hide();
 
     tabs->setDrawBase(false);
     tabs->setExpanding(false);
@@ -221,6 +228,10 @@ void DocumentTabs::sync()
         std::min(count, visibleDocuments) * tabWidth + (scrolling ? SideScroller::buttonSpace() : 0)
     );
     scroller->setScrolling(scrolling);
+    // Without scrolling all documents are in sight.
+    total->setText(QString::number(count));
+    total->setToolTip(tr("%n open documents", nullptr, count));
+    total->setVisible(scrolling);
     place();
     if (current != shownIndex || !scrolling) {
         shownIndex = current;

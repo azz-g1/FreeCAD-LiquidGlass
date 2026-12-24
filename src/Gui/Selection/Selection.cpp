@@ -51,6 +51,9 @@
 #include "SelectionFilter.h"
 #include "SelectionFilterPy.h"
 #include "SelectionObserverPython.h"
+#ifdef Q_OS_MACOS
+# include "TitleBar.h"
+#endif
 #include "Tree.h"
 #include "ViewProvider.h"
 #include "ViewProviderDocumentObject.h"
@@ -1075,7 +1078,8 @@ std::array<std::pair<double, std::string>, 3> schemaTranslatePoint(
     return ret;
 }
 
-QString getPreselectionInfo(
+/// The name of the element and its three coordinates, to be joined by spaces
+QStringList getPreselectionInfo(
     const char* documentName,
     const char* objectName,
     const char* subElementName,
@@ -1089,17 +1093,23 @@ QString getPreselectionInfo(
 
     int numberDecimals = std::min(6, static_cast<int>(Base::UnitsApi::getDecimals()));
 
-    QString message = QStringLiteral("Preselected: %1.%2.%3 (%4 %5, %6 %7, %8 %9)")
-                          .arg(QString::fromUtf8(documentName))
-                          .arg(QString::fromUtf8(objectName))
-                          .arg(QString::fromUtf8(subElementName))
-                          .arg(QString::number(pts[0].first, 'f', numberDecimals))
-                          .arg(QString::fromStdString(pts[0].second))
-                          .arg(QString::number(pts[1].first, 'f', numberDecimals))
-                          .arg(QString::fromStdString(pts[1].second))
-                          .arg(QString::number(pts[2].first, 'f', numberDecimals))
-                          .arg(QString::fromStdString(pts[2].second));
-    return message;
+    auto coordinate = [&](std::size_t index) {
+        return QStringLiteral("%1 %2").arg(
+            QString::number(pts[index].first, 'f', numberDecimals),
+            QString::fromStdString(pts[index].second)
+        );
+    };
+    return {
+        QStringLiteral("Preselected: %1.%2.%3")
+            .arg(
+                QString::fromUtf8(documentName),
+                QString::fromUtf8(objectName),
+                QString::fromUtf8(subElementName)
+            ),
+        QStringLiteral("(%1,").arg(coordinate(0)),
+        QStringLiteral("%1,").arg(coordinate(1)),
+        QStringLiteral("%1)").arg(coordinate(2)),
+    };
 }
 
 void printPreselectionInfo(
@@ -1113,9 +1123,14 @@ void printPreselectionInfo(
 )
 {
     if (getMainWindow()) {
-        QString message
+        const QStringList parts
             = getPreselectionInfo(documentName, objectName, subElementName, x, y, z, precision);
-        getMainWindow()->showMessage(message);
+        getMainWindow()->showMessage(parts.join(QLatin1Char(' ')));
+#ifdef Q_OS_MACOS
+        if (auto titleBar = getMainWindow()->titleBar()) {
+            titleBar->setMessageColumns(parts);
+        }
+#endif
     }
 }
 }  // namespace Gui

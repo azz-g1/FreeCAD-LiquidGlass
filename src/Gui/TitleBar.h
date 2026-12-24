@@ -3,12 +3,12 @@
 #pragma once
 
 #include <QPointer>
+#include <QStringList>
 #include <QWidget>
 
 #include <FCGlobal.h>
 
 class QHBoxLayout;
-class QLabel;
 class QMainWindow;
 
 namespace Gui
@@ -27,7 +27,10 @@ public:
     explicit TitleBar(QMainWindow* window);
 
     /// Shows the text of \a label in the middle. The title bar becomes its parent.
-    void setMessageLabel(QLabel* label);
+    void setMessageLabel(StatusBarLabel* label);
+    /// Shows the message in columns if it consists of \a parts, see StatusBarLabel::setColumns().
+    /// It then starts at a fixed place, so that it can be read while the pointer moves.
+    void setMessageColumns(const QStringList& parts);
     /// Shows \a text in place of the message label until it is empty.
     void setStatusMessage(const QString& text);
     /// The place for tools at the right end.
@@ -51,7 +54,7 @@ private:
     QMainWindow* window;
     StatusBarLabel* title;
     StatusBarLabel* status;
-    QPointer<QLabel> message;
+    QPointer<StatusBarLabel> message;
     QWidget* tools;
     QHBoxLayout* row;
     int buttonsWidth = 0;

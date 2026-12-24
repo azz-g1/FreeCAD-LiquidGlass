@@ -21,6 +21,8 @@
  *                                                                          *
  ***************************************************************************/
 
+#include <algorithm>
+
 #include <QMenu>
 #include <QClipboard>
 #include <QApplication>
@@ -28,6 +30,7 @@
 #include <QPainter>
 #include <QPaintEvent>
 #include <QPointer>
+#include <QRegularExpression>
 #include <QTimer>
 
 #include "StatusBarLabel.h"
@@ -35,6 +38,22 @@
 
 namespace Gui
 {
+
+namespace
+{
+
+/// \a text with room for a sign and three digits before the decimal point
+QString withRoomForDigits(QString text)
+{
+    static const QRegularExpression integer(QStringLiteral("-?\\d+"));
+    const auto match = integer.match(text);
+    if (match.hasMatch()) {
+        text.replace(match.capturedStart(), match.capturedLength(), QStringLiteral("-000"));
+    }
+    return text;
+}
+
+}  // namespace
 
 StatusBarLabel::StatusBarLabel(QWidget* parent)
     : QLabel(parent)
@@ -50,6 +69,81 @@ void StatusBarLabel::setElideMode(Qt::TextElideMode mode)
     update();
 }
 
+void StatusBarLabel::setColumns(const QStringList& parts)
+{
+    m_columns = parts;
+    if (!hasColumns()) {
+        m_columns.clear();
+        return;
+    }
+    if (m_columnWidths.size() != parts.size()) {
+        m_columnWidths = QList<int>(parts.size(), 0);
+    }
+    const QFontMetrics metrics(columnFont());
+    for (qsizetype i = 0; i < parts.size(); ++i) {
+        int width = metrics.horizontalAdvance(parts[i]);
+        if (i > 0) {
+            width = std::max(width, metrics.horizontalAdvance(withRoomForDigits(parts[i])));
+        }
+        m_columnWidths[i] = std::max(m_columnWidths[i], width);
+    }
+    update();
+}
+
+bool StatusBarLabel::hasColumns() const
+{
+    return !m_columns.isEmpty() && m_columns.join(QLatin1Char(' ')) == text();
+}
+
+int StatusBarLabel::columnsWidth() const
+{
+    const int space = QFontMetrics(columnFont()).horizontalAdvance(QLatin1Char(' '));
+    int width = 0;
+    for (const int column : m_columnWidths) {
+        width += column + space;
+    }
+    return width;
+}
+
+void StatusBarLabel::resetColumns()
+{
+    m_columnWidths.clear();
+    if (hasColumns()) {
+        setColumns(QStringList(m_columns));
+    }
+}
+
+QFont StatusBarLabel::columnFont() const
+{
+    QFont result = font();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+    // All digits get the same width.
+    result.setFeature("tnum", 1);
+#endif
+    return result;
+}
+
+void StatusBarLabel::paintColumns()
+{
+    QPainter painter(this);
+    painter.setFont(columnFont());
+    const QFontMetrics metrics = painter.fontMetrics();
+    const int space = metrics.horizontalAdvance(QLatin1Char(' '));
+    const QRect area = contentsRect();
+    // Only the first part gets shorter where the space does not suffice.
+    const int missing = std::max(0, columnsWidth() - area.width());
+    int left = area.left();
+    for (qsizetype i = 0; i < m_columns.size(); ++i) {
+        const int width = std::max(0, m_columnWidths[i] - (i == 0 ? missing : 0));
+        const QRect column(left, area.top(), width, area.height());
+        const auto side = i == 0 ? Qt::AlignLeft : Qt::AlignRight;
+        const QString part = i == 0 ? metrics.elidedText(m_columns[i], m_elideMode, width)
+                                    : m_columns[i];
+        painter.drawText(column, static_cast<int>(side | Qt::AlignVCenter), part);
+        left += width + space;
+    }
+}
+
 QSize StatusBarLabel::minimumSizeHint() const
 {
     if (m_elideMode == Qt::ElideNone) {
@@ -62,6 +156,10 @@ QSize StatusBarLabel::minimumSizeHint() const
 
 void StatusBarLabel::paintEvent(QPaintEvent* event)
 {
+    if (hasColumns()) {
+        paintColumns();
+        return;
+    }
     if (m_elideMode == Qt::ElideNone) {
         if (!toolTip().isEmpty()) {
             setToolTip(QString());

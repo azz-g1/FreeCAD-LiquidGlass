@@ -25,6 +25,8 @@
 
 #include <QContextMenuEvent>
 #include <QLabel>
+#include <QList>
+#include <QStringList>
 
 #include <FCGlobal.h>
 
@@ -41,6 +43,9 @@ namespace Gui
  * label paints its text shortened to the current width and reports a small
  * horizontal minimum size, so the layout can shrink it under width pressure
  * (used for Preselection so it never crowds out Input Hints).
+ *
+ * Optional columns: a text that changes all the time, such as the coordinates below the pointer,
+ * can be given in parts. Each part keeps its place while the others get longer or shorter.
  */
 class GuiExport StatusBarLabel: public QLabel
 {
@@ -55,6 +60,15 @@ public:
         return m_elideMode;
     }
 
+    /// Shows the \a parts of the current text in columns until the text changes. The first one is
+    /// aligned to the left, the numbers in the others to the right. Does nothing if the parts,
+    /// joined by spaces, are not the text.
+    void setColumns(const QStringList& parts);
+    bool hasColumns() const;
+    /// The space all columns need. It only grows until resetColumns() is called.
+    int columnsWidth() const;
+    void resetColumns();
+
     QSize minimumSizeHint() const override;
 
 protected:
@@ -63,7 +77,12 @@ protected:
     void paintEvent(QPaintEvent* event) override;
 
 private:
+    QFont columnFont() const;
+    void paintColumns();
+
     Qt::TextElideMode m_elideMode = Qt::ElideNone;
+    QStringList m_columns;
+    QList<int> m_columnWidths;
 };
 
 }  // Namespace Gui

@@ -8,6 +8,7 @@
 
 #include <FCGlobal.h>
 
+class QLabel;
 class QMdiArea;
 class QStatusBar;
 class QTabBar;
@@ -19,7 +20,8 @@ namespace Gui
 class SideScroller;
 
 /** The tabs of the open documents as a box at the left end of the status bar. The start page has a
- * fixed place there, beside two documents. Any others are reached by scrolling.
+ * fixed place there, beside two documents. Any others are reached by scrolling, and a number at the
+ * end tells how many documents there are.
  *
  * QMdiArea insists on having its tab bar as a child, so that one stays hidden and this one shows
  * the same tabs.
@@ -47,6 +49,7 @@ private:
     QToolButton* start;
     SideScroller* scroller;
     QTabBar* tabs;
+    QLabel* total;
     /// The indices of the documents and the start page in the tab bar of the MDI area
     QList<int> documents;
     int startIndex = -1;

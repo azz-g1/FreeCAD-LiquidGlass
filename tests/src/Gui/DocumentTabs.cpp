@@ -3,6 +3,7 @@
 #include <memory>
 
 #include <QContextMenuEvent>
+#include <QLabel>
 #include <QMainWindow>
 #include <QMdiArea>
 #include <QMdiSubWindow>
@@ -212,6 +213,30 @@ private Q_SLOTS:
         addDocument("Fifth");
         QTRY_COMPARE(tabs->count(), 5);
         QCOMPARE(box->width(), wide);
+    }
+
+    void test_NumberTellsHowManyDocumentsAreOpen()  // NOLINT
+    {
+        const auto total = box->findChild<QLabel*>("documentCount");
+        QVERIFY(total);
+        // The start page is not a document.
+        addDocument("Welcome", "StartView");
+        addDocument("First");
+        addDocument("Second");
+        QTRY_COMPARE(tabs->count(), 2);
+        QVERIFY(total->isHidden());
+
+        auto third = addDocument("Third");
+        QTRY_VERIFY(total->isVisible());
+        QCOMPARE(total->text(), QStringLiteral("3"));
+        addDocument("Fourth");
+        QTRY_COMPARE(total->text(), QStringLiteral("4"));
+        QVERIFY(box->rect().contains(total->geometry()));
+
+        third->close();
+        QTRY_COMPARE(total->text(), QStringLiteral("3"));
+        area->activeSubWindow()->close();
+        QTRY_VERIFY(total->isHidden());
     }
 
     void test_StatusBarKeepsClearOfTheTabs()  // NOLINT

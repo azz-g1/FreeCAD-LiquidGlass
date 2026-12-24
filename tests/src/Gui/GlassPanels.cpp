@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 
+#include <cstdlib>
 #include <memory>
 
 #include <QDockWidget>
@@ -20,6 +21,8 @@
 #include <Gui/SegmentedControl.h>
 #ifdef Q_OS_MACOS
 # include <Gui/GlassChrome.h>
+# include <Gui/StatusBarLabel.h>
+# include <Gui/TitleBar.h>
 #endif
 
 #include "GlassTestHelpers.h"
@@ -390,6 +393,51 @@ private Q_SLOTS:
         }
 #else
         QSKIP("GlassChrome is only part of the build for macOS");
+#endif
+    }
+
+    void test_MessageStaysInPlaceWhileNumbersChange()  // NOLINT
+    {
+#ifdef Q_OS_MACOS
+        window->setWindowTitle("Document");
+        Gui::TitleBar bar(window.get());
+        bar.resize(1400, 30);
+        auto label = new Gui::StatusBarLabel;
+        label->setElideMode(Qt::ElideMiddle);
+        bar.setMessageLabel(label);
+        auto show = [&](const QStringList& parts) {
+            label->setText(parts.join(' '));
+            bar.setMessageColumns(parts);
+            QCoreApplication::processEvents();
+            return label->geometry();
+        };
+        const QString name = "Preselected: Document.Part.Face1";
+
+        const QRect place = show({name, "(9.34 mm,", "0.00 mm,", "5.16 mm)"});
+        QVERIFY(label->hasColumns());
+        QCOMPARE(show({name, "(-197.40 mm,", "39.34 mm,", "-505.16 mm)"}), place);
+        QCOMPARE(show({name, "(11.11 mm,", "-1.00 mm,", "88.88 mm)"}), place);
+        // Shorter and longer names start at the same place.
+        const QStringList numbers {"(1.00 mm,", "2.00 mm,", "3.00 mm)"};
+        QCOMPARE(show(QStringList("Preselected: A.B.Face1") + numbers), place);
+        const QRect longer = show(QStringList(name + "23456") + numbers);
+        QCOMPARE(longer.left(), place.left());
+        QVERIFY(longer.width() > place.width());
+        // The numbers do not come back afterwards.
+        QCOMPARE(show({name, "(9.34 mm,", "0.00 mm,", "5.16 mm)"}), longer);
+
+        // It never covers the title, however long the name is.
+        const QRect wide = show(QStringList(QString(500, 'x')) + numbers);
+        QVERIFY(bar.rect().contains(wide));
+        QVERIFY(wide.left() > bar.findChild<QLabel*>("windowTitle")->geometry().right());
+
+        // Other messages are still in the middle.
+        label->setText("Ready");
+        bar.setMessageColumns(numbers);
+        QVERIFY(!label->hasColumns());
+        QVERIFY(std::abs(label->geometry().center().x() - bar.rect().center().x()) <= 1);
+#else
+        QSKIP("TitleBar is only part of the build for macOS");
 #endif
     }
 

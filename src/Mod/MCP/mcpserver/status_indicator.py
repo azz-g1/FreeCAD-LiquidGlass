@@ -55,7 +55,7 @@ class StatusIndicator(QtWidgets.QAbstractButton):
         self._manager = manager
         self._activity = lifecycle.ACTIVITY_OFF
         self.setObjectName(OBJECT_NAME)
-        self.setFixedSize(64, 16)
+        self.setFixedSize(76, 22)
         self.setCursor(QtCore.Qt.PointingHandCursor)
         self.setFocusPolicy(QtCore.Qt.TabFocus)
         self.clicked.connect(self._open_menu)
@@ -108,9 +108,9 @@ class StatusIndicator(QtWidgets.QAbstractButton):
         )
         painter.setBrush(color)
         area = QtCore.QRectF(self.rect()).adjusted(0.75, 0.75, -0.75, -0.75)
-        painter.drawRoundedRect(area, 4, 4)
+        painter.drawRoundedRect(area, 6, 6)
         font = self.font()
-        font.setPixelSize(10)
+        font.setPixelSize(12)
         font.setBold(True)
         painter.setFont(font)
         painter.setPen(QtCore.Qt.white)

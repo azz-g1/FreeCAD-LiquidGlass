@@ -54,13 +54,21 @@ TitleBar::TitleBar(QMainWindow* window)
     updateTitle();
 }
 
-void TitleBar::setMessageLabel(QLabel* label)
+void TitleBar::setMessageLabel(StatusBarLabel* label)
 {
     message = label;
     label->setParent(this);
     label->setAttribute(Qt::WA_TransparentForMouseEvents);
     label->show();
     arrange();
+}
+
+void TitleBar::setMessageColumns(const QStringList& parts)
+{
+    if (message) {
+        message->setColumns(parts);
+        arrange();
+    }
 }
 
 void TitleBar::setStatusMessage(const QString& text)
@@ -109,7 +117,12 @@ void TitleBar::updateTitle()
         QStringLiteral("[*]"),
         window->isWindowModified() ? QStringLiteral("*") : QString()
     );
-    title->setText(text.trimmed());
+    text = text.trimmed();
+    if (message && title->text() != text) {
+        // The names of another document have their own length.
+        message->resetColumns();
+    }
+    title->setText(text);
     arrange();
 }
 
@@ -141,7 +154,13 @@ void TitleBar::arrange()
         put(label, std::clamp((width() - labelWidth) / 2, from, from + space - labelWidth), labelWidth);
     };
     center(status, hasStatus);
-    if (message) {
+    if (message && message->hasColumns() && !hasStatus) {
+        // The start depends on the window only, unless a long text needs more space.
+        const int labelWidth = std::min(message->columnsWidth(), space);
+        const int start = (width() - width() * 2 / 5) / 2;
+        put(message, std::clamp(start, from, from + space - labelWidth), labelWidth);
+    }
+    else if (message) {
         center(message, !hasStatus);
     }
 }

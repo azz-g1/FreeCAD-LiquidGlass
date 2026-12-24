@@ -576,6 +576,17 @@ QStatusBar QFrame#documentTabs QToolButton#startTab:checked {
   background-color: @GlassFillPressed;
 }
 
+/* How many documents are open. There is room for two digits, so that the box keeps its width. */
+QStatusBar QFrame#documentTabs QLabel#documentCount {
+  font-size: 13px;
+  font-weight: 600;
+  background-color: @GlassFill;
+  border: none;
+  border-radius: 5px;
+  min-width: 18px;
+  padding: 3px 6px;
+}
+
 QStatusBar QFrame#documentTabs Gui--SideScroller > QToolButton {
   padding: 0;
   border-radius: 7px;
