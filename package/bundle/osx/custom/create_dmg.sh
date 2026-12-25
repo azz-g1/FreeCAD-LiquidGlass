@@ -1,8 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: LGPL-2.1-or-later
 
-# Packs the finished build in build/release as "FreeCAD Custom.app" in a dmg in build/dmg.
-# The app has its own name and identifier, so it can be installed next to the official FreeCAD.
+# Packs the finished build in build/release as "FreeCAD.app" in a dmg in build/dmg.
+# The app has the name of the official FreeCAD but its own identifier, so only one of them fits in /Applications.
 # The pixi environment is only read; the app gets a copy-on-write clone of it.
 #
 #   pixi run cmake --build build/release && package/bundle/osx/custom/create_dmg.sh
@@ -15,8 +15,7 @@ root="$(cd "$osx/../../.." && pwd)"
 env="$root/.pixi/envs/default"
 build="$root/build/release"
 work="$root/build/dmg"
-name="FreeCAD Custom"
-menu_name="FreeCAD"  # beside the Apple menu
+name="FreeCAD"
 identifier="local.freecad.custom"
 # The splash screen and the window title of the finished app show these instead of the version of the development build.
 # The version of the program stays, as it decides which folder holds the settings.
@@ -76,7 +75,7 @@ set_plist LSMinimumSystemVersion 26.0
 # The launcher starts bin/freecad, and macOS takes that folder for the bundle of the running program.
 # Without a name there, the menu beside the Apple menu gets the name of the app's file.
 plutil -create xml1 "$conda_env/bin/Info.plist"
-plutil -insert CFBundleName -string "$menu_name" "$conda_env/bin/Info.plist"
+plutil -insert CFBundleName -string "$name" "$conda_env/bin/Info.plist"
 
 echo "== Check that it starts"
 "$conda_env/bin/freecadcmd" --safe-mode --version
