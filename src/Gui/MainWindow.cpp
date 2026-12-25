@@ -3213,7 +3213,10 @@ void MainWindow::setWindowTitle(const QString& string)
     );
     bool showVersion = hGen->GetBool("ShowVersionInTitle", true);
 
-    if (showVersion) {
+    if (const QStringList& label = SplashScreen::releaseLabel(); showVersion && !label.isEmpty()) {
+        title = QStringLiteral("%1 %2 %3").arg(appname, label[0], label[2]);
+    }
+    else if (showVersion) {
         // set main window title with FreeCAD Version
         title = QString::fromStdString(App::Application::getNameWithVersion());
     }

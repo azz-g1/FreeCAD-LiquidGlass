@@ -633,11 +633,8 @@ QToolBar* RibbonBar::commandBar(const QString& title, const QStringList& command
     auto& manager = Application::Instance->commandManager();
     for (const auto& name : commands) {
         const QByteArray command = name.toUtf8();
-        if (name == QLatin1String("Separator")) {
-            bar->addSeparator();
-        }
-        else if (manager.getCommandByName(command.constData())
-                 && manager.addTo(command.constData(), bar)) {
+        if (manager.getCommandByName(command.constData())
+            && manager.addTo(command.constData(), bar)) {
             bar->actions().constLast()->setData(name);
         }
     }
@@ -649,10 +646,7 @@ void RibbonBar::addQuickButtons(QHBoxLayout* row, const QStringList& commands, i
     auto bar = commandBar(QString(), commands);
     const auto actions = bar->actions();
     for (auto action : actions) {
-        if (action->isSeparator()) {
-            row->addSpacing(8);
-        }
-        else if (auto source = qobject_cast<QToolButton*>(bar->widgetForAction(action))) {
+        if (auto source = qobject_cast<QToolButton*>(bar->widgetForAction(action))) {
             auto parent = row->parentWidget() ? row->parentWidget() : content;
             auto button = new RibbonButton(action, source, RibbonButton::Quick, parent);
             keyboard->add(button, area);
@@ -675,7 +669,7 @@ void RibbonBar::createFixedParts()
     rows->setContentsMargins(0, 2, rightMargin, 0);
     rows->setSpacing(4);
 
-    // First row: quick access and view tools, tabs, settings
+    // First row: quick access, tabs, settings
     // Both sides get the same width, so that the tabs stay in the middle.
     quickRow = new QHBoxLayout;
     auto leftSide = new QHBoxLayout;
@@ -709,18 +703,6 @@ void RibbonBar::createFixedParts()
     structureRow->setContentsMargins(lineGap, 0, 0, 0);
     structureRow->setSpacing(1);
     leftSide->addWidget(structureTools);
-    leftSide->addSpacing(lineGap);
-    addQuickButtons(
-        leftSide,
-        {QStringLiteral("Std_ViewFitAll"),
-         QStringLiteral("Std_ViewFitSelection"),
-         QStringLiteral("Std_ViewGroup"),
-         QStringLiteral("Std_DrawStyle"),
-         QStringLiteral("Separator"),
-         QStringLiteral("Std_Measure"),
-         QStringLiteral("Std_MassProperties")},
-        QuickArea
-    );
     leftSide->addSpacing(lineGap);
     leftSide->addStretch(1);
     tabs = new SegmentedControl(content);

@@ -127,7 +127,9 @@ class StatusIndicator(QtWidgets.QAbstractButton):
     def create_menu(self) -> QtWidgets.QMenu:
         manager = self._manager
         status = manager.status()
-        menu = QtWidgets.QMenu(self)
+        # Not a child of the indicator: the title bar has a native window of its own,
+        # and Qt accepts only a top level window as the parent of a menu's window.
+        menu = QtWidgets.QMenu(self.window())
         menu.addAction(self.toolTip().splitlines()[0]).setEnabled(False)
         if status["state"] == lifecycle.STATE_RUNNING:
             for agent in agents.team.present():

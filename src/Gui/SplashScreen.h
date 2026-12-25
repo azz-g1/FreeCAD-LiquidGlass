@@ -53,6 +53,9 @@ public:
     static QPixmap splashImage();
     /// The dark or light glass theme has a splash screen of its own.
     static bool isGlass();
+    /// The release the finished app stands for, its name and its short name. Empty in a build that
+    /// has not been packed (see package/bundle/osx/custom/create_dmg.sh).
+    static const QStringList& releaseLabel();
 
 protected:
     bool event(QEvent* e) override;

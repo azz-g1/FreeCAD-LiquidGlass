@@ -99,7 +99,7 @@ The drawing page stays white on purpose.
 - The icons of the glass interface are drawn from SVG at the size of the screen, so they stay sharp.
 - The checkbox on the start page that turns the page off is visible in the glass themes.
 - New app icon, rendered in 3D from the FreeCAD logo and seen upright, from slightly above and from the right. It replaces the first version, which was tilted.
-- The splash screen of the packed app shows this icon with the lines *26.3.0* and *Liquid Glass*. 26.3.0 is the official release that this build stands beside; the program itself is 27.1.0dev, as *About FreeCAD* says. A development build shows the plain logo and its real version.
+- The splash screen of the packed app shows this icon with the lines *26.3.0* and *Liquid Glass*. The window title says *FreeCAD 26.3.0 LG*. 26.3.0 is the official release that this build stands beside; the program itself is 27.1.0dev, as *About FreeCAD* says. A development build shows the plain logo and its real version.
 - Alerts of macOS show the app icon. They showed a blue folder before.
 
 **Speed**

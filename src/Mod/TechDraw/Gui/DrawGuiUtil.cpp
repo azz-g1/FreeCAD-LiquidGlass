@@ -795,7 +795,9 @@ bool DrawGuiUtil::isStyleSheetDark(std::string curStyleSheet)
 QIcon DrawGuiUtil::maskBlackPixels(QIcon itemIcon, QSize iconSize, QColor textColor)
 {
     QPixmap originalPix = itemIcon.pixmap(iconSize, QIcon::Mode::Normal, QIcon::State::On);
-    QPixmap filler(iconSize);
+    // On a Retina display the pixmap has more pixels than the size asked for, and the mask has to match.
+    QPixmap filler(originalPix.size());
+    filler.setDevicePixelRatio(originalPix.devicePixelRatio());
     filler.fill(QColor(textColor));
     filler.setMask(originalPix.createMaskFromColor(Qt::black, Qt::MaskOutColor));
     return filler;

@@ -388,6 +388,23 @@ void SplashScreen::drawContents(QPainter* painter)
     QSplashScreen::drawContents(painter);
 }
 
+const QStringList& SplashScreen::releaseLabel()
+{
+    static const QStringList label = [] {
+        QFile file(
+            QString::fromStdString(App::Application::getResourceDir())
+            + QStringLiteral("Gui/splash_label.txt")
+        );
+        QStringList lines;
+        if (file.open(QFile::ReadOnly | QFile::Text)) {
+            lines = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        }
+        constexpr int parts = 3;
+        return lines.size() == parts ? lines : QStringList();
+    }();
+    return label;
+}
+
 bool SplashScreen::isGlass()
 {
 #ifdef Q_OS_MACOS
@@ -475,12 +492,9 @@ QPixmap SplashScreen::glassImage()
     };
     line(144, 32, QFont::DemiBold, 0.95F, qApp->applicationName());
     // Two lines: the release the finished app stands for and its name
-    QFile label(resources + QStringLiteral("splash_label.txt"));
-    if (label.open(QFile::ReadOnly | QFile::Text)) {
-        const QString release = QString::fromUtf8(label.readLine()).trimmed();
-        const QString name = QString::fromUtf8(label.readLine()).trimmed();
-        line(186, 14, QFont::Normal, 0.65F, release);
-        line(208, 15, QFont::Medium, 0.75F, name);
+    if (const QStringList& label = releaseLabel(); !label.isEmpty()) {
+        line(186, 14, QFont::Normal, 0.65F, label[0]);
+        line(208, 15, QFont::Medium, 0.75F, label[1]);
     }
     else {
         auto& config = App::Application::Config();

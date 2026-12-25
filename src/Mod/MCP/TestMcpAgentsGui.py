@@ -141,6 +141,8 @@ class TestMcpAgentsBuild(unittest.TestCase):
         menu = status_indicator.install(window, self.manager).create_menu()
         texts = [action.text() for action in menu.actions()]
         self.assertEqual(set(texts[1:4]), {"Claude", "Codex", "Antigravity"})
+        # Qt warns about a menu that belongs to the native title bar.
+        self.assertIs(menu.parentWidget(), window)
 
         closed = _concurrently(*(client.close for client in self.clients))
         self.assertEqual([code for code, _, _ in closed], [0, 0, 0], closed)

@@ -135,6 +135,22 @@ private Q_SLOTS:
         QVERIFY(!toolButtons().constFirst()->isEnabled());
     }
 
+    void test_FirstRowDoesNotRepeatTheTabs()  // NOLINT
+    {
+        addToolBar("Group", {"One"});
+        ribbon->setToolBars({"Group"});
+        QTRY_COMPARE(captions(), QStringList({"Group"}));
+
+        // The tabs "View" and "Tools" hold the tools for the view and for measuring.
+        QStringList names;
+        for (auto button : sorted(tests::shownButtons(ribbon, {}))) {
+            if (button->property("ribbonSize").toString() == QLatin1String("small")) {
+                names << button->defaultAction()->data().toString();
+            }
+        }
+        QCOMPARE(names, QStringList({"Std_New", "Std_Open", "Std_Save"}));
+    }
+
     void test_TabsSwitchTheGroups()  // NOLINT
     {
         addToolBar("Group", {"One"});

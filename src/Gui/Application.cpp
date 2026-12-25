@@ -2274,6 +2274,13 @@ void setCategoryFilterRules()
 
 bool isSuppressedQtWarning(const QMessageLogContext& context, const QString& msg)
 {
+    // The glass panels have native windows of their own. For a menu that belongs to a widget in one of
+    // them, Qt tries that window as the parent, refuses it and shows the menu without one, as it does
+    // for every menu that has no parent widget.
+    if (msg.startsWith(QStringLiteral("QWidgetWindow("))
+        && msg.endsWith(QStringLiteral("must be a top level window."))) {
+        return true;
+    }
     return context.category && strcmp(context.category, "qt.text.font.db") == 0
         && msg.startsWith(QStringLiteral("OpenType support missing for "));
 }
