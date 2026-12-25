@@ -24,6 +24,8 @@ translate = FreeCAD.Qt.translate
 _CONTEXT = "DlgSettingsMCP"
 _PREF_PATH = "Mod/MCP"
 _REFRESH_MSEC = 1000
+# The client shown last under "Agent setup". Only this page uses it.
+_SETUP_CLIENT = "SetupClient"
 
 
 def _persisted(widget: QtWidgets.QWidget, entry: str) -> None:
@@ -37,6 +39,22 @@ def _note(text: str) -> QtWidgets.QLabel:
     return label
 
 
+class _Form(QtWidgets.QWidget):
+    """The page, never lower than its wrapped texts need at the present width.
+
+    The scroll area of the dialog goes by the minimum size of the layout, which
+    does not count the additional lines. The rows would be squeezed together. With
+    less than the preferred height the layout also takes room from boxes that have
+    none to spare, so the minimum of the height for the width is not enough.
+    """
+
+    def event(self, event: QtCore.QEvent) -> bool:
+        done = super().event(event)
+        if event.type() in (QtCore.QEvent.Resize, QtCore.QEvent.LayoutRequest):
+            self.setMinimumHeight(max(0, self.layout().totalHeightForWidth(self.width())))
+        return done
+
+
 class DlgSettingsMCP:
     """A Python preference page: ``form``, ``loadSettings`` and ``saveSettings``."""
 
@@ -45,7 +63,7 @@ class DlgSettingsMCP:
         self._page_error: str | None = None
         self._log_level = config.DEFAULT_LOG_LEVEL
 
-        self.form = QtWidgets.QWidget()
+        self.form = _Form()
         self.form.setObjectName("DlgSettingsMCP")
         self.form.setWindowTitle("MCP")
         layout = QtWidgets.QVBoxLayout(self.form)
@@ -231,6 +249,7 @@ class DlgSettingsMCP:
         self._client = QtWidgets.QComboBox()
         self._client.setObjectName("mcpClient")
         self._client.addItems(list(client_snippets.CLIENTS))
+        _persisted(self._client, _SETUP_CLIENT)
         self._client.currentIndexChanged.connect(self._refresh_snippet)
         layout.addWidget(self._client)
 
@@ -270,6 +289,9 @@ class DlgSettingsMCP:
         self._live.setChecked(settings.live_build)
         self._live_step.setEnabled(settings.live_build)
         self._live_step.setValue(settings.live_step_msec)
+        client = FreeCAD.ParamGet(config.PARAMETER_PATH).GetString(_SETUP_CLIENT, "")
+        # An unknown name, or none, gives the first one.
+        self._client.setCurrentIndex(max(0, self._client.findText(client)))
         self._load_token()
         self._refresh()
 
@@ -296,6 +318,9 @@ class DlgSettingsMCP:
             self._show_page_error(str(error))
             return
         config.save_settings(settings)
+        FreeCAD.ParamGet(config.PARAMETER_PATH).SetString(
+            _SETUP_CLIENT, self._client.currentText()
+        )
         self._page_error = None
         self._manager.apply_config(settings)
         # Starting the server creates a missing token.

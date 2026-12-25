@@ -495,6 +495,64 @@ class TestMcpPreferencesGui(unittest.TestCase):
 
         self.in_preferences(body)
 
+    def test_setup_client_is_remembered(self):
+        def shown(page):
+            return page.child(QtWidgets.QComboBox, "mcpClient").currentText()
+
+        def choose(page):
+            self.assertEqual(shown(page), client_snippets.CLAUDE_CODE)
+            page.snippet(client_snippets.TEAM)
+            page.press(QtWidgets.QDialogButtonBox.Ok)
+
+        def cancel(page):
+            self.assertEqual(shown(page), client_snippets.TEAM)
+            text = page.child(QtWidgets.QPlainTextEdit, "mcpSnippet").toPlainText()
+            self.assertEqual(len(text.splitlines()), 3)
+            page.snippet(client_snippets.CODEX)
+            page.press(QtWidgets.QDialogButtonBox.Cancel)
+
+        def reset(page):
+            self.assertEqual(shown(page), client_snippets.TEAM)
+            page.reset_page()
+            self.assertEqual(shown(page), client_snippets.CLAUDE_CODE)
+
+        self.in_preferences(choose)
+        self.in_preferences(cancel)
+        self.in_preferences(reset)
+
+        # A name of another version must not leave the list empty.
+        FreeCAD.ParamGet(config.PARAMETER_PATH).SetString("SetupClient", "Unknown")
+        self.in_preferences(
+            lambda page: self.assertEqual(shown(page), client_snippets.CLAUDE_CODE)
+        )
+
+    def test_wrapped_texts_are_not_cut_off(self):
+        def body(page):
+            error = "a long reason why the server could not start " * 8
+            page.child(QtWidgets.QLabel, "mcpStatus").setText(error)
+            labels = [w for w in page.form.findChildren(QtWidgets.QLabel) if w.wordWrap()]
+            self.assertGreaterEqual(len(labels), 5)
+            groups = page.form.findChildren(QtWidgets.QGroupBox)
+            self.assertEqual(len(groups), 5)
+
+            def whole():
+                # A box that is too low lets its rows overlap.
+                return all(w.height() >= w.heightForWidth(w.width()) for w in labels) and all(
+                    w.height() >= w.minimumSizeHint().height() for w in groups
+                )
+
+            narrow = None
+            for width in (780, 960, 1200):
+                before = page.form.width()
+                page.dialog.resize(width, 600)
+                _pump(lambda: page.form.width() != before, 5)
+                _pump(whole, 5)
+                narrow = narrow or page.form.height()
+            # A wider page needs fewer lines and gives the room back.
+            _pump(lambda: page.form.height() < narrow, 5)
+
+        self.in_preferences(body)
+
     def test_page_without_standalone_python(self):
         def body(page):
             self.assertEqual(page.status, "Stopped")
