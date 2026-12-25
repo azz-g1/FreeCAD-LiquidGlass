@@ -31,6 +31,7 @@
 
 #include <Base/Console.h>
 #include <Base/Parameter.h>
+#include <Base/UnhandledException.h>
 
 #include <App/Application.h>
 
@@ -159,7 +160,7 @@ ThumbnailSource::ThumbnailSource(QString file)
 {}
 
 void ThumbnailSource::run()
-{
+try {
     _thumbnailPath = getPathToCachedThumbnail(_file);
     if (!useCachedThumbnail(_thumbnailPath, _file)) {
         // Go through the mutex to ensure data is not stale.
@@ -201,4 +202,7 @@ void ThumbnailSource::run()
     if (QFile thumbnailFile(_thumbnailPath); thumbnailFile.open(QIODevice::OpenModeFlag::ReadOnly)) {
         Q_EMIT _signals.thumbnailAvailable(_file, thumbnailFile.readAll());
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }

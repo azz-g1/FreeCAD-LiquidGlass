@@ -29,6 +29,7 @@
 
 #include <App/Document.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include <Base/UnitsApi.h>
 #include <Gui/Command.h>
 #include <Gui/Tools.h>
@@ -1323,7 +1324,7 @@ QString TaskExtrudeParameters::getFaceName(QLineEdit* lineEdit) const
 }
 
 void TaskExtrudeParameters::changeEvent(QEvent* e)
-{
+try {
     TaskBox::changeEvent(e);
     if (e->type() == QEvent::LanguageChange) {
         QSignalBlocker length(ui->lengthEdit);
@@ -1368,6 +1369,9 @@ void TaskExtrudeParameters::changeEvent(QEvent* e)
         translateFaceName(ui->lineFaceName2);
         updateStartReferenceName();
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void TaskExtrudeParameters::saveHistory()

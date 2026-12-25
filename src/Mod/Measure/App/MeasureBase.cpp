@@ -71,11 +71,12 @@ PyObject* MeasureBase::getPyObject(void)
 Py::Object MeasureBase::getProxyObject() const
 {
     Base::PyGILStateLocker lock;
-    App::Property* prop = this->getPropertyByName("Proxy");
+    // a property of this name can have another type
+    auto* prop = freecad_cast<App::PropertyPythonObject*>(this->getPropertyByName("Proxy"));
     if (!prop) {
         return Py::None();
     }
-    return dynamic_cast<App::PropertyPythonObject*>(prop)->getValue();
+    return prop->getValue();
 };
 
 std::vector<App::DocumentObject*> MeasureBase::getSubject() const
@@ -101,6 +102,9 @@ std::vector<App::DocumentObject*> MeasureBase::getSubject() const
     Py::Sequence retTuple(ret);
     std::vector<App::DocumentObject*> retVec;
     for (Py::Object o : retTuple) {
+        if (!PyObject_TypeCheck(o.ptr(), &App::DocumentObjectPy::Type)) {
+            throw Base::TypeError("getSubject() must return document objects");
+        }
         retVec.push_back(static_cast<App::DocumentObjectPy*>(o.ptr())->getDocumentObjectPtr());
     }
 

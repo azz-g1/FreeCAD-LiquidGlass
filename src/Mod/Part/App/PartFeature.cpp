@@ -1423,7 +1423,7 @@ void Feature::registerElementCache(const std::string& prefix, PropertyPartShape*
         _elementCachePrefixMap.emplace_back(prefix, prop);
         return;
     }
-    for (auto it = _elementCachePrefixMap.begin(); it != _elementCachePrefixMap.end();) {
+    for (auto it = _elementCachePrefixMap.begin(); it != _elementCachePrefixMap.end(); ++it) {
         if (it->first == prefix) {
             _elementCachePrefixMap.erase(it);
             break;

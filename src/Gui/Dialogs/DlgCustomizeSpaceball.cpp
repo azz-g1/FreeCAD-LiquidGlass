@@ -34,6 +34,8 @@
 #include <QTableView>
 #include <QVBoxLayout>
 
+#include <Base/UnhandledException.h>
+
 #include "Base/Console.h"
 
 #include "Command.h"
@@ -186,13 +188,17 @@ void ButtonModel::load3DConnexionButtons(const char* RequiredDeviceName)
 }
 
 int ButtonModel::rowCount(const QModelIndex& parent) const
-{
+try {
     Q_UNUSED(parent);
     return spaceballButtonGroup()->GetGroups().size();
 }
+catch (...) {
+    Base::reportUnhandledException();
+    return 0;
+}
 
 QVariant ButtonModel::data(const QModelIndex& index, int role) const
-{
+try {
     GroupVector groupVector = spaceballButtonGroup()->GetGroups();
     if (index.row() >= (int)groupVector.size()) {
         Base::Console().log("index error in ButtonModel::data\n");
@@ -216,6 +222,10 @@ QVariant ButtonModel::data(const QModelIndex& index, int role) const
     if (role == Qt::SizeHintRole) {
         return {QSize(32, 32)};
     }
+    return {};
+}
+catch (...) {
+    Base::reportUnhandledException();
     return {};
 }
 
@@ -388,7 +398,7 @@ CommandModel::~CommandModel()
 }
 
 QModelIndex CommandModel::index(int row, int column, const QModelIndex& parent) const
-{
+try {
     if (!rootNode) {
         return {};
     }
@@ -401,6 +411,10 @@ QModelIndex CommandModel::index(int row, int column, const QModelIndex& parent) 
         return {};
     }
     return createIndex(row, column, parentNode->children.at(row));
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return {};
 }
 
 QModelIndex CommandModel::parent(const QModelIndex& index) const
@@ -426,7 +440,7 @@ QModelIndex CommandModel::parent(const QModelIndex& index) const
 }
 
 int CommandModel::rowCount(const QModelIndex& parent) const
-{
+try {
     if (!parent.isValid()) {
         return rootNode->children.size();
     }
@@ -437,6 +451,10 @@ int CommandModel::rowCount(const QModelIndex& parent) const
     }
     return parentNode->children.count();
 }
+catch (...) {
+    Base::reportUnhandledException();
+    return 0;
+}
 
 int CommandModel::columnCount(const QModelIndex& parent) const
 {
@@ -445,7 +463,7 @@ int CommandModel::columnCount(const QModelIndex& parent) const
 }
 
 QVariant CommandModel::data(const QModelIndex& index, int role) const
-{
+try {
     CommandNode* node = nodeFromIndex(index);
     if (!node) {
         return {};
@@ -501,6 +519,10 @@ QVariant CommandModel::data(const QModelIndex& index, int role) const
     }
     return {};
 }
+catch (...) {
+    Base::reportUnhandledException();
+    return {};
+}
 
 QVariant CommandModel::headerData(int section, Qt::Orientation orientation, int role) const
 {
@@ -511,7 +533,7 @@ QVariant CommandModel::headerData(int section, Qt::Orientation orientation, int 
 }
 
 Qt::ItemFlags CommandModel::flags(const QModelIndex& index) const
-{
+try {
     if (!index.isValid()) {
         return Qt::NoItemFlags;
     }
@@ -522,6 +544,10 @@ Qt::ItemFlags CommandModel::flags(const QModelIndex& index) const
     if (node->nodeType == CommandNode::CommandType) {
         return Qt::ItemIsEnabled | Qt::ItemIsSelectable;
     }
+    return Qt::NoItemFlags;
+}
+catch (...) {
+    Base::reportUnhandledException();
     return Qt::NoItemFlags;
 }
 
@@ -670,9 +696,13 @@ PrintModel::PrintModel(QObject* parent, ButtonModel* buttonModelIn, CommandModel
 }
 
 int PrintModel::rowCount(const QModelIndex& parent) const
-{
+try {
     Q_UNUSED(parent);
     return buttonModel->rowCount();
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return 0;
 }
 
 int PrintModel::columnCount(const QModelIndex& parent) const
@@ -682,7 +712,7 @@ int PrintModel::columnCount(const QModelIndex& parent) const
 }
 
 QVariant PrintModel::data(const QModelIndex& index, int role) const
-{
+try {
     if (index.column() == 0) {
         // button column;
         return buttonModel->data(buttonModel->index(index.row(), 0), role);
@@ -710,6 +740,10 @@ QVariant PrintModel::data(const QModelIndex& index, int role) const
 
         return commandModel->data(indexList.at(0), role);
     }
+    return {};
+}
+catch (...) {
+    Base::reportUnhandledException();
     return {};
 }
 
@@ -892,7 +926,7 @@ void DlgCustomizeSpaceball::goPrint()
 }
 
 bool DlgCustomizeSpaceball::event(QEvent* event)
-{
+try {
     if (event->type() != Spaceball::ButtonEvent::ButtonEventType) {
         return CustomizeActionPage::event(event);
     }
@@ -906,6 +940,10 @@ bool DlgCustomizeSpaceball::event(QEvent* event)
     }
     buttonView->selectButton(buttonEvent->buttonNumber());
 
+    return true;
+}
+catch (...) {
+    Base::reportUnhandledException();
     return true;
 }
 

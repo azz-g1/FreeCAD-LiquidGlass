@@ -42,6 +42,7 @@
 
 #include <Base/Exception.h>
 #include <Base/Interpreter.h>
+#include <Base/UnhandledException.h>
 #include <App/DocumentObject.h>
 #include <App/ExpressionParser.h>
 #include <App/Material.h>
@@ -248,7 +249,7 @@ void ActionSelector::changeEvent(QEvent* event)
 }
 
 void ActionSelector::keyPressEvent(QKeyEvent* event)
-{
+try {
     if ((event->modifiers() & Qt::ControlModifier)) {
         switch (event->key()) {
             case Qt::Key_Right:
@@ -268,6 +269,9 @@ void ActionSelector::keyPressEvent(QKeyEvent* event)
                 return;
         }
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void ActionSelector::setButtonsEnabled()
@@ -416,7 +420,7 @@ ModifierLineEdit::ModifierLineEdit(QWidget* parent)
  * Checks which modifiers are pressed and show it as text.
  */
 void ModifierLineEdit::keyPressEvent(QKeyEvent* e)
-{
+try {
     int key = e->key();
     Qt::KeyboardModifiers state = e->modifiers();
 
@@ -456,6 +460,9 @@ void ModifierLineEdit::keyPressEvent(QKeyEvent* e)
     }
 
     setText(txtLine);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 // ------------------------------------------------------------------------------
@@ -1349,13 +1356,16 @@ void PropertyListEditor::resizeEvent(QResizeEvent* e)
 }
 
 void PropertyListEditor::changeEvent(QEvent* event)
-{
+try {
     QPlainTextEdit::changeEvent(event);
 
     if (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange) {
         highlightCurrentLine();
         lineNumberArea->update();
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void PropertyListEditor::highlightCurrentLine()
@@ -1738,7 +1748,7 @@ void ExpLineEdit::finishFormulaDialog()
 }
 
 void ExpLineEdit::keyPressEvent(QKeyEvent* event)
-{
+try {
     if (!m_tentativeDiscard && hasExpression()) {
         return;
     }
@@ -1753,6 +1763,9 @@ void ExpLineEdit::keyPressEvent(QKeyEvent* event)
     }
 
     QLineEdit::keyPressEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void ExpLineEdit::stashExpression()
@@ -1769,12 +1782,15 @@ void ExpLineEdit::stashExpression()
 }
 
 void ExpLineEdit::mouseDoubleClickEvent(QMouseEvent* event)
-{
+try {
     if (hasExpression() && !m_tentativeDiscard) {
         stashExpression();
         return;
     }
     QLineEdit::mouseDoubleClickEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 bool ExpLineEdit::isValueTouched() const
@@ -1783,7 +1799,7 @@ bool ExpLineEdit::isValueTouched() const
 }
 
 void ExpLineEdit::focusOutEvent(QFocusEvent* event)
-{
+try {
     if (m_tentativeDiscard) {
         m_tentativeDiscard = false;
         if (!isValueTouched()) {
@@ -1796,6 +1812,9 @@ void ExpLineEdit::focusOutEvent(QFocusEvent* event)
         }
     }
     QLineEdit::focusOutEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 // --------------------------------------------------------------------

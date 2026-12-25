@@ -66,7 +66,7 @@ void Edgecluster::Perform()
 
     // now, iterate through the edges to sort and cluster them
 
-    do {
+    while (!m_vertices.empty()) {
         m_edges.clear();
         // Lets start with a vertice that only has one edge (that means start or end point of the
         // merged edges!)
@@ -90,7 +90,7 @@ void Edgecluster::Perform()
         // Store the current adjacent edges as a cluster
         m_final_cluster.push_back(m_edges);
         // and continue now with the still existing edges in the m_vertices
-    } while (!m_vertices.empty());
+    }
 
     m_done = true;
 }

@@ -24,6 +24,7 @@
 #include <Base/MatrixPy.h>
 #include <Base/PlacementPy.h>
 #include <Base/Console.h>
+#include <Base/PyUnicodeToUtf8.h>
 #include <Base/PyWrapParseTupleAndKeywords.h>
 #include <Base/ServiceProvider.h>
 
@@ -416,7 +417,7 @@ PyObject* DocumentObjectPy::setExpression(PyObject* args)
         Py_Return;
     }
     else if (PyUnicode_Check(expr)) {
-        const char* exprStr = PyUnicode_AsUTF8(expr);
+        const std::string exprStr = Base::pyUnicodeToUtf8(expr);
         std::shared_ptr<Expression> shared_expr(Expression::parse(getDocumentObjectPtr(), exprStr));
         if (shared_expr && comment) {
             shared_expr->comment = comment;
@@ -570,7 +571,7 @@ PyObject* DocumentObjectPy::getSubObject(PyObject* args, PyObject* keywds)
     bool single = true;
 
     if (PyUnicode_Check(obj)) {
-        subs.emplace_back(PyUnicode_AsUTF8(obj));
+        subs.emplace_back(Base::pyUnicodeToUtf8(obj));
     }
     else if (PySequence_Check(obj)) {
         single = false;
@@ -578,7 +579,7 @@ PyObject* DocumentObjectPy::getSubObject(PyObject* args, PyObject* keywds)
         for (Py::Sequence::iterator it = shapeSeq.begin(); it != shapeSeq.end(); ++it) {
             PyObject* item = (*it).ptr();
             if (PyUnicode_Check(item)) {
-                subs.emplace_back(PyUnicode_AsUTF8(item));
+                subs.emplace_back(Base::pyUnicodeToUtf8(item));
             }
             else {
                 PyErr_SetString(PyExc_TypeError, "non-string object in sequence");
@@ -1086,7 +1087,7 @@ PyObject* DocumentObjectPy::moveProperty(PyObject* args) const
 {
     char* name {};
     PyObject* targetObjObj {};
-    if (PyArg_ParseTuple(args, "sO", &name, &targetObjObj) == 0) {
+    if (PyArg_ParseTuple(args, "sO!", &name, &DocumentObjectPy::Type, &targetObjObj) == 0) {
         return nullptr;
     }
 

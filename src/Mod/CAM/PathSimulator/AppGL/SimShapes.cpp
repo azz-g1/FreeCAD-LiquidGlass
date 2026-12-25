@@ -167,8 +167,8 @@ void Shape::ExtrudeProfileRadial(
     bool capEnd
 )
 {
-    int vidx = 0, vc1idx, vc2idx;
-    int iidx = 0, ic1idx, ic2idx;
+    int vidx = 0, vc1idx = 0, vc2idx = 0;
+    int iidx = 0, ic1idx = 0, ic2idx = 0;
     int numVerts, numIndices;
 
     CalculateExtrudeBufferSizes(
@@ -267,8 +267,8 @@ void Shape::ExtrudeProfileLinear(
     bool capEnd
 )
 {
-    int vidx = 0, vc1idx, vc2idx;
-    int iidx = 0, ic1idx, ic2idx;
+    int vidx = 0, vc1idx = 0, vc2idx = 0;
+    int iidx = 0, ic1idx = 0, ic2idx = 0;
     int numVerts, numIndices;
 
     CalculateExtrudeBufferSizes(

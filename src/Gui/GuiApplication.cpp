@@ -40,6 +40,7 @@
 #include <QFileInfo>
 #include <QFileOpenEvent>
 #include <QSessionManager>
+#include <QThread>
 #include <QTimer>
 
 
@@ -50,6 +51,7 @@
 #include <App/Application.h>
 #include <Base/Console.h>
 #include <Base/Exception.h>
+#include <Base/UnhandledException.h>
 
 #include "GuiApplication.h"
 #include "Application.h"
@@ -70,9 +72,33 @@ GUIApplication::GUIApplication(int& argc, char** argv)
         &GUIApplication::commitData,
         Qt::DirectConnection
     );
+
+    Base::setExitHandler(&GUIApplication::quitWithExitCode);
 }
 
-GUIApplication::~GUIApplication() = default;
+GUIApplication::~GUIApplication()
+{
+    Base::setExitHandler(nullptr);
+}
+
+void GUIApplication::quitWithExitCode(const Base::SystemExitException& e)
+{
+    auto app = qobject_cast<GUIApplication*>(QCoreApplication::instance());
+    if (!app) {
+        return;
+    }
+
+    const auto quit = [app, e]() {
+        app->caughtException = std::make_shared<Base::SystemExitException>(e);
+        QCoreApplication::exit(static_cast<int>(e.getExitCode()));
+    };
+    if (QThread::currentThread() == app->thread()) {
+        quit();
+    }
+    else {
+        QMetaObject::invokeMethod(app, quit, Qt::QueuedConnection);
+    }
+}
 
 bool GUIApplication::notify(QObject* receiver, QEvent* event)
 {
@@ -103,8 +129,7 @@ bool GUIApplication::notify(QObject* receiver, QEvent* event)
         }
     }
     catch (const Base::SystemExitException& e) {
-        caughtException.reset(new Base::SystemExitException(e));
-        qApp->exit(e.getExitCode());
+        quitWithExitCode(e);
         return true;
     }
     catch (const Base::Exception& e) {
@@ -195,7 +220,7 @@ void GUIApplication::commitData(QSessionManager& manager)
 }
 
 bool GUIApplication::event(QEvent* ev)
-{
+try {
     if (ev->type() == QEvent::FileOpen) {
         // (macOS workaround when opening FreeCAD by opening a .FCStd file in 1.0)
         // With the current implementation of the splash screen boot procedure, Qt will
@@ -236,6 +261,10 @@ bool GUIApplication::event(QEvent* ev)
     }
 #endif
     return handled;
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return true;
 }
 
 void GUIApplication::saveSettings()
@@ -452,7 +481,7 @@ void WheelEventFilter::updateFocusPolicy(QWidget* widget) const
 }
 
 bool WheelEventFilter::eventFilter(QObject* obj, QEvent* ev)
-{
+try {
     const QEvent::Type type = ev->type();
     if (type != QEvent::Wheel && type != QEvent::Show && type != QEvent::Polish) {
         return false;
@@ -493,6 +522,10 @@ bool WheelEventFilter::eventFilter(QObject* obj, QEvent* ev)
     // Ignore instead of accept so the scroll reaches the containing scroll area.
     ev->ignore();
     return true;
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }
 
 #include "moc_GuiApplication.cpp"

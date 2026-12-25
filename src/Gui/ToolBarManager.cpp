@@ -37,6 +37,7 @@
 #include <boost/algorithm/string/predicate.hpp>
 
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 
 #include "RibbonBar.h"
 #include "ToolBarManager.h"
@@ -298,7 +299,7 @@ void ToolBarGrip::paintEvent(QPaintEvent*)
 }
 
 void ToolBarGrip::mouseMoveEvent(QMouseEvent* me)
-{
+try {
     auto toolbar = qobject_cast<ToolBar*>(parentWidget());
     if (!toolbar) {
         return;
@@ -350,6 +351,9 @@ void ToolBarGrip::mouseMoveEvent(QMouseEvent* me)
         );
         QApplication::sendEvent(tb, &mouseMoveEvent);
     });
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void ToolBarGrip::mousePressEvent(QMouseEvent*)
@@ -1174,7 +1178,7 @@ void ToolBarManager::onToggleStatusBarWidget(QWidget* widget, bool visible)
 }
 
 bool ToolBarManager::eventFilter(QObject* source, QEvent* ev)
-{
+try {
     bool res = false;
     switch (ev->type()) {
         case QEvent::Show:
@@ -1208,6 +1212,10 @@ bool ToolBarManager::eventFilter(QObject* source, QEvent* ev)
             break;
     }
     return res;
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }
 
 void ToolBarManager::retranslate() const

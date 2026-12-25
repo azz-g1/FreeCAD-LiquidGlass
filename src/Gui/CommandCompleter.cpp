@@ -25,6 +25,8 @@
 #include <QLineEdit>
 #include <QAbstractItemView>
 
+#include <Base/UnhandledException.h>
+
 #include "Application.h"
 #include "ShortcutManager.h"
 #include "Command.h"
@@ -172,7 +174,7 @@ CommandCompleter::CommandCompleter(QLineEdit* lineedit, QObject* parent)
 }
 
 bool CommandCompleter::eventFilter(QObject* o, QEvent* ev)
-{
+try {
     if (ev->type() == QEvent::KeyPress && (o == this->widget() || o == this->popup())) {
         QKeyEvent* ke = static_cast<QKeyEvent*>(ev);
         switch (ke->key()) {
@@ -223,6 +225,10 @@ bool CommandCompleter::eventFilter(QObject* o, QEvent* ev)
         }
     }
     return QCompleter::eventFilter(o, ev);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }
 
 void CommandCompleter::onCommandActivated(const QModelIndex& index)

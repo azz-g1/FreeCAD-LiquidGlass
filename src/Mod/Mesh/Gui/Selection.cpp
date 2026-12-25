@@ -24,6 +24,8 @@
 
 
 #include "Selection.h"
+#include <Base/UnhandledException.h>
+
 #include "ui_Selection.h"
 
 
@@ -81,7 +83,7 @@ std::vector<App::DocumentObject*> Selection::getObjects() const
 }
 
 bool Selection::eventFilter(QObject* o, QEvent* e)
-{
+try {
     if (e->type() == QEvent::HoverEnter) {
         if (o == ui->addSelection) {
             ui->label->setText(tr("Use a brush tool to select the area"));
@@ -99,6 +101,10 @@ bool Selection::eventFilter(QObject* o, QEvent* e)
         }
     }
 
+    return false;
+}
+catch (...) {
+    Base::reportUnhandledException();
     return false;
 }
 

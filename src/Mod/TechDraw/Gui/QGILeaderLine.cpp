@@ -32,6 +32,7 @@
 
 #include <App/Document.h>
 #include <Base/Console.h>
+#include <Base/UnhandledException.h>
 #include <Mod/TechDraw/App/ArrowPropEnum.h>
 #include <Mod/TechDraw/App/DrawLeaderLine.h>
 #include <Mod/TechDraw/App/DrawUtil.h>
@@ -144,7 +145,7 @@ void QGILeaderLine::setLeaderFeature(TechDraw::DrawLeaderLine* feat)
 }
 
 QVariant QGILeaderLine::itemChange(GraphicsItemChange change, const QVariant& value)
-{
+try {
     //    Base::Console().message("QGILL::itemChange({})\n", change);
     if (change == ItemSelectedHasChanged && scene()) {
         if (isSelected()) {
@@ -159,6 +160,10 @@ QVariant QGILeaderLine::itemChange(GraphicsItemChange change, const QVariant& va
         // nothing special!
     }
     return QGIView::itemChange(change, value);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return value;
 }
 
 //QGILL isn't draggable so skip QGIV::mousePress have event
@@ -175,7 +180,7 @@ void QGILeaderLine::mouseReleaseEvent(QGraphicsSceneMouseEvent* event)
 
 //! start editor on double click
 void QGILeaderLine::mouseDoubleClickEvent(QGraphicsSceneMouseEvent* event)
-{
+try {
     auto ViewProvider = freecad_cast<ViewProviderLeader*>(getViewProvider(getLeaderFeature()));
     if (!ViewProvider) {
         qWarning() << "QGILeaderLine::mouseDoubleClickEvent: No valid view provider";
@@ -184,6 +189,9 @@ void QGILeaderLine::mouseDoubleClickEvent(QGraphicsSceneMouseEvent* event)
 
     ViewProvider->startDefaultEditMode();
     QGraphicsItem::mouseDoubleClickEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 

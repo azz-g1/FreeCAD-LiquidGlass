@@ -49,6 +49,7 @@
 // FreeCAD Base Includes
 #include <Base/Console.h>
 #include <Base/Exception.h>
+#include <Base/UnhandledException.h>
 
 // FreeCAD App Includes
 #include <App/Application.h>
@@ -334,7 +335,7 @@ void TaskSpreadsheetView::changeEvent(QEvent* e)
 }
 
 bool TaskSpreadsheetView::eventFilter(QObject* watched, QEvent* event)
-{
+try {
     if (watched != m_viewport || event->type() != QEvent::MouseButtonPress || !m_qgiView
         || m_acceptPending) {
         return QWidget::eventFilter(watched, event);
@@ -394,6 +395,10 @@ bool TaskSpreadsheetView::eventFilter(QObject* watched, QEvent* event)
         }
     });
     return true;
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }
 
 bool TaskSpreadsheetView::parseCellAddress(const QString& addressStr, int& colIdx, int& rowIdx) const

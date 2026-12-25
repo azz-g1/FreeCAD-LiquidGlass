@@ -22,6 +22,7 @@
 
 #include <Base/Console.h>
 #include <Base/PyObjectBase.h>
+#include <Base/PyUnicodeToUtf8.h>
 #include <Base/Reader.h>
 #include <Base/Stream.h>
 #include <Base/Writer.h>
@@ -273,13 +274,14 @@ PyObject* PropertyFileIncluded::getPyObject()
 
 namespace App
 {
-const char* getNameFromFile(PyObject* value)
+std::string getNameFromFile(PyObject* value)
 {
-    const char* string = nullptr;
+    std::string string;
     PyObject* oname = PyObject_GetAttrString(value, "name");
     if (oname) {
         if (PyUnicode_Check(oname)) {
-            string = PyUnicode_AsUTF8(oname);
+            const char* utf8 = PyUnicode_AsUTF8(oname);
+            string = utf8 ? utf8 : "";
         }
         else if (PyBytes_Check(oname)) {
             string = PyBytes_AsString(oname);
@@ -287,7 +289,8 @@ const char* getNameFromFile(PyObject* value)
         Py_DECREF(oname);
     }
 
-    if (!string) {
+    if (string.empty()) {
+        PyErr_Clear();
         throw Base::TypeError("Unable to get filename");
     }
     return string;
@@ -308,7 +311,7 @@ bool isIOFile(PyObject* file)
 void PropertyFileIncluded::setPyObject(PyObject* value)
 {
     if (PyUnicode_Check(value)) {
-        std::string string = PyUnicode_AsUTF8(value);
+        std::string string = Base::pyUnicodeToUtf8(value);
         setValue(string.c_str());
     }
     else if (PyBytes_Check(value)) {
@@ -329,7 +332,7 @@ void PropertyFileIncluded::setPyObject(PyObject* value)
         // decoding file
         std::string fileStr;
         if (PyUnicode_Check(file)) {
-            fileStr = PyUnicode_AsUTF8(file);
+            fileStr = Base::pyUnicodeToUtf8(file);
         }
         else if (PyBytes_Check(file)) {
             fileStr = PyBytes_AsString(file);
@@ -346,7 +349,7 @@ void PropertyFileIncluded::setPyObject(PyObject* value)
         // decoding name
         std::string nameStr;
         if (PyUnicode_Check(name)) {
-            nameStr = PyUnicode_AsUTF8(name);
+            nameStr = Base::pyUnicodeToUtf8(name);
         }
         else if (PyBytes_Check(name)) {
             nameStr = PyBytes_AsString(name);

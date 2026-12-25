@@ -27,6 +27,7 @@
 #include <Base/Exception.h>
 #include <Base/GeometryPyCXX.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 #include <Base/PyObjectBase.h>
 
 #include "InspectionFeature.h"
@@ -34,11 +35,11 @@
 
 namespace Inspection
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("Inspection")
+        : Base::PyExtensionModule<Module>("Inspection")
     {
         add_varargs_method(
             "distances",

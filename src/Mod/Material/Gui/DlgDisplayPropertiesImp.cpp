@@ -24,6 +24,7 @@
 #include <fastsignals/signal.h>
 
 #include <Base/Console.h>
+#include <Base/UnhandledException.h>
 #include <Gui/Application.h>
 #include <Gui/Dialogs/DlgMaterialPropertiesImp.h>
 #include <Gui/DockWindowManager.h>
@@ -350,8 +351,11 @@ void DlgDisplayPropertiesImp::slotChangedObject(const Gui::ViewProvider& obj,
 }
 
 void DlgDisplayPropertiesImp::reject()
-{
+try {
     QDialog::reject();
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 /**

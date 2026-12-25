@@ -35,6 +35,8 @@
 
 #include <Mod/TechDraw/App/DrawView.h>
 
+#include <Base/UnhandledException.h>
+
 #include "QGIPrimPath.h"
 #include "PreferencesGui.h"
 #include "QGIView.h"
@@ -219,7 +221,7 @@ Qt::PenCapStyle QGIPrimPath::prefCapStyle()
 }
 
 void QGIPrimPath::mousePressEvent(QGraphicsSceneMouseEvent *event)
-{
+try {
     Qt::KeyboardModifiers originalModifiers = event->modifiers();
     if (event->button()&Qt::LeftButton) {
         multiselectActivated = false;
@@ -245,9 +247,12 @@ void QGIPrimPath::mousePressEvent(QGraphicsSceneMouseEvent *event)
 
     event->setModifiers(originalModifiers);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGIPrimPath::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
-{
+try {
     Qt::KeyboardModifiers originalModifiers = event->modifiers();
     if ((event->button()&Qt::LeftButton) && multiselectActivated) {
         if (PreferencesGui::multiSelection()) {
@@ -260,6 +265,9 @@ void QGIPrimPath::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
     QGraphicsPathItem::mouseReleaseEvent(event);
 
     event->setModifiers(originalModifiers);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void QGIPrimPath::setFill(QColor c, Qt::BrushStyle s) {

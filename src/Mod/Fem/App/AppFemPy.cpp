@@ -32,6 +32,7 @@
 #include <App/DocumentObjectPy.h>
 #include <Base/Interpreter.h>
 #include <Base/PlacementPy.h>
+#include <Base/PyExtensionModule.h>
 #include <Mod/Part/App/OCCError.h>
 
 #include "FemMesh.h"
@@ -51,11 +52,11 @@
 
 namespace Fem
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("Fem")
+        : Base::PyExtensionModule<Module>("Fem")
     {
         add_varargs_method(
             "open",

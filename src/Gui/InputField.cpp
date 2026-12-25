@@ -33,6 +33,7 @@
 #include <App/QuantityInput.h>
 #include <Base/Exception.h>
 #include <Base/Quantity.h>
+#include <Base/UnhandledException.h>
 #include <Base/UnitsApi.h>
 
 #include "InputField.h"
@@ -235,11 +236,14 @@ void InputField::resizeEvent(QResizeEvent* /*event*/)
 }
 
 void InputField::changeEvent(QEvent* event)
-{
+try {
     QLineEdit::changeEvent(event);
     if (event->type() == QEvent::LocaleChange && validInput) {
         updateText(actQuantity);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void InputField::updateIconLabel(const QString& text)
@@ -248,7 +252,7 @@ void InputField::updateIconLabel(const QString& text)
 }
 
 void InputField::contextMenuEvent(QContextMenuEvent* event)
-{
+try {
     QMenu* editMenu = createStandardContextMenu();
     editMenu->setTitle(tr("Edit"));
     auto menu = new QMenu(QStringLiteral("InputFieldContextmenu"));
@@ -295,6 +299,9 @@ void InputField::contextMenuEvent(QContextMenuEvent* event)
     }
 
     delete menu;
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void InputField::newInput(const QString& text)
@@ -674,7 +681,7 @@ void InputField::selectNumber()
 }
 
 void InputField::showEvent(QShowEvent* event)
-{
+try {
     QLineEdit::showEvent(event);
 
     bool selected = this->hasSelectedText();
@@ -683,9 +690,12 @@ void InputField::showEvent(QShowEvent* event)
         selectNumber();
     }
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void InputField::focusInEvent(QFocusEvent* event)
-{
+try {
     if (event->reason() == Qt::TabFocusReason || event->reason() == Qt::BacktabFocusReason
         || event->reason() == Qt::ShortcutFocusReason) {
         if (!this->hasSelectedText()) {
@@ -695,18 +705,24 @@ void InputField::focusInEvent(QFocusEvent* event)
 
     QLineEdit::focusInEvent(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void InputField::focusOutEvent(QFocusEvent* event)
-{
+try {
     commitInput();
     if (validInput) {
         updateText(actQuantity);
     }
     QLineEdit::focusOutEvent(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void InputField::keyPressEvent(QKeyEvent* event)
-{
+try {
     if (isReadOnly()) {
         QLineEdit::keyPressEvent(event);
         return;
@@ -761,9 +777,12 @@ void InputField::keyPressEvent(QKeyEvent* event)
     this->setText(QStringLiteral("%L1 %2").arg(val).arg(QString::fromStdString(unitStr)));
     event->accept();
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void InputField::wheelEvent(QWheelEvent* event)
-{
+try {
     if (!hasFocus()) {
         return;
     }
@@ -791,6 +810,9 @@ void InputField::wheelEvent(QWheelEvent* event)
     this->setText(QStringLiteral("%L1 %2").arg(val).arg(QString::fromStdString(unitStr)));
     selectNumber();
     event->accept();
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 QValidator::State InputField::validate(QString& input, int& pos) const

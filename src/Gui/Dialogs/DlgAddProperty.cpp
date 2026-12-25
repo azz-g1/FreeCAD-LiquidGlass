@@ -38,6 +38,7 @@
 #include <App/PropertyGeo.h>
 #include <App/PropertyPythonObject.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 
 #include "Dialogs/DlgAddProperty.h"
 #include "Application.h"
@@ -723,7 +724,7 @@ QVariant DlgAddProperty::getEditorData() const
 }
 
 void DlgAddProperty::setEditorData(const QVariant& data)
-{
+try {
     if (isEnumPropertyItem()) {
         PropertyItem* child = propertyItem->child(0);
         if (!child) {
@@ -734,6 +735,9 @@ void DlgAddProperty::setEditorData(const QVariant& data)
     else {
         propertyItem->setEditorData(editor.get(), data);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void DlgAddProperty::setEditor(bool valueNeedsReset)

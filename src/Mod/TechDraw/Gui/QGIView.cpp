@@ -36,6 +36,7 @@
 #include <App/DocumentObject.h>
 #include <Base/Console.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include <Base/UnitsApi.h>
 #include <Gui/Application.h>
 #include <Gui/Command.h>
@@ -167,7 +168,7 @@ void QGIView::alignTo(QGraphicsItem*item, const QString &alignment)
 }
 
 QVariant QGIView::itemChange(GraphicsItemChange change, const QVariant &value)
-{
+try {
     if(change == ItemPositionChange && scene()) {
         QPointF newPos = value.toPointF();            //position within parent!
         TechDraw::DrawView* viewObj = getViewObject();
@@ -219,6 +220,10 @@ QVariant QGIView::itemChange(GraphicsItemChange change, const QVariant &value)
     }
 
     return QGraphicsItemGroup::itemChange(change, value);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return value;
 }
 
 //! The default behaviour here only applies to views whose (X, Y) describes a position on the page.
@@ -477,7 +482,7 @@ Base::Vector3d  QGIView::projItemPagePos(DrawViewPart* item)
 
 
 void QGIView::mousePressEvent(QGraphicsSceneMouseEvent * event)
-{
+try {
     // this is never called for balloons (and dimensions?) because the label objects do not
     // inherit from QGIView, but directly from QGraphicsItem. - wf
 
@@ -499,6 +504,9 @@ void QGIView::mousePressEvent(QGraphicsSceneMouseEvent * event)
 
     event->setModifiers(originalModifiers);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGIView::mouseMoveEvent(QGraphicsSceneMouseEvent * event)
 {
@@ -506,7 +514,7 @@ void QGIView::mouseMoveEvent(QGraphicsSceneMouseEvent * event)
 }
 
 void QGIView::mouseReleaseEvent(QGraphicsSceneMouseEvent * event)
-{
+try {
     Qt::KeyboardModifiers originalModifiers = event->modifiers();
     if ((event->button()&Qt::LeftButton) && m_multiselectActivated) {
         if (PreferencesGui::multiSelection()) {
@@ -521,9 +529,12 @@ void QGIView::mouseReleaseEvent(QGraphicsSceneMouseEvent * event)
 
     event->setModifiers(originalModifiers);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGIView::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event)
-{
+try {
     auto* feature = getViewObject();
     if (!feature) {
         QGraphicsItemGroup::mouseDoubleClickEvent(event);
@@ -546,10 +557,13 @@ void QGIView::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event)
 
     QGraphicsItemGroup::mouseDoubleClickEvent(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 
 void QGIView::hoverEnterEvent(QGraphicsSceneHoverEvent *event)
-{
+try {
     QGraphicsItemGroup::hoverEnterEvent(event);
 
     m_isHovered = true;
@@ -566,10 +580,13 @@ void QGIView::hoverEnterEvent(QGraphicsSceneHoverEvent *event)
 
     drawBorder();
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 
 void QGIView::hoverLeaveEvent(QGraphicsSceneHoverEvent *event)
-{
+try {
     QGraphicsItemGroup::hoverLeaveEvent(event);
 
     m_isHovered = false;
@@ -584,6 +601,9 @@ void QGIView::hoverLeaveEvent(QGraphicsSceneHoverEvent *event)
 
     updateFrameVisibility();
     drawBorder();
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 //! get the X&Y position from the feature in Page coords (could be parent coords?), convert to Qt coords and update
@@ -973,7 +993,7 @@ QRectF QGIView::customChildrenBoundingRect() const
 }
 
 QRectF QGIView::boundingRect() const
-{
+try {
     QRectF totalRect = customChildrenBoundingRect();
     totalRect = totalRect.united(m_border->rect());
     totalRect = totalRect.united(m_label->boundingRect().translated(m_label->pos()));
@@ -986,6 +1006,10 @@ QRectF QGIView::boundingRect() const
         return QRectF(0, 0, 1, 1);
     }
     return totalRect;
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return {};
 }
 
 QGIView* QGIView::getQGIVByName(std::string name) const

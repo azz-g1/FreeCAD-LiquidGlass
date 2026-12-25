@@ -33,6 +33,8 @@
 #include <Base/Interpreter.h>
 #include <Base/MatrixPy.h>
 #include <Base/PlacementPy.h>
+#include <Base/PyExtensionModule.h>
+#include <Base/PyUnicodeToUtf8.h>
 #include <Base/PyWrapParseTupleAndKeywords.h>
 
 #include <Mod/Part/App/TopoShapePy.h>
@@ -75,11 +77,11 @@ void copy(Py::Dict sourceRange, OutputIt targetIt)
 }
 
 
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("Measure")
+        : Base::PyExtensionModule<Module>("Measure")
     {
         add_varargs_method(
             "getLocatedTopoShape",
@@ -146,7 +148,7 @@ private:
         }
 
         if (PyUnicode_Check(pyLeafSubName)) {
-            leafSub = PyUnicode_AsUTF8(pyLeafSubName);
+            leafSub = Base::pyUnicodeToUtf8(pyLeafSubName);
         }
 
         if (!rootObject) {

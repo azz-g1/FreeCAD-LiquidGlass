@@ -37,6 +37,7 @@
 #include <Base/Console.h>
 #include <Base/Parameter.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include <Gui/Command.h>
 #include <Gui/Document.h>
 #include <Gui/Selection/Selection.h>
@@ -116,7 +117,7 @@ QGSPage::QGSPage(ViewProviderPage* vpPage, QWidget* parent)
 
 
 void QGSPage::mousePressEvent(QGraphicsSceneMouseEvent * event)
-{
+try {
     Qt::KeyboardModifiers originalModifiers = event->modifiers();
     auto itemUnderMouse = itemAt(event->scenePos().x(), event->scenePos().y(), QTransform());
 
@@ -134,6 +135,9 @@ void QGSPage::mousePressEvent(QGraphicsSceneMouseEvent * event)
     }
 
     QGraphicsScene::mousePressEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 
@@ -279,6 +283,9 @@ void QGSPage::setPageTemplate(TechDraw::DrawTemplate* templateFeat)
     }
     else if (templateFeat->isDerivedFrom<TechDraw::DrawSVGTemplate>()) {
         pageTemplate = new QGISVGTemplate(this);
+    }
+    else {
+        return;  // a plain template has nothing to show
     }
     pageTemplate->setTemplate(templateFeat);
     pageTemplate->updateView();

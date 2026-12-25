@@ -5257,7 +5257,7 @@ void System::identifyDependentParametersDenseQR(
     Eigen::FullPivHouseholderQR<Eigen::MatrixXd> qrJ;
     Eigen::MatrixXd Rparams;
 
-    int rank;
+    int rank = 0;  // it is not set if there are no constraints
 
     makeDenseQRDecomposition(J, jacobianconstraintmap, qrJ, rank, Rparams, false, true);
 

@@ -49,6 +49,7 @@
 #include <App/Document.h>
 #include <App/DocumentObject.h>
 #include <App/ElementNamingUtils.h>
+#include <Base/UnhandledException.h>
 #include <Base/UnitsApi.h>
 #include <Base/Tools.h>
 #include <Gui/Application.h>
@@ -85,7 +86,7 @@ QWidget* FilletRadiusDelegate::createEditor(
     const QStyleOptionViewItem& /* option */,
     const QModelIndex& index
 ) const
-{
+try {
     if (index.column() < 1) {
         return nullptr;
     }
@@ -98,13 +99,20 @@ QWidget* FilletRadiusDelegate::createEditor(
 
     return editor;
 }
+catch (...) {
+    Base::reportUnhandledException();
+    return nullptr;
+}
 
 void FilletRadiusDelegate::setEditorData(QWidget* editor, const QModelIndex& index) const
-{
+try {
     Base::Quantity value = index.model()->data(index, Qt::EditRole).value<Base::Quantity>();
 
     Gui::QuantitySpinBox* spinBox = static_cast<Gui::QuantitySpinBox*>(editor);
     spinBox->setValue(value);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void FilletRadiusDelegate::setModelData(
@@ -112,7 +120,7 @@ void FilletRadiusDelegate::setModelData(
     QAbstractItemModel* model,
     const QModelIndex& index
 ) const
-{
+try {
     Gui::QuantitySpinBox* spinBox = static_cast<Gui::QuantitySpinBox*>(editor);
     spinBox->interpretText();
     // double value = spinBox->value();
@@ -121,6 +129,9 @@ void FilletRadiusDelegate::setModelData(
     Base::Quantity value = spinBox->value();
 
     model->setData(index, QVariant::fromValue<Base::Quantity>(value), Qt::EditRole);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void FilletRadiusDelegate::
@@ -152,16 +163,20 @@ Qt::ItemFlags FilletRadiusModel::flags(const QModelIndex& index) const
 }
 
 bool FilletRadiusModel::setData(const QModelIndex& index, const QVariant& value, int role)
-{
+try {
     bool ok = QStandardItemModel::setData(index, value, role);
     if (role == Qt::CheckStateRole) {
         Q_EMIT toggleCheckState(index);
     }
     return ok;
 }
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
+}
 
 QVariant FilletRadiusModel::data(const QModelIndex& index, int role) const
-{
+try {
     QVariant value = QStandardItemModel::data(index, role);
     if (role == Qt::DisplayRole && index.column() >= 1) {
         Base::Quantity q = value.value<Base::Quantity>();
@@ -169,6 +184,10 @@ QVariant FilletRadiusModel::data(const QModelIndex& index, int role) const
         return str;
     }
     return value;
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return {};
 }
 
 // --------------------------------------------------------------
@@ -793,7 +812,7 @@ void DlgFilletEdges::setupFillet(const std::vector<App::DocumentObject*>& objs)
  * Sets the strings of the subwidgets using the current language.
  */
 void DlgFilletEdges::changeEvent(QEvent* e)
-{
+try {
     if (e->type() == QEvent::LanguageChange) {
         int index = ui->shapeObject->currentIndex();
         // only get the items from index 1 on since the first one will be added automatically
@@ -822,6 +841,9 @@ void DlgFilletEdges::changeEvent(QEvent* e)
     else {
         QWidget::changeEvent(e);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void DlgFilletEdges::onShapeObjectActivated(int itemPos)

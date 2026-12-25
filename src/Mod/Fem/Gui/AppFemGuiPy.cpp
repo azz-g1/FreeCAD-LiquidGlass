@@ -36,15 +36,16 @@
 
 #include "AbaqusHighlighter.h"
 #include "ActiveAnalysisObserver.h"
+#include <Base/PyExtensionModule.h>
 
 
 namespace FemGui
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("FemGui")
+        : Base::PyExtensionModule<Module>("FemGui")
     {
         add_varargs_method(
             "setActiveAnalysis",

@@ -31,6 +31,7 @@
 
 #include <App/Document.h>
 #include <Base/Console.h>
+#include <Base/UnhandledException.h>
 #include <Gui/Application.h>
 #include <Gui/BitmapFactory.h>
 #include <Gui/Command.h>
@@ -526,7 +527,7 @@ void TaskRichAnno::refocusAnnotation()
 }
 
 void TaskRichAnno::focusOutEvent(QFocusEvent* event)
-{
+try {
     // Let the base class do its thing first
     QWidget::focusOutEvent(event);
 
@@ -534,9 +535,12 @@ void TaskRichAnno::focusOutEvent(QFocusEvent* event)
     // ensure our annotation is the active element.
     refocusAnnotation();
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 bool TaskRichAnno::eventFilter(QObject* watched, QEvent* event)
-{
+try {
     if (!m_view || !m_view->getViewProviderPage() || !m_viewport) {
         return QWidget::eventFilter(watched, event);
     }
@@ -601,6 +605,10 @@ bool TaskRichAnno::eventFilter(QObject* watched, QEvent* event)
 
     // For all other events, pass them on to the default handler.
     return QWidget::eventFilter(watched, event);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }
 
 void TaskRichAnno::removeViewFilter()

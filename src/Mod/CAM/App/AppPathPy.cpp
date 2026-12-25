@@ -36,6 +36,7 @@
 #include <Base/Console.h>
 #include <Base/FileInfo.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 #include <Base/PyWrapParseTupleAndKeywords.h>
 #include <Base/Stream.h>
 #include <Base/VectorPy.h>
@@ -89,11 +90,11 @@
 
 namespace PathApp
 {
-class VoronoiModule: public Py::ExtensionModule<VoronoiModule>
+class VoronoiModule: public Base::PyExtensionModule<VoronoiModule>
 {
 public:
     VoronoiModule()
-        : Py::ExtensionModule<VoronoiModule>("Voronoi")
+        : Base::PyExtensionModule<VoronoiModule>("Voronoi")
     {
         initialize("Working with Voronoi diagrams and data structures");
     }
@@ -101,13 +102,13 @@ public:
     {}
 };
 
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
     VoronoiModule voronoi;
 
 public:
     Module()
-        : Py::ExtensionModule<Module>("PathApp")
+        : Base::PyExtensionModule<Module>("PathApp")
     {
         add_varargs_method(
             "write",

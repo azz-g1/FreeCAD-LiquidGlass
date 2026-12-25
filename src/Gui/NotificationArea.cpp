@@ -46,6 +46,7 @@
 
 #include <App/Application.h>
 #include <Base/Console.h>
+#include <Base/UnhandledException.h>
 
 #include "Application.h"
 #include "BitmapFactory.h"
@@ -1193,7 +1194,7 @@ NotificationArea::~NotificationArea()
 }
 
 void NotificationArea::mousePressEvent(QMouseEvent* e)
-{
+try {
     // Contextual menu (e.g. to delete Notifications or all messages (Notifications, Errors,
     // Warnings and Critical messages)
     if (e->button() == Qt::RightButton && hitButton(e->pos())) {
@@ -1226,6 +1227,9 @@ void NotificationArea::mousePressEvent(QMouseEvent* e)
         menu.exec(this->mapToGlobal(e->pos()));
     }
     QPushButton::mousePressEvent(e);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 bool NotificationArea::areDeveloperWarningsActive() const

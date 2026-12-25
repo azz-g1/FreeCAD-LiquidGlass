@@ -28,6 +28,7 @@
 
 #include <Base/Console.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include "ShortcutManager.h"
 #include "Command.h"
 #include "Window.h"
@@ -296,7 +297,7 @@ bool ShortcutManager::checkShortcut(QObject* o, const QKeySequence& key)
 }
 
 bool ShortcutManager::eventFilter(QObject* o, QEvent* ev)
-{
+try {
     switch (ev->type()) {
         case QEvent::KeyPress:
             lastFocus = nullptr;
@@ -384,6 +385,10 @@ bool ShortcutManager::eventFilter(QObject* o, QEvent* ev)
         default:
             break;
     }
+    return false;
+}
+catch (...) {
+    Base::reportUnhandledException();
     return false;
 }
 

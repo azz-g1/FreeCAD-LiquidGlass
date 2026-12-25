@@ -33,6 +33,7 @@
 #include <Base/GeometryPyCXX.h>
 #include <Base/Interpreter.h>
 #include <Base/PlacementPy.h>
+#include <Base/PyExtensionModule.h>
 #include <Base/PyWrapParseTupleAndKeywords.h>
 #include <Base/VectorPy.h>
 #include "Core/Approximation.h"
@@ -53,11 +54,11 @@ using namespace MeshCore;
 
 namespace Mesh
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("Mesh")
+        : Base::PyExtensionModule<Module>("Mesh")
     {
         add_varargs_method("read", &Module::read, "Read a mesh from a file and returns a Mesh object.");
         add_varargs_method(

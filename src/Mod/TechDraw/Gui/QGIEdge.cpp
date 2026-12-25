@@ -31,6 +31,7 @@
 #include <App/Material.h>
 #include <Base/Console.h>
 #include <Base/Parameter.h>
+#include <Base/UnhandledException.h>
 #include <Gui/Control.h>
 #include <Mod/TechDraw/App/DrawUtil.h>
 
@@ -100,7 +101,7 @@ QPainterPath QGIEdge::shape() const
 }
 
 void QGIEdge::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event)
-{
+try {
     Q_UNUSED(event)
     auto* parent = dynamic_cast<QGIView *>(parentItem());
     if (parent && parent->getViewObject() && parent->getViewObject()->isDerivedFrom<TechDraw::DrawViewPart>()) {
@@ -109,6 +110,9 @@ void QGIEdge::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event)
 
         Gui::Control().showDialog(new TaskDlgLineDecor(baseFeat, edgeName));
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void QGIEdge::setLinePen(const QPen& linePen)

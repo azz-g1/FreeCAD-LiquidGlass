@@ -22,6 +22,8 @@
 #include <QInputDialog>
 #include <QGraphicsProxyWidget>
 
+#include <Base/UnhandledException.h>
+
 #include "ZoomableView.h"
 #include "ui_Sheet.h"
 #include "Base/Console.h"
@@ -223,7 +225,7 @@ void ZoomableView::focusOutEvent(QFocusEvent* event)
 }
 
 void ZoomableView::keyPressEvent(QKeyEvent* event)
-{
+try {
     if (event->modifiers() & Qt::ControlModifier) {
         switch (event->key()) {
             case Qt::Key_Plus:
@@ -245,6 +247,9 @@ void ZoomableView::keyPressEvent(QKeyEvent* event)
     else {
         QGraphicsView::keyPressEvent(event);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void ZoomableView::resizeEvent(QResizeEvent* event)
@@ -271,7 +276,7 @@ bool ZoomableView::viewportEvent(QEvent* event)
 }
 
 void ZoomableView::wheelEvent(QWheelEvent* event)
-{
+try {
     if (event->modifiers() & Qt::ControlModifier) {
         const int y = event->angleDelta().y();
         setZoomLevel(m_zoomLevel + (y > 0 ? zoom_step_mwheel : -zoom_step_mwheel));
@@ -280,4 +285,7 @@ void ZoomableView::wheelEvent(QWheelEvent* event)
     else {
         QGraphicsView::wheelEvent(event);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }

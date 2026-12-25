@@ -27,6 +27,8 @@
 
 #include <Mod/TechDraw/App/DrawUtil.h>
 
+#include <Base/UnhandledException.h>
+
 #include "QGIGhostHighlight.h"
 #include "PreferencesGui.h"
 #include "Rez.h"
@@ -68,7 +70,7 @@ void QGIGhostHighlight::mousePressEvent(QGraphicsSceneMouseEvent * event)
 }
 
 void QGIGhostHighlight::mouseReleaseEvent(QGraphicsSceneMouseEvent * event)
-{
+try {
 //    Base::Console().message("QGIGhostHighlight::mouseRelease() - pos: {} scenePos: {}\n",
 //                                 DrawUtil::formatVector(pos()),
 //                                 DrawUtil::formatVector(mapToScene(pos())));
@@ -78,6 +80,9 @@ void QGIGhostHighlight::mouseReleaseEvent(QGraphicsSceneMouseEvent * event)
         event->accept();
     }
     QGIHighlight::mouseReleaseEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void QGIGhostHighlight::setInteractive(bool state)

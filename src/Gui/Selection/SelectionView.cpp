@@ -38,6 +38,7 @@
 #include <App/GeoFeature.h>
 #include <App/IndexedName.h>
 #include <Base/Console.h>
+#include <Base/UnhandledException.h>
 
 #include "SelectionView.h"
 #include "Application.h"
@@ -681,9 +682,12 @@ void SelectionView::hideEvent(QHideEvent* ev)
 }
 
 void SelectionView::showEvent(QShowEvent* ev)
-{
+try {
     enablePickList->setChecked(Selection().needPickedList());
     Gui::DockWindow::showEvent(ev);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void SelectionView::onEnablePickList()

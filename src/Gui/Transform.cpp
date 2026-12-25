@@ -26,6 +26,7 @@
 #include <QSignalMapper>
 
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include <App/GeoFeature.h>
 #include <App/PropertyGeo.h>
 
@@ -382,9 +383,12 @@ void Transform::accept()
 }
 
 void Transform::reject()
-{
+try {
     strategy->resetTransform();
     QDialog::reject();
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void Transform::onApplyButtonClicked()

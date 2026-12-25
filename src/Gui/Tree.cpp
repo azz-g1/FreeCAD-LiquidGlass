@@ -44,6 +44,7 @@
 #include <Base/Reader.h>
 #include <Base/Sequencer.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include <Base/Writer.h>
 
 #include <Base/Color.h>
@@ -433,7 +434,7 @@ void TreeWidgetItemDelegate::paint(
     const QStyleOptionViewItem& option,
     const QModelIndex& index
 ) const
-{
+try {
     QStyleOptionViewItem opt = option;
     initStyleOption(&opt, index);
 
@@ -460,6 +461,9 @@ void TreeWidgetItemDelegate::paint(
         }
     }
     style->drawControl(QStyle::CE_ItemViewItem, &opt, painter, artificial);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void TreeWidgetItemDelegate::initStyleOption(QStyleOptionViewItem* option, const QModelIndex& index) const
@@ -539,7 +543,7 @@ QWidget* TreeWidgetItemDelegate::createEditor(
     const QStyleOptionViewItem&,
     const QModelIndex& index
 ) const
-{
+try {
     auto ti = static_cast<QTreeWidgetItem*>(index.internalPointer());
     if (ti->type() != TreeWidget::ObjectType || index.column() > 1) {
         return nullptr;
@@ -561,6 +565,10 @@ QWidget* TreeWidgetItemDelegate::createEditor(
     }
     editor->setReadOnly(prop.isReadOnly());
     return editor;
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return nullptr;
 }
 
 QSize TreeWidgetItemDelegate::sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const
@@ -1449,7 +1457,7 @@ void TreeWidget::onRelabelObject()
 }
 
 void TreeWidget::onStartEditing()
-{
+try {
     auto action = qobject_cast<QAction*>(sender());
     if (action) {
         if (this->contextItem && this->contextItem->type() == ObjectType) {
@@ -1472,6 +1480,9 @@ void TreeWidget::onStartEditing()
             }
         }
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void TreeWidget::onFinishEditing()
@@ -1906,7 +1917,7 @@ bool TreeWidget::event(QEvent* e)
 }
 
 bool TreeWidget::eventFilter(QObject*, QEvent* ev)
-{
+try {
     switch (ev->type()) {
         case QEvent::KeyPress:
         case QEvent::KeyRelease: {
@@ -1931,6 +1942,10 @@ bool TreeWidget::eventFilter(QObject*, QEvent* ev)
     }
     return false;
 }
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
+}
 
 namespace Gui
 {
@@ -1943,7 +1958,7 @@ bool isTreeViewDragging()
 }  // namespace Gui
 
 void TreeWidget::keyPressEvent(QKeyEvent* event)
-{
+try {
     if (event->matches(QKeySequence::Find)) {
         event->accept();
         onSearchObjects();
@@ -2014,9 +2029,12 @@ void TreeWidget::keyPressEvent(QKeyEvent* event)
 
     QTreeWidget::keyPressEvent(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void TreeWidget::mousePressEvent(QMouseEvent* event)
-{
+try {
     expandIndicatorPressed = false;
     visibilityIconPressed = false;
     if (isVisibilityIconEnabled()) {
@@ -2075,6 +2093,9 @@ void TreeWidget::mousePressEvent(QMouseEvent* event)
     }
 
     QTreeWidget::mousePressEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void TreeWidget::mouseMoveEvent(QMouseEvent* event)
@@ -3191,7 +3212,7 @@ bool TreeWidget::canDragFromParents(
 }
 
 void TreeWidget::dropEvent(QDropEvent* event)
-{
+try {
     // FIXME: This should actually be done inside dropMimeData
 
     TargetItemInfo targetInfo = getTargetInfo(event);
@@ -3225,6 +3246,9 @@ void TreeWidget::dropEvent(QDropEvent* event)
             gdoc->setActiveView();
         }
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void TreeWidget::sortDroppedObjects(
@@ -3307,7 +3331,9 @@ void TreeWidget::sortDroppedObjects(
             auto vp = freecad_cast<ViewProviderDocumentObject*>(
                 Application::Instance->getViewProvider(sortedObjList[i])
             );
-            vp->setTreeRank(i);
+            if (vp) {
+                vp->setTreeRank(i);
+            }
         }
 
         // Lastly we refresh the tree
@@ -4275,7 +4301,7 @@ void TreePanel::accept()
 }
 
 bool TreePanel::eventFilter(QObject* obj, QEvent* ev)
-{
+try {
     if (obj != this->searchBox) {
         return false;
     }
@@ -4297,6 +4323,10 @@ bool TreePanel::eventFilter(QObject* obj, QEvent* ev)
         return consumed;
     }
 
+    return false;
+}
+catch (...) {
+    Base::reportUnhandledException();
     return false;
 }
 
@@ -5499,13 +5529,16 @@ void DocumentItem::testStatus()
 }
 
 void DocumentItem::setData(int column, int role, const QVariant& value)
-{
+try {
     if (role == Qt::EditRole) {
         QString label = value.toString();
         pDocument->getDocument()->Label.setValue((const char*)label.toUtf8());
     }
 
     QTreeWidgetItem::setData(column, role, value);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void DocumentItem::clearSelection(DocumentObjectItem* exclude)
@@ -6584,7 +6617,7 @@ void DocumentObjectItem::testStatus(bool resetStatus, QIcon& icon1, QIcon& icon2
 }
 
 QVariant DocumentObjectItem::data(int column, int role) const
-{
+try {
     if (column == 0 && role == Qt::ToolTipRole && object()) {
         const QString tip = object()->getToolTip();
         if (!tip.isEmpty()) {
@@ -6592,6 +6625,10 @@ QVariant DocumentObjectItem::data(int column, int role) const
         }
     }
     return QTreeWidgetItem::data(column, role);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return {};
 }
 
 void DocumentObjectItem::displayStatusInfo()
@@ -6629,7 +6666,7 @@ void DocumentObjectItem::setExpandedStatus(bool on)
 }
 
 void DocumentObjectItem::setData(int column, int role, const QVariant& value)
-{
+try {
     QVariant myValue(value);
     if (role == Qt::EditRole && column <= 1) {
         auto obj = object()->getObject();
@@ -6648,6 +6685,9 @@ void DocumentObjectItem::setData(int column, int role, const QVariant& value)
         myValue = QString::fromUtf8(label.getValue());
     }
     QTreeWidgetItem::setData(column, role, myValue);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 bool DocumentObjectItem::isChildOfItem(DocumentObjectItem* item)

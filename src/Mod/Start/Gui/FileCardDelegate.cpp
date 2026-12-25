@@ -39,6 +39,7 @@
 #include "App/Application.h"
 #include <Base/Color.h>
 #include <Base/Console.h>
+#include <Base/UnhandledException.h>
 #include <Gui/Application.h>
 #include <Gui/MainWindow.h>
 
@@ -75,7 +76,7 @@ void FileCardDelegate::paint(
     const QStyleOptionViewItem& option,
     const QModelIndex& index
 ) const
-{
+try {
     painter->save();
     // Step 1: Styling
     QStyleOptionButton buttonOption;
@@ -140,6 +141,9 @@ void FileCardDelegate::paint(
     painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter, elidedName);
     painter->drawText(sizeRect, Qt::AlignLeft | Qt::AlignTop, size);
     painter->restore();
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 

@@ -498,6 +498,150 @@ class RegressionTests(unittest.TestCase):
                 self.assertTrue(wire.isClosed())
                 self.assertTrue(wire.isValid())
 
+    def test_booleanWithoutInputs(self):
+        """A boolean feature reports an error after its inputs have been deleted"""
+        for kind in ("Part::MultiCommon", "Part::MultiFuse"):
+            with self.subTest(kind):
+                boxes = [self.Doc.addObject("Part::Box", f"Input{i}") for i in range(2)]
+                names = [box.Name for box in boxes]
+                feature = self.Doc.addObject(kind, "Boolean")
+                feature.Shapes = boxes
+                self.Doc.recompute()
+                self.assertTrue(feature.isValid())
+                for name in names:
+                    self.Doc.removeObject(name)
+                self.Doc.recompute()
+                self.assertFalse(feature.isValid())
+
+    def test_nullShapes(self):
+        """Functions that need geometry raise an error for a shape without geometry"""
+        calls = {
+            "Edge.discretize": lambda: Part.Edge().discretize(3),
+            "Edge.countNodes": lambda: Part.Edge().countNodes(),
+            "Edge.split": lambda: Part.Edge().split(0.5),
+            "Edge.Continuity": lambda: Part.Edge().Continuity,
+            "Edge.Degenerated": lambda: Part.Edge().Degenerated,
+            "Edge.curveOnSurface": lambda: Part.Edge().curveOnSurface(0),
+            "Wire.approximate": lambda: Part.Wire().approximate(),
+            "Wire.discretize": lambda: Part.Wire().discretize(3),
+            "Wire.Continuity": lambda: Part.Wire().Continuity,
+            "Face.countNodes": lambda: Part.Face().countNodes(),
+            "Face.countTriangles": lambda: Part.Face().countTriangles(),
+        }
+        for name, call in calls.items():
+            with self.subTest(name), self.assertRaises(Part.OCCError):
+                call()
+
+    def test_nullShapesAsArguments(self):
+        """Functions that take shapes raise an error for a shape without geometry"""
+        box = Part.makeBox(1, 1, 1)
+        edge = Part.makeLine((0, 0, 0), (1, 0, 0))
+        face = Part.makePlane(1, 1)
+        wire = Part.Wire(edge)
+        calls = {
+            "makeShell": lambda: Part.makeShell(Part.Face()),
+            "Shell": lambda: Part.Shell([Part.Face()]),
+            "makeFace": lambda: Part.makeFace([Part.Wire()]),
+            "sortEdges": lambda: Part.sortEdges([edge, Part.Edge()]),
+            "getSortedClusters": lambda: Part.getSortedClusters([Part.Edge()]),
+            "project": lambda: box.project([Part.Edge()]),
+            "makePipeShell": lambda: wire.makePipeShell([Part.Wire()]),
+            "cutHoles": lambda: face.cutHoles([Part.Wire()]),
+            "addWire": lambda: face.addWire(Part.Wire()),
+            "isSeam": lambda: edge.isSeam(Part.Face()),
+            "offsetFaces": lambda: box.Solids[0].offsetFaces([Part.Face()], 1.0),
+        }
+        for name, call in calls.items():
+            with self.subTest(name), self.assertRaises(Exception):
+                call()
+
+    def test_errorsInConstructors(self):
+        """Errors of a constructor can be handled in Python"""
+        for call in (
+            lambda: Part.BSplineCurve(Part.Edge()),
+            lambda: Part.Shape("text"),
+            lambda: Part.Face([Part.Edge()]),
+        ):
+            with self.assertRaises(Exception):
+                call()
+
+    def test_trimWithNaN(self):
+        """Trimming a curve to something that is not a number ends with an error"""
+        nan = float("nan")
+        line = Part.LineSegment(Vector(0, 0, 0), Vector(1, 0, 0))
+        for call in (line.setParameterRange, line.trim, line.toBSpline, line.toNurbs):
+            with self.subTest(call.__name__), self.assertRaises(Part.OCCError):
+                call(nan, nan)
+
+    def test_wrongArguments(self):
+        """Arguments that OCCT does not check raise an error"""
+        with self.assertRaises(TypeError):
+            Part.getFacets(None)
+        with self.assertRaises(Part.OCCError):
+            Part.BSplineSurface().buildFromNSections([])
+        for surface in (Part.Cylinder(), Part.Cone()):
+            with self.subTest(type(surface).__name__):
+                with self.assertRaises(Part.OCCError):
+                    surface.toShell()
+                with self.assertRaises(ValueError):
+                    surface.toShell((0, 1))
+                shell = surface.toShell((0, 1, 0, 1))
+                self.assertEqual(len(shell.Faces), 1)
+
+    def test_primitivesWithInvalidSize(self):
+        """Sizes that give no base face make the feature invalid"""
+        for kind, prop, value in (
+            ("Part::Prism", "Circumradius", 1e30),
+            ("Part::Torus", "Angle1", float("nan")),
+        ):
+            with self.subTest(kind):
+                feature = self.Doc.addObject(kind, "Primitive")
+                self.Doc.recompute()
+                self.assertTrue(feature.isValid())
+                setattr(feature, prop, value)
+                self.Doc.recompute()
+                self.assertFalse(feature.isValid())
+
+    def test_makeFilledFaceArguments(self):
+        """All arguments of makeFilledFace arrive at the right parameter"""
+        edges = Part.makePolygon(
+            [Vector(0, 0, 0), Vector(2, 0, 0), Vector(2, 2, 1), Vector(0, 2, 0), Vector(0, 0, 0)]
+        ).Edges
+        support = Part.makePlane(4, 4)
+        for function in (Part.makeFilledFace, Part.makeFilledSurface):
+            with self.subTest(function.__name__):
+                face = function(edges, surface=support, degree=3, numIter=2, maxDegree=8)
+                self.assertEqual(len(face.Faces), 1)
+                with self.assertRaises(TypeError):
+                    function(edges, surface=1)
+
+    def test_filletWithMissingEdges(self):
+        """Every edge that a fillet or chamfer lost is reported"""
+        box = self.Doc.addObject("Part::Box", "Base")
+        tool = self.Doc.addObject("Part::Box", "Tool")
+        cut = self.Doc.addObject("Part::Cut", "Cut")
+        cut.Base = box
+        cut.Tool = tool
+        for name in ("Part::Fillet", "Part::Chamfer"):
+            with self.subTest(name):
+                tool.Placement.Base = Vector(5, 5, 5)
+                feature = self.Doc.addObject(name, "Feature")
+                feature.Base = cut
+                self.Doc.recompute()
+                count = len(cut.Shape.Edges)
+                feature.Edges = [(index, 0.2, 0.2) for index in range(1, count + 1)]
+                self.Doc.recompute()
+                self.assertTrue(feature.isValid())
+
+                tool.Placement.Base = Vector(50, 50, 50)
+                self.Doc.recompute()
+                self.assertFalse(feature.isValid())
+                missing = [sub for sub in feature.EdgeLinks[1] if "?" in sub]
+                self.assertEqual(
+                    feature.getStatusString().count("Missing edge link"), len(missing)
+                )
+                self.assertEqual(len(feature.Edges), count)
+
     def tearDown(self):
         """Clean up our test, optionally preserving the test document"""
         # This flag allows doing something like this:

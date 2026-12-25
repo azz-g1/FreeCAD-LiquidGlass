@@ -1443,13 +1443,19 @@ void MacroCommand::save()
         for (const auto& it : macros) {
             auto macro = (MacroCommand*)it;
             ParameterGrp::handle hMacro = hGrp->GetGroup(macro->getName());
-            hMacro->SetASCII("Script", macro->getScriptName());
-            hMacro->SetASCII("Menu", macro->getMenuText());
-            hMacro->SetASCII("Tooltip", macro->getToolTipText());
-            hMacro->SetASCII("WhatsThis", macro->getWhatsThis());
-            hMacro->SetASCII("Statustip", macro->getStatusTip());
-            hMacro->SetASCII("Pixmap", macro->getPixmap());
-            hMacro->SetASCII("Accel", macro->getAccel());
+            // Whatever the user did not enter is null
+            const auto saveText = [&hMacro](const char* name, const char* text) {
+                if (text) {
+                    hMacro->SetASCII(name, text);
+                }
+            };
+            saveText("Script", macro->getScriptName());
+            saveText("Menu", macro->getMenuText());
+            saveText("Tooltip", macro->getToolTipText());
+            saveText("WhatsThis", macro->getWhatsThis());
+            saveText("Statustip", macro->getStatusTip());
+            saveText("Pixmap", macro->getPixmap());
+            saveText("Accel", macro->getAccel());
             hMacro->SetBool("System", macro->systemMacro);
         }
     }
@@ -1530,7 +1536,12 @@ const char* PythonCommand::getResource(const char* sName) const
             "command object returns a dictionary which holds not only strings"
         );
     }
-    return PyUnicode_AsUTF8(pcTemp);
+    const char* utf8 = PyUnicode_AsUTF8(pcTemp);
+    if (!utf8) {
+        PyErr_Clear();
+        return "";
+    }
+    return utf8;
 }
 
 void PythonCommand::activated(int iMsg)
@@ -1598,7 +1609,12 @@ const char* PythonCommand::getHelpUrl() const
     if (!PyUnicode_Check(pcTemp)) {
         throw Base::TypeError("PythonCommand::CmdHelpURL(): Method CmdHelpURL() of the Python command object returns no string");
     }
-    return PyUnicode_AsUTF8(pcTemp);
+    const char* utf8 = PyUnicode_AsUTF8(pcTemp);
+    if (!utf8) {
+        PyErr_Clear();
+        return "";
+    }
+    return utf8;
 }
 
 Action* PythonCommand::createAction()
@@ -1994,7 +2010,12 @@ const char* PythonGroupCommand::getResource(const char* sName) const
             "group command object returns a dictionary which holds not only strings"
         );
     }
-    return PyUnicode_AsUTF8(pcTemp);
+    const char* utf8 = PyUnicode_AsUTF8(pcTemp);
+    if (!utf8) {
+        PyErr_Clear();
+        return "";
+    }
+    return utf8;
 }
 
 const char* PythonGroupCommand::getWhatsThis() const

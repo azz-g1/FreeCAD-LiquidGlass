@@ -22,6 +22,7 @@
 
 #include <Base/Console.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 #include <Base/PyObjectBase.h>
 #include <Gui/Application.h>
 #include <Gui/Language/Translator.h>
@@ -51,11 +52,11 @@ void loadMaterialResource()
 
 namespace MatGui
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("MatGui")
+        : Base::PyExtensionModule<Module>("MatGui")
     {
         initialize("This module is the MatGui module.");  // register with Python
     }

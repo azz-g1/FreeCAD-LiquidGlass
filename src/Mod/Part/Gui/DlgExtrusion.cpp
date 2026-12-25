@@ -44,6 +44,7 @@
 #include <App/Link.h>
 #include <App/ObjectIdentifier.h>
 #include <App/Part.h>
+#include <Base/UnhandledException.h>
 #include <Base/UnitsApi.h>
 #include <Base/Tools.h>
 
@@ -639,7 +640,7 @@ bool DlgExtrusion::applyInternal()
 }
 
 void DlgExtrusion::reject()
-{
+try {
     if (filter) {  // if still selecting edge - stop.
         this->onSelectEdgeClicked();
     }
@@ -647,6 +648,9 @@ void DlgExtrusion::reject()
     abortTransaction();
 
     QDialog::reject();
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 Base::Vector3d DlgExtrusion::getDir() const

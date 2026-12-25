@@ -38,6 +38,7 @@
 #include <Base/Console.h>
 #include <Base/Parameter.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include <Base/UnitsApi.h>
 #include <Gui/Application.h>
 #include <Gui/Command.h>
@@ -153,7 +154,7 @@ QGIViewDimension::QGIViewDimension() : dvDimension(nullptr), hasHover(false), m_
 }
 
 QVariant QGIViewDimension::itemChange(GraphicsItemChange change, const QVariant& value)
-{
+try {
     if (change == ItemSelectedHasChanged && scene()) {
         if (isSelected()) {
             datumLabel->setSelected(true);
@@ -172,6 +173,10 @@ QVariant QGIViewDimension::itemChange(GraphicsItemChange change, const QVariant&
         return QGraphicsItem::itemChange(change, value);
     }
     return QGIView::itemChange(change, value);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return value;
 }
 
 bool QGIViewDimension::getGroupSelection()

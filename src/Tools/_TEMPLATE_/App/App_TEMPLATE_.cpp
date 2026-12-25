@@ -28,6 +28,7 @@
 
 #include <Base/Console.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 #include <Base/PyObjectBase.h>
 
 #include <CXX/Extensions.hxx>
@@ -36,11 +37,11 @@
 
 namespace _TEMPLATE_
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("_TEMPLATE_")
+        : Base::PyExtensionModule<Module>("_TEMPLATE_")
     {
         initialize("This module is the _TEMPLATE_ module.");  // register with Python
     }

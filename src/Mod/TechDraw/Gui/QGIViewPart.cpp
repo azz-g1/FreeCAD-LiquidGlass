@@ -28,11 +28,15 @@
 #include <cstdio>
 #include <qmath.h>
 
+#include <Standard_Failure.hxx>
+
 #include <App/Application.h>
 #include <App/Document.h>
 #include <Base/Console.h>
+#include <Base/Exception.h>
 #include <Base/Parameter.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include <Base/Vector3D.h>
 #include <Gui/Selection/Selection.h>
 #include <Mod/TechDraw/App/CenterLine.h>
@@ -101,7 +105,7 @@ QGIViewPart::~QGIViewPart()
 }
 
 QVariant QGIViewPart::itemChange(GraphicsItemChange change, const QVariant& value)
-{
+try {
     if (change == ItemSelectedHasChanged && scene()) {
         bool selectState = value.toBool();
         if (!selectState && !isUnderMouse()) {
@@ -159,6 +163,10 @@ QVariant QGIViewPart::itemChange(GraphicsItemChange change, const QVariant& valu
     }
 
     return QGIView::itemChange(change, value);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return value;
 }
 
 bool QGIViewPart::sceneEventFilter(QGraphicsItem *watched, QEvent *event)
@@ -706,11 +714,21 @@ void QGIViewPart::drawAllSectionLines()
     if (vp->ShowSectionLine.getValue()) {
         auto refs = viewPart->getSectionRefs();
         for (auto& r : refs) {
-            if (r->isDerivedFrom<DrawComplexSection>()) {
-                drawComplexSectionLine(r, true);
+            // a section without a usable profile must not stop the painting of its base view
+            try {
+                if (r->isDerivedFrom<DrawComplexSection>()) {
+                    drawComplexSectionLine(r, true);
+                }
+                else {
+                    drawSectionLine(r, true);
+                }
             }
-            else {
-                drawSectionLine(r, true);
+            catch (const Base::Exception& e) {
+                e.reportException();
+            }
+            catch (const Standard_Failure& e) {
+                Base::Console().error("Cannot draw the section line of {} - {}\n",
+                                      r->Label.getValue(), e.GetMessageString());
             }
         }
     }
@@ -1411,7 +1429,7 @@ void QGIViewPart::updateFrameVisibility()
     }
 }
 void QGIViewPart::hoverEnterEvent(QGraphicsSceneHoverEvent *event)
-{
+try {
     QGIView::hoverEnterEvent(event);
 
     bool showDecorations = shouldShowFrame();
@@ -1427,9 +1445,12 @@ void QGIViewPart::hoverEnterEvent(QGraphicsSceneHoverEvent *event)
     }
     update();
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGIViewPart::hoverLeaveEvent(QGraphicsSceneHoverEvent *event)
-{
+try {
     QGIView::hoverLeaveEvent(event);
 
     bool showDecorations = shouldShowFrame();
@@ -1453,6 +1474,9 @@ void QGIViewPart::hoverLeaveEvent(QGraphicsSceneHoverEvent *event)
         }
     }
     update();
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 

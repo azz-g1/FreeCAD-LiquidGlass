@@ -522,7 +522,9 @@ bool MeshInput::LoadOFF(std::istream& input)
     int numPoints = 0, numFaces = 0;
 
     while (true) {
-        std::getline(input, line);
+        if (!std::getline(input, line)) {
+            return false;  // the file ends before the numbers
+        }
         boost::algorithm::to_lower(line);
         if (boost::regex_match(line.c_str(), what, rx_n)) {
             numPoints = std::atoi(what[1].first);
@@ -531,7 +533,7 @@ bool MeshInput::LoadOFF(std::istream& input)
         }
     }
 
-    if (numPoints == 0 || numFaces == 0) {
+    if (numPoints <= 0 || numFaces <= 0) {
         return false;
     }
 
@@ -600,7 +602,8 @@ bool MeshInput::LoadOFF(std::istream& input)
         }
         int count {}, index {};
         str >> count;
-        if (count >= 3) {
+        // a line cannot have more indices than characters
+        if (count >= 3 && static_cast<std::size_t>(count) <= line.size()) {
             std::vector<int> faces;
             faces.reserve(count);
 

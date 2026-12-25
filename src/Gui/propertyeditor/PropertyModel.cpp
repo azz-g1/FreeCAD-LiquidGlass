@@ -25,6 +25,7 @@
 #include <boost/algorithm/string/predicate.hpp>
 
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 
 #include "PropertyItem.h"
 #include "PropertyModel.h"
@@ -68,7 +69,7 @@ int PropertyModel::columnCount(const QModelIndex& parent) const
 }
 
 QVariant PropertyModel::data(const QModelIndex& index, int role) const
-{
+try {
     if (!index.isValid()) {
         return {};
     }
@@ -76,9 +77,13 @@ QVariant PropertyModel::data(const QModelIndex& index, int role) const
     auto item = static_cast<PropertyItem*>(index.internalPointer());
     return item->data(index.column(), role);
 }
+catch (...) {
+    Base::reportUnhandledException();
+    return {};
+}
 
 bool PropertyModel::setData(const QModelIndex& index, const QVariant& value, int role)
-{
+try {
     if (!index.isValid()) {
         return false;
     }
@@ -112,6 +117,10 @@ bool PropertyModel::setData(const QModelIndex& index, const QVariant& value, int
     }
 
     return true;
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }
 
 Qt::ItemFlags PropertyModel::flags(const QModelIndex& index) const

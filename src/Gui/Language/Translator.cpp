@@ -34,6 +34,7 @@
 #include <utility>
 
 #include <Base/NumericFormatting.h>
+#include <Base/UnhandledException.h>
 
 #include <App/Application.h>
 #include <Gui/TextEdit.h>
@@ -524,7 +525,7 @@ void Translator::removeTranslators()
 }
 
 bool Translator::eventFilter(QObject* obj, QEvent* ev)
-{
+try {
     if (ev->type() == QEvent::KeyPress || ev->type() == QEvent::KeyRelease) {
         QKeyEvent* kev = static_cast<QKeyEvent*>(ev);
         Qt::KeyboardModifiers mod = kev->modifiers();
@@ -560,6 +561,10 @@ bool Translator::eventFilter(QObject* obj, QEvent* ev)
             }
         }
     }
+    return false;
+}
+catch (...) {
+    Base::reportUnhandledException();
     return false;
 }
 

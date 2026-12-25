@@ -28,6 +28,8 @@
 #include <QString>
 
 
+#include <Base/UnhandledException.h>
+
 #include "TextDocumentEditorView.h"
 #include "Application.h"
 #include "BitmapFactory.h"
@@ -66,20 +68,26 @@ TextDocumentEditorView::~TextDocumentEditorView()
 }
 
 void TextDocumentEditorView::showEvent(QShowEvent* event)
-{
+try {
     Gui::MainWindow* mw = Gui::getMainWindow();
     mw->updateEditorActions();
     MDIView::showEvent(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void TextDocumentEditorView::closeEvent(QCloseEvent* event)
-{
+try {
     MDIView::closeEvent(event);
     if (event->isAccepted()) {
         aboutToClose = true;
         Gui::MainWindow* mw = Gui::getMainWindow();
         mw->updateEditorActions();
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void TextDocumentEditorView::setupEditor()

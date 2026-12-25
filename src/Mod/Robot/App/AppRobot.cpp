@@ -25,6 +25,7 @@
 
 #include <Base/Console.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 
 #include "Edge2TracObject.h"
 #include "PropertyTrajectory.h"
@@ -43,11 +44,11 @@
 
 namespace Robot
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("Robot")
+        : Base::PyExtensionModule<Module>("Robot")
     {
         add_varargs_method(
             "simulateToFile",

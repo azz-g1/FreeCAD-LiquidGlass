@@ -19,6 +19,7 @@
  *                                                                            *
  ******************************************************************************/
 
+#include <Base/CountedRead.h>
 #include <Base/MatrixPy.h>
 #include <Base/PlacementPy.h>
 #include <Base/Reader.h>
@@ -349,19 +350,21 @@ void PropertyVectorList::RestoreDocFile(Base::Reader& reader)
     Base::InputStream str(reader);
     uint32_t uCt = 0;
     str >> uCt;
-    std::vector<Base::Vector3d> values(uCt);
-    if (!isSinglePrecision()) {
-        for (auto& it : values) {
-            str >> it.x >> it.y >> it.z;
+    const bool singlePrecision = isSinglePrecision();
+    auto values = Base::readCounted<std::vector<Base::Vector3d>>(
+        str,
+        uCt,
+        [singlePrecision](Base::InputStream& in, Base::Vector3d& it) {
+            if (singlePrecision) {
+                Base::Vector3f vec;
+                in >> vec.x >> vec.y >> vec.z;
+                it.Set(vec.x, vec.y, vec.z);
+            }
+            else {
+                in >> it.x >> it.y >> it.z;
+            }
         }
-    }
-    else {
-        Base::Vector3f vec;
-        for (auto& it : values) {
-            str >> vec.x >> vec.y >> vec.z;
-            it.Set(vec.x, vec.y, vec.z);
-        }
-    }
+    );
     setValues(values);
 }
 
@@ -989,28 +992,27 @@ void PropertyPlacementList::RestoreDocFile(Base::Reader& reader)
     Base::InputStream str(reader);
     uint32_t uCt = 0;
     str >> uCt;
-    std::vector<Base::Placement> values(uCt);
-    if (!isSinglePrecision()) {
-        for (auto& it : values) {
-            Base::Vector3d pos;
-            double q0, q1, q2, q3;
-            str >> pos.x >> pos.y >> pos.z >> q0 >> q1 >> q2 >> q3;
-            Base::Rotation rot(q0, q1, q2, q3);
-            it.setPosition(pos);
-            it.setRotation(rot);
+    const bool singlePrecision = isSinglePrecision();
+    auto values = Base::readCounted<std::vector<Base::Placement>>(
+        str,
+        uCt,
+        [singlePrecision](Base::InputStream& in, Base::Placement& it) {
+            if (singlePrecision) {
+                float x {}, y {}, z {};
+                float q0 {}, q1 {}, q2 {}, q3 {};
+                in >> x >> y >> z >> q0 >> q1 >> q2 >> q3;
+                it.setPosition(Base::Vector3d(x, y, z));
+                it.setRotation(Base::Rotation(q0, q1, q2, q3));
+            }
+            else {
+                Base::Vector3d pos;
+                double q0 {}, q1 {}, q2 {}, q3 {};
+                in >> pos.x >> pos.y >> pos.z >> q0 >> q1 >> q2 >> q3;
+                it.setPosition(pos);
+                it.setRotation(Base::Rotation(q0, q1, q2, q3));
+            }
         }
-    }
-    else {
-        float x {}, y {}, z {};
-        float q0 {}, q1 {}, q2 {}, q3 {};
-        for (auto& it : values) {
-            str >> x >> y >> z >> q0 >> q1 >> q2 >> q3;
-            Base::Vector3d pos(x, y, z);
-            Base::Rotation rot(q0, q1, q2, q3);
-            it.setPosition(pos);
-            it.setRotation(rot);
-        }
-    }
+    );
     setValues(values);
 }
 

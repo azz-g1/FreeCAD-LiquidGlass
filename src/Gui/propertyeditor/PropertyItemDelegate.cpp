@@ -31,6 +31,7 @@
 #include <QKeyEvent>
 
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 
 #include "PropertyItemDelegate.h"
 #include "MDIView.h"
@@ -67,7 +68,7 @@ void PropertyItemDelegate::paint(
     const QStyleOptionViewItem& opt,
     const QModelIndex& index
 ) const
-{
+try {
     QStyleOptionViewItem option = opt;
 
     const auto editor = qobject_cast<const PropertyEditor*>(parent());
@@ -210,6 +211,9 @@ void PropertyItemDelegate::paint(
     painter->drawLine(option.rect.x(), option.rect.bottom(), option.rect.right(), option.rect.bottom());
     painter->setPen(savedPen);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 bool PropertyItemDelegate::editorEvent(
     QEvent* event,
@@ -236,7 +240,7 @@ bool PropertyItemDelegate::editorEvent(
 }
 
 bool PropertyItemDelegate::eventFilter(QObject* o, QEvent* ev)
-{
+try {
     if (ev->type() == QEvent::KeyPress) {
         auto* checkBox = qobject_cast<QCheckBox*>(o);
         if (checkBox) {
@@ -288,13 +292,17 @@ bool PropertyItemDelegate::eventFilter(QObject* o, QEvent* ev)
     // Closing an editor can delete it while this event is being filtered.
     return filtered || !guardedObject;
 }
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
+}
 
 QWidget* PropertyItemDelegate::createEditor(
     QWidget* parent,
     const QStyleOptionViewItem& /*option*/,
     const QModelIndex& index
 ) const
-{
+try {
     if (!index.isValid()) {
         return nullptr;
     }
@@ -350,6 +358,10 @@ QWidget* PropertyItemDelegate::createEditor(
     }
     return editor;
 }
+catch (...) {
+    Base::reportUnhandledException();
+    return nullptr;
+}
 
 void PropertyItemDelegate::valueChanged()
 {
@@ -365,7 +377,7 @@ void PropertyItemDelegate::valueChanged()
 }
 
 void PropertyItemDelegate::setEditorData(QWidget* editor, const QModelIndex& index) const
-{
+try {
     if (!index.isValid()) {
         return;
     }
@@ -382,13 +394,16 @@ void PropertyItemDelegate::setEditorData(QWidget* editor, const QModelIndex& ind
         childItem->setEditorData(editor, data);
     }
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void PropertyItemDelegate::setModelData(
     QWidget* editor,
     QAbstractItemModel* model,
     const QModelIndex& index
 ) const
-{
+try {
     if (!index.isValid() || userEditor) {
         return;
     }
@@ -408,6 +423,9 @@ void PropertyItemDelegate::setModelData(
         return;
     }
     model->setData(index, data, Qt::EditRole);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 #include "moc_PropertyItemDelegate.cpp"

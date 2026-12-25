@@ -26,6 +26,7 @@
 #include <fastsignals/signal.h>
 
 #include <Base/Console.h>
+#include <Base/UnhandledException.h>
 #include <Gui/Application.h>
 #include <Gui/Command.h>
 #include <Gui/DockWindowManager.h>
@@ -182,13 +183,16 @@ void DlgMaterialImp::slotChangedObject(const Gui::ViewProvider& obj, const App::
  * Destroys the dock window this object is embedded into without destroying itself.
  */
 void DlgMaterialImp::reject()
-{
+try {
     if (d->floating) {
         // closes the dock window
         Gui::DockWindowManager* pDockMgr = Gui::DockWindowManager::instance();
         pDockMgr->removeDockWindow(this);
     }
     QDialog::reject();
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void DlgMaterialImp::setMaterial(const std::vector<App::DocumentObject*>& objects)

@@ -25,6 +25,7 @@
 #include <Base/Console.h>
 #include <Base/Exception.h>
 #include <Base/FileInfo.h>
+#include <Base/PyExtensionModule.h>
 #include <Base/PyObjectBase.h>
 
 #include "SketchObjectSF.h"
@@ -32,11 +33,11 @@
 
 namespace Sketcher
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("Sketcher")
+        : Base::PyExtensionModule<Module>("Sketcher")
     {
         add_varargs_method("open", &Module::open);
         add_varargs_method("insert", &Module::insert);

@@ -41,6 +41,8 @@
 #include <App/Application.h>
 #include <App/Document.h>
 
+#include <Base/UnhandledException.h>
+
 #include "GraphvizView.h"
 #include "GraphicsViewZoom.h"
 #include "FileDialog.h"
@@ -110,7 +112,7 @@ void GraphvizGraphicsView::mousePressEvent(QMouseEvent* e)
 }
 
 void GraphvizGraphicsView::mouseMoveEvent(QMouseEvent* e)
-{
+try {
     if (!e) {
         return;
     }
@@ -133,6 +135,9 @@ void GraphvizGraphicsView::mouseMoveEvent(QMouseEvent* e)
     QGraphicsView::mouseMoveEvent(e);
 
     return;
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void GraphvizGraphicsView::mouseReleaseEvent(QMouseEvent* e)

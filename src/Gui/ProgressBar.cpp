@@ -34,6 +34,8 @@
 #include <atomic>
 #include <utility>
 
+#include <Base/UnhandledException.h>
+
 #include "ProgressBar.h"
 #include "MainWindow.h"
 #include "ProgressDialog.h"
@@ -650,7 +652,7 @@ void ProgressBar::setupTaskBarProgress()
 #endif
 
 bool ProgressBar::eventFilter(QObject* o, QEvent* e)
-{
+try {
     if (sequencer->isRunning() && e) {
         QThread* currentThread = QThread::currentThread();
         QThread* thr = this->thread();  // this is the main thread
@@ -738,6 +740,10 @@ bool ProgressBar::eventFilter(QObject* o, QEvent* e)
     }
 
     return QProgressBar::eventFilter(o, e);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }
 
 

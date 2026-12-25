@@ -26,6 +26,7 @@
 #include <Base/Console.h>
 #include <Base/FileInfo.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 #include <Base/PyObjectBase.h>
 #include <Mod/Mesh/App/Core/MeshKernel.h>
 #include <Mod/Mesh/App/MeshPy.h>
@@ -42,11 +43,11 @@ using namespace MeshCore;
 
 namespace JtReaderNS
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("JtReader")
+        : Base::PyExtensionModule<Module>("JtReader")
     {
         add_varargs_method(
             "read",

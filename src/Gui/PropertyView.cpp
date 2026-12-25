@@ -32,6 +32,7 @@
 #include <Base/Console.h>
 #include <Base/Parameter.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 
 #include "PropertyView.h"
 #include "SegmentedControl.h"
@@ -202,7 +203,7 @@ void PropertyView::setShowAll(bool enable)
 }
 
 void PropertyView::hideEvent(QHideEvent* ev)
-{
+try {
     this->timer->stop();
     this->detachSelection();
     // clear the properties before hiding.
@@ -211,12 +212,18 @@ void PropertyView::hideEvent(QHideEvent* ev)
     clearPropertyItemSelection();
     QWidget::hideEvent(ev);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void PropertyView::showEvent(QShowEvent* ev)
-{
+try {
     this->attachSelection();
     this->timer->start(ViewParams::instance()->getPropertyViewTimer());
     QWidget::showEvent(ev);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void PropertyView::clearPropertyItemSelection()

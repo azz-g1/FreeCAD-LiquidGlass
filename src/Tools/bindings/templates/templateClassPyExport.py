@@ -369,6 +369,7 @@ public:
 #include <Base/Interpreter.h>
 -
 #include <Base/PyObjectBase.h>
+#include <Base/PySlot.h>
 #include <Base/Console.h>
 #include <Base/Exception.h>
 #include <CXX/Objects.hxx>
@@ -402,7 +403,7 @@ PyTypeObject @self.export.Name@::Type = {
     .tp_itemsize = 0,
     /* methods */
     .tp_dealloc = PyDestructor,
-    .tp_repr = __repr,
+    .tp_repr = Base::pySlot<&__repr>,
 + if (self.export.NumberProtocol):
     .tp_as_number = @self.export.Namespace@::@self.export.Name@::Number,
 -
@@ -411,27 +412,27 @@ PyTypeObject @self.export.Name@::Type = {
     .tp_as_mapping = @self.export.Namespace@::@self.export.Name@::Mapping,
 -
 + if (self.export.Hash):
-    .tp_hash = @self.export.Namespace@::@self.export.Name@::hash,
+    .tp_hash = Base::pySlot<&@self.export.Namespace@::@self.export.Name@::hash>,
 -
-    .tp_getattro = __getattro,
-    .tp_setattro = __setattro,
+    .tp_getattro = Base::pySlot<&__getattro>,
+    .tp_setattro = Base::pySlot<&__setattro>,
     /* --- Flags to define presence of optional/expanded features */
     .tp_flags = Py_TPFLAGS_BASETYPE|Py_TPFLAGS_DEFAULT,
     .tp_doc = "@escapeString(self.export.Documentation.UserDocu, indent=4)@",
 + if (self.export.RichCompare):
-    .tp_richcompare = @self.export.Namespace@::@self.export.Name@::richCompare,
+    .tp_richcompare = Base::pySlot<&@self.export.Namespace@::@self.export.Name@::richCompare>,
 -
     .tp_methods = @self.export.Namespace@::@self.export.Name@::Methods,
     .tp_getset = @self.export.Namespace@::@self.export.Name@::GetterSetter,
     .tp_base = &@self.export.FatherNamespace@::@self.export.Father@::Type,
 + if (self.export.DescriptorGetter):
-    .tp_descr_get = @self.export.Namespace@::@self.export.Name@::descriptorGetter,
+    .tp_descr_get = Base::pySlot<&@self.export.Namespace@::@self.export.Name@::descriptorGetter>,
 -
 + if (self.export.DescriptorSetter):
-    .tp_descr_set = @self.export.Namespace@::@self.export.Name@::descriptorSetter,
+    .tp_descr_set = Base::pySlot<&@self.export.Namespace@::@self.export.Name@::descriptorSetter>,
 -
-    .tp_init = __PyInit,
-    .tp_new = @self.export.Namespace@::@self.export.Name@::PyMake
+    .tp_init = Base::pySlot<&__PyInit>,
+    .tp_new = Base::pySlot<&@self.export.Namespace@::@self.export.Name@::PyMake>
 };
 #if defined(__GNUC__)
 #pragma GCC diagnostic pop
@@ -481,25 +482,25 @@ PyMethodDef @self.export.Name@::Methods[] = {
 
 + if (self.export.NumberProtocol):
 PyNumberMethods @self.export.Name@::Number[] = { {
-    number_add_handler,
-    number_subtract_handler,
-    number_multiply_handler,
-    number_remainder_handler,
-    number_divmod_handler,
-    number_power_handler,
-    number_negative_handler,
-    number_positive_handler,
-    number_absolute_handler,
-    number_nonzero_handler,
-    number_invert_handler,
-    number_lshift_handler,
-    number_rshift_handler,
-    number_and_handler,
-    number_xor_handler,
-    number_or_handler,
-    number_int_handler,
+    Base::pySlot<&number_add_handler>,
+    Base::pySlot<&number_subtract_handler>,
+    Base::pySlot<&number_multiply_handler>,
+    Base::pySlot<&number_remainder_handler>,
+    Base::pySlot<&number_divmod_handler>,
+    Base::pySlot<&number_power_handler>,
+    Base::pySlot<&number_negative_handler>,
+    Base::pySlot<&number_positive_handler>,
+    Base::pySlot<&number_absolute_handler>,
+    Base::pySlot<&number_nonzero_handler>,
+    Base::pySlot<&number_invert_handler>,
+    Base::pySlot<&number_lshift_handler>,
+    Base::pySlot<&number_rshift_handler>,
+    Base::pySlot<&number_and_handler>,
+    Base::pySlot<&number_xor_handler>,
+    Base::pySlot<&number_or_handler>,
+    Base::pySlot<&number_int_handler>,
     nullptr,
-    number_float_handler,
+    Base::pySlot<&number_float_handler>,
     nullptr,    /*nb_inplace_add*/
     nullptr,    /*nb_inplace_subtract*/
     nullptr,    /*nb_inplace_multiply*/
@@ -511,7 +512,7 @@ PyNumberMethods @self.export.Name@::Number[] = { {
     nullptr,    /*nb_inplace_xor*/
     nullptr,    /*nb_inplace_or*/
     nullptr,    /*nb_floor_divide*/
-    number_divide_handler,    /*nb_true_divide*/
+    Base::pySlot<&number_divide_handler>,    /*nb_true_divide*/
     nullptr,    /*nb_inplace_floor_divide*/
     nullptr,    /*nb_inplace_true_divide*/
     nullptr     /*nb_index*/
@@ -523,44 +524,44 @@ PyNumberMethods @self.export.Name@::Number[] = { {
 + if (self.export.Sequence):
 PySequenceMethods @self.export.Name@::Sequence[] = { {
 + if (self.export.Sequence.sq_length):
-    sequence_length,
+    Base::pySlot<&sequence_length>,
 = else:
     nullptr,
 -
 + if (self.export.Sequence.sq_concat):
-    sequence_concat,
+    Base::pySlot<&sequence_concat>,
 = else:
     nullptr,
 -
 + if (self.export.Sequence.sq_repeat):
-    sequence_repeat,
+    Base::pySlot<&sequence_repeat>,
 = else:
     nullptr,
 -
 + if (self.export.Sequence.sq_item):
-    sequence_item,
+    Base::pySlot<&sequence_item>,
 = else:
     nullptr,
 -
     nullptr,
 + if (self.export.Sequence.sq_ass_item):
-    sequence_ass_item,
+    Base::pySlot<&sequence_ass_item>,
 = else:
     nullptr,
 -
     nullptr,
 + if (self.export.Sequence.sq_contains):
-    sequence_contains,
+    Base::pySlot<&sequence_contains>,
 = else:
     nullptr,
 -
 + if (self.export.Sequence.sq_inplace_concat):
-    sequence_inplace_concat,
+    Base::pySlot<&sequence_inplace_concat>,
 = else:
     nullptr,
 -
 + if (self.export.Sequence.sq_inplace_repeat):
-    sequence_inplace_repeat,
+    Base::pySlot<&sequence_inplace_repeat>,
 = else:
     nullptr
 -
@@ -568,17 +569,17 @@ PySequenceMethods @self.export.Name@::Sequence[] = { {
 
 PyMappingMethods @self.export.Name@::Mapping[] = { {
 + if (self.export.Sequence.sq_length):
-    sequence_length,
+    Base::pySlot<&sequence_length>,
 = else:
     nullptr,
 -
 + if (self.export.Sequence.mp_subscript):
-    mapping_subscript,
+    Base::pySlot<&mapping_subscript>,
 = else:
     nullptr,
 -
 + if (self.export.Sequence.mp_ass_subscript):
-    mapping_ass_subscript,
+    Base::pySlot<&mapping_ass_subscript>,
 = else:
     nullptr,
 -

@@ -29,6 +29,7 @@
 #include <limits>
 
 
+#include <Base/CountedRead.h>
 #include <Base/Matrix.h>
 #include <Base/Stream.h>
 #include <Base/Writer.h>
@@ -230,14 +231,17 @@ void PointKernel::RestoreDocFile(Base::Reader& reader)
     Base::InputStream str(reader);
     uint32_t uCt = 0;
     str >> uCt;
-    _Points.resize(uCt);
-    for (unsigned long i = 0; i < uCt; i++) {
-        float x {};
-        float y {};
-        float z {};
-        str >> x >> y >> z;
-        _Points[i].Set(x, y, z);
-    }
+    _Points = Base::readCounted<std::vector<value_type>>(
+        str,
+        uCt,
+        [](Base::InputStream& in, value_type& point) {
+            float x {};
+            float y {};
+            float z {};
+            in >> x >> y >> z;
+            point.Set(x, y, z);
+        }
+    );
 }
 
 void PointKernel::save(const char* file) const

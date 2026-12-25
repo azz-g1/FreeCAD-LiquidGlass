@@ -90,6 +90,10 @@ int BlendPointPy::PyInit(PyObject* args, PyObject*)
         try {
             gp_Pnt Pt;
             TopoDS_Shape shape = static_cast<Part::TopoShapePy*>(pcObj)->getTopoShapePtr()->getShape();
+            if (shape.IsNull()) {
+                PyErr_SetString(PyExc_ValueError, "Edge is null");
+                return -1;
+            }
             const TopoDS_Edge& e = TopoDS::Edge(shape);
             BRepAdaptor_Curve adapt(e);
             if (param < adapt.FirstParameter() || param > adapt.LastParameter()) {

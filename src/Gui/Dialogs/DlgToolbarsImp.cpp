@@ -29,6 +29,8 @@
 #include <QToolBar>
 #include <QToolButton>
 
+#include <Base/UnhandledException.h>
+
 #include "Dialogs/DlgToolbarsImp.h"
 #include "Dialogs/DlgKeyboardImp.h"
 #include "ui_DlgToolbars.h"
@@ -162,12 +164,15 @@ void DlgCustomToolbars::moveDownCustomCommand(const QString&, const QByteArray&)
 {}
 
 void DlgCustomToolbars::hideEvent(QHideEvent* event)
-{
+try {
     QVariant data = ui->workbenchBox->itemData(ui->workbenchBox->currentIndex(), Qt::UserRole);
     QString workbench = data.toString();
     exportCustomToolbars(workbench.toLatin1());
 
     CustomizeActionPage::hideEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void DlgCustomToolbars::onActivateCategoryBox()
@@ -570,7 +575,7 @@ void DlgCustomToolbars::onModifyMacroAction(const QByteArray& macro)
 }
 
 void DlgCustomToolbars::changeEvent(QEvent* e)
-{
+try {
     if (e->type() == QEvent::LanguageChange) {
         ui->retranslateUi(this);
         int count = ui->categoryBox->count();
@@ -591,6 +596,9 @@ void DlgCustomToolbars::changeEvent(QEvent* e)
     }
 
     QWidget::changeEvent(e);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 // -------------------------------------------------------------
@@ -860,8 +868,11 @@ void DlgCustomToolbarsImp::showEvent(QShowEvent* event)
 }
 
 void DlgCustomToolbarsImp::changeEvent(QEvent* e)
-{
+try {
     DlgCustomToolbars::changeEvent(e);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 
@@ -884,11 +895,14 @@ DlgCustomToolBoxbarsImp::DlgCustomToolBoxbarsImp(QWidget* parent)
 DlgCustomToolBoxbarsImp::~DlgCustomToolBoxbarsImp() = default;
 
 void DlgCustomToolBoxbarsImp::changeEvent(QEvent* e)
-{
+try {
     if (e->type() == QEvent::LanguageChange) {
         setWindowTitle(tr("Toolbox Bars"));
     }
     DlgCustomToolbars::changeEvent(e);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 #include "moc_DlgToolbarsImp.cpp"

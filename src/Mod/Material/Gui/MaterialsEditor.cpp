@@ -36,6 +36,7 @@
 #include <App/License.h>
 #include <Base/Interpreter.h>
 #include <Base/Quantity.h>
+#include <Base/UnhandledException.h>
 #include <Gui/Application.h>
 #include <Gui/Command.h>
 #include <Gui/InputField.h>
@@ -610,9 +611,12 @@ void MaterialsEditor::oldFormatError()
 }
 
 void MaterialsEditor::reject()
-{
+try {
     saveWindow();
     QDialog::reject();
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void MaterialsEditor::saveWindow()

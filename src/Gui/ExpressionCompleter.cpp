@@ -42,6 +42,7 @@
 #include <Gui/Application.h>
 #include <Gui/MainWindow.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include <CXX/Extensions.hxx>
 
 #include "ExpressionCompleter.h"
@@ -1516,13 +1517,16 @@ void ExpressionLineEdit::slotCompleteTextSelected(const QString& completionPrefi
 
 
 void ExpressionLineEdit::keyPressEvent(QKeyEvent* e)
-{
+try {
     Base::FlagToggler<bool> flag(block, true);
     QLineEdit::keyPressEvent(e);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void ExpressionLineEdit::contextMenuEvent(QContextMenuEvent* event)
-{
+try {
     QMenu* menu = createStandardContextMenu();
 
     if (completer) {
@@ -1535,6 +1539,9 @@ void ExpressionLineEdit::contextMenuEvent(QContextMenuEvent* event)
     menu->setAttribute(Qt::WA_DeleteOnClose);
 
     menu->popup(event->globalPos());
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 
@@ -1655,7 +1662,7 @@ void ExpressionTextEdit::slotCompleteTextSelected(const QString& completionPrefi
 }
 
 void ExpressionTextEdit::keyPressEvent(QKeyEvent* e)
-{
+try {
     Base::FlagToggler<bool> flag(block, true);
 
     // Shift+Enter - insert a new line
@@ -1707,9 +1714,12 @@ void ExpressionTextEdit::keyPressEvent(QKeyEvent* e)
 
     QPlainTextEdit::keyPressEvent(e);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void ExpressionTextEdit::contextMenuEvent(QContextMenuEvent* event)
-{
+try {
     QMenu* menu = createStandardContextMenu();
     menu->addSeparator();
     QAction* match = menu->addAction(tr("Exact Match"));
@@ -1731,6 +1741,9 @@ void ExpressionTextEdit::contextMenuEvent(QContextMenuEvent* event)
     }
 
     delete menu;
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void ExpressionTextEdit::adjustCompleterToCursor()

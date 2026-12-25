@@ -35,6 +35,7 @@
 # include <QTransform>
 
 #include <Base/Console.h>
+#include <Base/UnhandledException.h>
 #include <Mod/TechDraw/App/DrawUtil.h>
 #include <Mod/TechDraw/App/Preferences.h>
 
@@ -88,7 +89,7 @@ QGTracker::QGTracker(QGSPage* inScene, TrackerMode m):
 
 
 void QGTracker::mousePressEvent(QGraphicsSceneMouseEvent *event)
-{
+try {
     QPointF myScenePos = event->scenePos();
     if (!m_sleep) {
         double someLimit = Rez::guiX(1.0);
@@ -109,6 +110,9 @@ void QGTracker::mousePressEvent(QGraphicsSceneMouseEvent *event)
     m_lastClick = myScenePos;
     QGIPrimPath::mousePressEvent(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGTracker::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
 {
@@ -119,16 +123,19 @@ void QGTracker::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
 //TODO: fix this to handle click-release-doubleclick-release nonsense.
 //      can generate two add points
 void QGTracker::mouseDoubleClickEvent(QGraphicsSceneMouseEvent * event)
-{
+try {
     if (!m_sleep) {
         onDoubleClick(event->scenePos());
     }
     m_lastClick = event->scenePos();
     QGIPrimPath::mouseDoubleClickEvent(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGTracker::hoverMoveEvent(QGraphicsSceneHoverEvent* event)
-{
+try {
     if (!m_sleep) {
         QPointF scenePos(event->scenePos());
         if (event->modifiers() & Qt::ControlModifier) {
@@ -138,13 +145,19 @@ void QGTracker::hoverMoveEvent(QGraphicsSceneHoverEvent* event)
     }
     QGIPrimPath::hoverMoveEvent(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGTracker::keyPressEvent(QKeyEvent * event)
-{
+try {
     if (event->key() == Qt::Key_Escape) {
         terminateDrawing();
     }
     QGIPrimPath::keyPressEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 

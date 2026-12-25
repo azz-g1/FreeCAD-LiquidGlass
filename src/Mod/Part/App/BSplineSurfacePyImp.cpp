@@ -1716,6 +1716,10 @@ PyObject* BSplineSurfacePy::buildFromNSections(PyObject* args)
         fillOp.ComputeSurface();
 
         Handle(Geom_BSplineSurface) aSurf = fillOp.BSplineSurface();
+        if (aSurf.IsNull()) {
+            PyErr_SetString(PartExceptionOCCError, "Cannot build a surface from the given curves");
+            return nullptr;
+        }
         this->getGeomBSplineSurfacePtr()->setHandle(aSurf);
         Py_Return;
     }

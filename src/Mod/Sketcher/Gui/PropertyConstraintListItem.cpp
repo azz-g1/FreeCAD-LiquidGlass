@@ -25,6 +25,7 @@
 
 
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include <Mod/Sketcher/App/PropertyConstraintList.h>
 
 #include "PropertyConstraintListItem.h"
@@ -313,7 +314,7 @@ QVariant PropertyConstraintListItem::value(const App::Property* prop) const
 }
 
 bool PropertyConstraintListItem::event(QEvent* ev)
-{
+try {
     if (ev->type() == QEvent::DynamicPropertyChange) {
         if (!blockEvent) {
             QDynamicPropertyChangeEvent* ce = static_cast<QDynamicPropertyChangeEvent*>(ev);
@@ -362,6 +363,10 @@ bool PropertyConstraintListItem::event(QEvent* ev)
 
     return PropertyItem::event(ev);
 }
+catch (...) {
+    Base::reportUnhandledException();
+    return true;
+}
 
 void PropertyConstraintListItem::setValue(const QVariant& value)
 {
@@ -383,9 +388,12 @@ QWidget* PropertyConstraintListItem::createEditor(
 }
 
 void PropertyConstraintListItem::setEditorData(QWidget* editor, const QVariant& data) const
-{
+try {
     QLineEdit* le = qobject_cast<QLineEdit*>(editor);
     le->setText(toString(data));
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 QVariant PropertyConstraintListItem::editorData(QWidget* editor) const

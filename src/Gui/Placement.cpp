@@ -35,6 +35,7 @@
 #include <Base/Console.h>
 #include <Base/PlacementPy.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include <Gui/Application.h>
 #include <Gui/Command.h>
 #include <Gui/DockWindowManager.h>
@@ -825,7 +826,7 @@ void Placement::keyPressEvent(QKeyEvent* ke)
 }
 
 void Placement::reject()
-{
+try {
     Base::Placement plm;
     handler.applyPlacement(plm, true);
 
@@ -841,6 +842,9 @@ void Placement::reject()
     // https://forum.freecad.org/viewtopic.php?f=3&t=44341#p378659
     QSignalBlocker block(signalMapper);
     QDialog::reject();
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void Placement::accept()

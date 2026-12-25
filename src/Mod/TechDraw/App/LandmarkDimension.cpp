@@ -164,6 +164,9 @@ DrawViewDimension::RefType LandmarkDimension::getRefType() const
 DrawViewPart* LandmarkDimension::getViewPart() const
 {
     std::vector<App::DocumentObject*> refs2d = References2D.getValues();
+    if (refs2d.empty()) {
+        return nullptr;
+    }
     App::DocumentObject* obj = refs2d.front();
     DrawViewPart* dvp = freecad_cast<DrawViewPart*>(obj);
     return dvp;
@@ -174,6 +177,10 @@ void LandmarkDimension::onDocumentRestored()
     DrawViewPart* dvp = getViewPart();
 
     std::vector<DocumentObject*> features = References3D.getValues();
+    if (!dvp || features.empty()) {
+        DrawViewDimension::onDocumentRestored();
+        return;
+    }
     std::vector<Base::Vector3d> points;
     std::vector<std::string> tags;
     //add verts to dvp & vert tags to RD
@@ -194,6 +201,10 @@ void LandmarkDimension::onDocumentRestored()
 void LandmarkDimension::unsetupObject()
 {
     TechDraw::DrawViewPart* dvp = getViewPart();
+    if (!dvp) {
+        // the view was deleted before the dimension
+        return;
+    }
 
     std::vector<std::string> tags = ReferenceTags.getValues();
     for (auto& t: tags) {

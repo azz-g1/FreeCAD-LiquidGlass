@@ -8,6 +8,7 @@ add_executable(Base_tests_run
         Color.cpp
         Console.cpp
         CoordinateSystem.cpp
+        CountedRead.cpp
         CrashReporter_tests.cpp
         DualNumber.cpp
         DualQuaternion.cpp

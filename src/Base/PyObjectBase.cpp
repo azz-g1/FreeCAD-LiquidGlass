@@ -25,6 +25,7 @@
 #include <sstream>
 
 #include "PyObjectBase.h"
+#include "PySlot.h"
 #include "Console.h"
 #include "Interpreter.h"
 
@@ -182,15 +183,15 @@ PyTypeObject PyObjectBase::Type = {
     nullptr,                                                /*tp_getattr*/
     nullptr,                                                /*tp_setattr*/
     nullptr,                                                /*tp_compare*/
-    __repr,                                                 /*tp_repr*/
+    Base::pySlot<&PyObjectBase::__repr>,                    /*tp_repr*/
     nullptr,                                                /*tp_as_number*/
     nullptr,                                                /*tp_as_sequence*/
     nullptr,                                                /*tp_as_mapping*/
     nullptr,                                                /*tp_hash*/
     nullptr,                                                /*tp_call */
     nullptr,                                                /*tp_str  */
-    __getattro,                                             /*tp_getattro*/
-    __setattro,                                             /*tp_setattro*/
+    Base::pySlot<&PyObjectBase::__getattro>,                /*tp_getattro*/
+    Base::pySlot<&PyObjectBase::__setattro>,                /*tp_setattro*/
     /* --- Functions to access object as input/output buffer ---------*/
     nullptr,                                                /* tp_as_buffer */
     /* --- Flags to define presence of optional/expanded features */
@@ -291,6 +292,9 @@ PyObject* PyObjectBase::__getattro(PyObject * obj, PyObject *attro)
 {
     const char *attr{};
     attr = PyUnicode_AsUTF8(attro);
+    if (!attr) {
+        return nullptr;
+    }
 
     // For the __class__ attribute get it directly as with
     // ExtensionContainerPy::getCustomAttributes we may get
@@ -357,6 +361,9 @@ int PyObjectBase::__setattro(PyObject *obj, PyObject *attro, PyObject *value)
 {
     const char *attr{};
     attr = PyUnicode_AsUTF8(attro);
+    if (!attr) {
+        return -1;
+    }
 
     //Hint: In general we don't allow one to delete attributes (i.e. value=0). However, if we want to allow
     //we must check then in _setattr() of all subclasses whether value is 0.

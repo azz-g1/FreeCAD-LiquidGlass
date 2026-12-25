@@ -29,6 +29,7 @@
 
 #include <App/Document.h>
 #include <Base/Console.h>
+#include <Base/UnhandledException.h>
 #include <Gui/Selection/Selection.h>
 #include <Mod/TechDraw/App/DrawProjGroup.h>
 #include <Mod/TechDraw/App/DrawProjGroupItem.h>
@@ -105,7 +106,7 @@ bool QGIProjGroup::sceneEventFilter(QGraphicsItem* watched, QEvent *event)
     return false;
 }
 QVariant QGIProjGroup::itemChange(GraphicsItemChange change, const QVariant &value)
-{
+try {
     if(change == ItemChildAddedChange && scene()) {
          QGraphicsItem*childItem = value.value<QGraphicsItem*>();
          QGIView* gView = dynamic_cast<QGIView *>(childItem);
@@ -142,9 +143,13 @@ QVariant QGIProjGroup::itemChange(GraphicsItemChange change, const QVariant &val
     }
     return QGIViewCollection::itemChange(change, value);
 }
+catch (...) {
+    Base::reportUnhandledException();
+    return value;
+}
 
 void QGIProjGroup::mousePressEvent(QGraphicsSceneMouseEvent * event)
-{
+try {
     // save the new mousePos, but don't do anything else.
     QGIView *qAnchor = getAnchorQItem();
     if(qAnchor) {
@@ -154,9 +159,12 @@ void QGIProjGroup::mousePressEvent(QGraphicsSceneMouseEvent * event)
         }
     }
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGIProjGroup::mouseMoveEvent(QGraphicsSceneMouseEvent * event)
-{
+try {
     QGIView *qAnchor = getAnchorQItem();
     if(scene() && qAnchor && (qAnchor == scene()->mouseGrabberItem() || autoDistributeEnabled())) {
         if((mousePos - event->screenPos()).manhattanLength() > 5) {    //if the mouse has moved more than 5, process the mouse event
@@ -164,15 +172,21 @@ void QGIProjGroup::mouseMoveEvent(QGraphicsSceneMouseEvent * event)
         }
     }
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGIProjGroup::mouseReleaseEvent(QGraphicsSceneMouseEvent * event)
-{
+try {
     mouseReleaseEvent(getAnchorQItem(), event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 
 void QGIProjGroup::mouseReleaseEvent(QGIView* originator, QGraphicsSceneMouseEvent* event)
-{
+try {
     if(scene()) {
         // this assumes we are dragging?
         if((mousePos - event->screenPos()).manhattanLength() < 5) {
@@ -185,6 +199,9 @@ void QGIProjGroup::mouseReleaseEvent(QGIView* originator, QGraphicsSceneMouseEve
         }
     }
     QGIViewCollection::mouseReleaseEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 QGIView * QGIProjGroup::getAnchorQItem() const

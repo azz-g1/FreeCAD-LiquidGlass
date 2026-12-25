@@ -25,6 +25,7 @@
 
 #include <Base/Console.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 #include <Base/PyObjectBase.h>
 #include <Gui/Application.h>
 #include <Gui/Language/Translator.h>
@@ -45,11 +46,11 @@ void loadReverseEngineeringResource()
 
 namespace ReverseEngineeringGui
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("ReverseEngineeringGui")
+        : Base::PyExtensionModule<Module>("ReverseEngineeringGui")
     {
         initialize("This module is the ReverseEngineeringGui module.");  // register with Python
     }

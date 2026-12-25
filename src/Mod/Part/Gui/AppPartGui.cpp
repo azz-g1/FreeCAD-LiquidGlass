@@ -25,6 +25,7 @@
 
 #include <Base/Console.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 #include <Base/PyObjectBase.h>
 #include <Base/ServiceProvider.h>
 
@@ -99,11 +100,11 @@ void loadPartResource()
 
 namespace PartGui
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("PartGui")
+        : Base::PyExtensionModule<Module>("PartGui")
     {
         initialize("This module is the PartGui module.");  // register with Python
     }

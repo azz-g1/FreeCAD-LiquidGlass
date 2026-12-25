@@ -41,6 +41,7 @@
 #include <Base/Exception.h>
 #include <Base/NumericFormatting.h>
 #include <Base/NumericInput.h>
+#include <Base/UnhandledException.h>
 #include <Base/UnitsApi.h>
 #include <Base/UnitsSchema.h>
 
@@ -276,7 +277,7 @@ void QuantitySpinBox::resizeEvent(QResizeEvent* event)
 }
 
 void Gui::QuantitySpinBox::keyPressEvent(QKeyEvent* event)
-{
+try {
     Q_D(QuantitySpinBox);
 
     const auto isEnter = event->key() == Qt::Key_Enter || event->key() == Qt::Key_Return;
@@ -320,6 +321,9 @@ void Gui::QuantitySpinBox::keyPressEvent(QKeyEvent* event)
     if (!handleKeyEvent(event->text())) {
         QAbstractSpinBox::keyPressEvent(event);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void Gui::QuantitySpinBox::paintEvent(QPaintEvent*)
@@ -894,7 +898,7 @@ QAbstractSpinBox::StepEnabled QuantitySpinBox::stepEnabled() const
 }
 
 void QuantitySpinBox::stepBy(int steps)
-{
+try {
     Q_D(QuantitySpinBox);
 
     // A valid pending edit is the user's intended current value. Invalid and incomplete edits do
@@ -925,6 +929,9 @@ void QuantitySpinBox::stepBy(int steps)
     commitQuantity(quant, TextPolicy::ReformatEditor, true);
     update();
     selectNumber();
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 QSize QuantitySpinBox::sizeForText(const QString& txt) const
@@ -999,7 +1006,7 @@ int QuantitySpinBox::getMaxStrLength(int digits) const
 }
 
 void QuantitySpinBox::showEvent(QShowEvent* event)
-{
+try {
     Q_D(QuantitySpinBox);
 
     QAbstractSpinBox::showEvent(event);
@@ -1010,17 +1017,26 @@ void QuantitySpinBox::showEvent(QShowEvent* event)
         selectNumber();
     }
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QuantitySpinBox::hideEvent(QHideEvent* event)
-{
+try {
     handlePendingEmit();
     QAbstractSpinBox::hideEvent(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QuantitySpinBox::closeEvent(QCloseEvent* event)
-{
+try {
     handlePendingEmit();
     QAbstractSpinBox::closeEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 bool QuantitySpinBox::event(QEvent* event)
@@ -1029,7 +1045,7 @@ bool QuantitySpinBox::event(QEvent* event)
 }
 
 void QuantitySpinBox::focusInEvent(QFocusEvent* event)
-{
+try {
     bool hasSel = lineEdit()->hasSelectedText();
     QAbstractSpinBox::focusInEvent(event);
 
@@ -1052,9 +1068,12 @@ void QuantitySpinBox::focusInEvent(QFocusEvent* event)
         }
     }
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QuantitySpinBox::focusOutEvent(QFocusEvent* event)
-{
+try {
     Q_D(const QuantitySpinBox);
 
     validateInput();
@@ -1066,9 +1085,12 @@ void QuantitySpinBox::focusOutEvent(QFocusEvent* event)
     QToolTip::hideText();
     QAbstractSpinBox::focusOutEvent(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QuantitySpinBox::changeEvent(QEvent* event)
-{
+try {
     Q_D(QuantitySpinBox);
     QAbstractSpinBox::changeEvent(event);
 
@@ -1076,6 +1098,9 @@ void QuantitySpinBox::changeEvent(QEvent* event)
         const QSignalBlocker blocker(lineEdit());
         updateText(d->quantity);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void QuantitySpinBox::clear()
@@ -1095,12 +1120,16 @@ void QuantitySpinBox::selectNumber()
 }
 
 QString QuantitySpinBox::textFromValue(const Base::Quantity& value) const
-{
+try {
     QString str = getUserString(value);
     if (qAbs(value.getValue()) >= 1000.0) {
         str.remove(locale().groupSeparator());
     }
     return str;
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return {};
 }
 
 Base::Quantity QuantitySpinBox::valueFromText(const QString& text) const

@@ -66,6 +66,7 @@
 #include "PointPy.h"
 #include "RectangularTrimmedSurfacePy.h"
 #include "OCCError.h"
+#include "ParameterRange.h"
 #include "TopoShape.h"
 #include "TopoShapeEdgePy.h"
 
@@ -873,6 +874,7 @@ PyObject* GeometryCurvePy::toBSpline(PyObject* args) const
             if (!PyArg_ParseTuple(args, "|dd", &u, &v)) {
                 return nullptr;
             }
+            checkParameterRange(u, v);
             GeomBSplineCurve* spline = getGeomCurvePtr()->toBSpline(u, v);
             return new BSplineCurvePy(spline);
         }
@@ -898,6 +900,7 @@ PyObject* GeometryCurvePy::toNurbs(PyObject* args) const
             if (!PyArg_ParseTuple(args, "|dd", &u, &v)) {
                 return nullptr;
             }
+            checkParameterRange(u, v);
             GeomBSplineCurve* spline = getGeomCurvePtr()->toNurbs(u, v);
             return new BSplineCurvePy(spline);
         }
@@ -923,6 +926,7 @@ PyObject* GeometryCurvePy::trim(PyObject* args) const
             if (!PyArg_ParseTuple(args, "|dd", &u, &v)) {
                 return nullptr;
             }
+            checkParameterRange(u, v);
             return Py::new_reference_to(makeTrimmedCurvePy(c, u, v));
         }
     }

@@ -24,6 +24,7 @@
 
 
 #include <Base/Console.h>
+#include <Base/UnhandledException.h>
 #include <Gui/MainWindow.h>
 #include <Gui/MetaTypes.h>
 
@@ -125,7 +126,7 @@ QVariant Array2DModel::headerData(int section, Qt::Orientation orientation, int 
 }
 
 bool Array2DModel::setData(const QModelIndex& index, const QVariant& value, int role)
-{
+try {
     Q_UNUSED(role);
 
     if (index.row() == _value->rows()) {
@@ -135,6 +136,10 @@ bool Array2DModel::setData(const QModelIndex& index, const QVariant& value, int 
 
     Q_EMIT dataChanged(index, index);
     return true;
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }
 
 Qt::ItemFlags Array2DModel::flags(const QModelIndex& index) const
@@ -266,7 +271,7 @@ QVariant Array3DDepthModel::headerData(int section, Qt::Orientation orientation,
 }
 
 bool Array3DDepthModel::setData(const QModelIndex& index, const QVariant& value, int role)
-{
+try {
     Q_UNUSED(role);
 
     if (index.row() == _value->depth()) {
@@ -277,6 +282,10 @@ bool Array3DDepthModel::setData(const QModelIndex& index, const QVariant& value,
 
     Q_EMIT dataChanged(index, index);
     return true;
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }
 
 Qt::ItemFlags Array3DDepthModel::flags(const QModelIndex& index) const

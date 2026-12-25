@@ -49,6 +49,8 @@
 #include <Mod/Sketcher/App/GeometryFacade.h>
 #include <Mod/Sketcher/App/SketchObject.h>
 
+#include <Base/UnhandledException.h>
+
 #include "TaskSketcherElements.h"
 #include "EditTextDialog.h"
 #include <Mod/Sketcher/App/ExternalGeometryFacade.h>
@@ -752,7 +754,7 @@ void ElementView::changeLayer(ElementItem* item, int layer)
 }
 
 void ElementView::contextMenuEvent(QContextMenuEvent* event)
-{
+try {
     QMenu menu;
     QList<QListWidgetItem*> items = selectedItems();
 
@@ -910,9 +912,12 @@ void ElementView::contextMenuEvent(QContextMenuEvent* event)
 
     menu.exec(event->globalPos());
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void ElementView::mousePressEvent(QMouseEvent* event)
-{
+try {
     // If the click is on an empty area (not on an item), it should
     // clear the global selection.
     if (!itemAt(event->pos())) {
@@ -922,6 +927,9 @@ void ElementView::mousePressEvent(QMouseEvent* event)
     // Always call the base class implementation to ensure normal behavior
     // like item clicks and the widget's own selection management continues to work.
     QListWidget::mousePressEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 CONTEXT_MEMBER_DEF("Sketcher_ConstrainCoincident", doPointCoincidence)
@@ -1019,7 +1027,7 @@ void ElementItemDelegate::paint(
     const QStyleOptionViewItem& option,
     const QModelIndex& index
 ) const
-{
+try {
     ElementItem* item = getElementItem(index);
 
     if (!item) {
@@ -1045,6 +1053,9 @@ void ElementItemDelegate::paint(
     drawSubControl(SubControl::EndSelect, painter, option, index);
     drawSubControl(SubControl::MidSelect, painter, option, index);
     drawSubControl(SubControl::Label, painter, option, index);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 QRect ElementItemDelegate::subControlRect(
@@ -1197,7 +1208,7 @@ void ElementItemDelegate::drawSubControl(
 
 bool ElementItemDelegate::editorEvent(QEvent* event, QAbstractItemModel* model,
                                       const QStyleOptionViewItem& option, const QModelIndex& index)
-{
+try {
     auto item = getElementItem(index);
 
     auto getSubElementType = [&](QPoint pos) {
@@ -1238,6 +1249,10 @@ bool ElementItemDelegate::editorEvent(QEvent* event, QAbstractItemModel* model,
     }
 
     return QStyledItemDelegate::editorEvent(event, model, option, index);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }
 
 ElementItem* ElementItemDelegate::getElementItem(const QModelIndex& index) const

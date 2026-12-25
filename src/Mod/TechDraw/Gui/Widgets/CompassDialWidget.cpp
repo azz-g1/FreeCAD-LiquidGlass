@@ -31,6 +31,7 @@
 #include <Mod/TechDraw/TechDrawGlobal.h>
 
 #include <Base/Console.h>
+#include <Base/UnhandledException.h>
 
 #include "CompassDialWidget.h"
 
@@ -68,11 +69,14 @@ QSize CompassDialWidget::minimumSizeHint() const
 }
 
 void CompassDialWidget::paintEvent(QPaintEvent* event)
-{
+try {
     Q_UNUSED(event);
     QPainter painter(this);
     drawWidget(painter);
     QWidget::paintEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void CompassDialWidget::drawWidget(QPainter& painter)

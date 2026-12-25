@@ -57,6 +57,7 @@
 
 #include <Base/Interpreter.h>
 #include <Base/TimeInfo.h>
+#include <Base/UnhandledException.h>
 #include <Gui/Application.h>
 #include <Gui/BitmapFactory.h>
 #include <Gui/Document.h>
@@ -289,7 +290,7 @@ ResultModel::~ResultModel()
 }
 
 QModelIndex ResultModel::index(int row, int column, const QModelIndex& parent) const
-{
+try {
     if (!root) {
         return {};
     }
@@ -298,6 +299,10 @@ QModelIndex ResultModel::index(int row, int column, const QModelIndex& parent) c
         return {};
     }
     return createIndex(row, column, parentNode->children.at(row));
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return {};
 }
 
 QModelIndex ResultModel::parent(const QModelIndex& child) const
@@ -319,12 +324,16 @@ QModelIndex ResultModel::parent(const QModelIndex& child) const
 }
 
 int ResultModel::rowCount(const QModelIndex& parent) const
-{
+try {
     ResultEntry* parentNode = nodeFromIndex(parent);
     if (!parentNode) {
         return 0;
     }
     return parentNode->children.size();
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return 0;
 }
 
 int ResultModel::columnCount(const QModelIndex& parent) const
@@ -334,7 +343,7 @@ int ResultModel::columnCount(const QModelIndex& parent) const
 }
 
 QVariant ResultModel::data(const QModelIndex& index, int role) const
-{
+try {
     if (role != Qt::DisplayRole) {
         return {};
     }
@@ -350,6 +359,10 @@ QVariant ResultModel::data(const QModelIndex& index, int role) const
         case 2:
             return QVariant(node->error);
     }
+    return {};
+}
+catch (...) {
+    Base::reportUnhandledException();
     return {};
 }
 

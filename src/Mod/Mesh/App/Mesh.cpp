@@ -685,11 +685,22 @@ void MeshObject::addMesh(const MeshCore::MeshKernel& kernel)
     _kernel.Merge(kernel);
 }
 
+namespace
+{
+void checkIndices(const std::vector<ElementIndex>& indices, std::size_t count)
+{
+    if (std::ranges::any_of(indices, [count](ElementIndex index) { return index >= count; })) {
+        throw Base::IndexError("Index out of range");
+    }
+}
+}  // namespace
+
 void MeshObject::deleteFacets(const std::vector<FacetIndex>& removeIndices)
 {
     if (removeIndices.empty()) {
         return;
     }
+    checkIndices(removeIndices, _kernel.CountFacets());
     _kernel.DeleteFacets(removeIndices);
     deletedFacets(removeIndices);
 }
@@ -699,6 +710,7 @@ void MeshObject::deletePoints(const std::vector<PointIndex>& removeIndices)
     if (removeIndices.empty()) {
         return;
     }
+    checkIndices(removeIndices, _kernel.CountPoints());
     _kernel.DeletePoints(removeIndices);
     this->_segments.clear();
 }
@@ -1489,6 +1501,7 @@ void MeshObject::collapseFacet(FacetIndex facet)
 
 void MeshObject::collapseFacets(const std::vector<FacetIndex>& facets)
 {
+    checkIndices(facets, _kernel.CountFacets());
     MeshCore::MeshTopoAlgorithm alg(_kernel);
     for (FacetIndex it : facets) {
         alg.CollapseFacet(it);
@@ -2065,13 +2078,7 @@ void MeshObject::addSegment(const Segment& s)
 
 void MeshObject::addSegment(const std::vector<FacetIndex>& inds)
 {
-    unsigned long maxIndex = _kernel.CountFacets();
-    for (FacetIndex it : inds) {
-        if (it >= maxIndex) {
-            throw Base::IndexError("Index out of range");
-        }
-    }
-
+    checkIndices(inds, _kernel.CountFacets());
     this->_segments.emplace_back(this, inds, true);
 }
 
@@ -2087,6 +2094,7 @@ Segment& MeshObject::getSegment(unsigned long index)
 
 MeshObject* MeshObject::meshFromSegment(const std::vector<FacetIndex>& indices) const
 {
+    checkIndices(indices, _kernel.CountFacets());
     MeshCore::MeshFacetArray facets;
     facets.reserve(indices.size());
     const MeshCore::MeshPointArray& kernel_p = _kernel.GetPoints();

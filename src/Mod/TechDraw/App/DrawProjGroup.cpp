@@ -1132,7 +1132,7 @@ void DrawProjGroup::rotate(const RotationMotion& motion)
 // in DrawViewPart be moved to DrawView?
 void DrawProjGroup::spin(const SpinDirection& spindirection)
 {
-    double angle;
+    double angle = 0.0;
     if (spindirection == SpinDirection::CW)
         angle = std::numbers::pi / 2.0;// Top -> Right -> Bottom -> Left -> Top
     if (spindirection == SpinDirection::CCW)

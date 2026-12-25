@@ -31,6 +31,7 @@
 #include <Base/Console.h>
 #include <Base/Converter.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include <Gui/Application.h>
 #include <Gui/CommandT.h>
 #include <Gui/Document.h>
@@ -706,7 +707,7 @@ TaskHelixParameters::~TaskHelixParameters()
 }
 
 void TaskHelixParameters::changeEvent(QEvent* e)
-{
+try {
     TaskBox::changeEvent(e);
     if (e->type() == QEvent::LanguageChange) {
         // save current indexes
@@ -726,6 +727,9 @@ void TaskHelixParameters::changeEvent(QEvent* e)
         }
         ui->inputMode->setCurrentIndex(mode);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void TaskHelixParameters::getReferenceAxis(App::DocumentObject*& obj, std::vector<std::string>& sub) const

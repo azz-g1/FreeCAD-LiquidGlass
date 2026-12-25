@@ -261,6 +261,14 @@ RecomputeResult processRecomputeRequest(RecomputeRequest& request)
 {
     RecomputeResult result;
 
+    // An exception that leaves the worker thread would end the application
+    const auto setFailed = [&result](Base::Exception exception) {
+        reportRecomputeException(exception);
+        result.exception = std::make_unique<Base::Exception>(std::move(exception));
+        result.failure = RecomputeFailure::Exception;
+        result.success = false;
+    };
+
     try {
         if (Document* document = request.resolveDocument()) {
             document->recompute({}, request.force, nullptr, request.options);
@@ -276,10 +284,13 @@ RecomputeResult processRecomputeRequest(RecomputeRequest& request)
         result.success = false;
     }
     catch (Base::Exception& exception) {
-        reportRecomputeException(exception);
-        result.exception = std::make_unique<Base::Exception>(std::move(exception));
-        result.failure = RecomputeFailure::Exception;
-        result.success = false;
+        setFailed(std::move(exception));
+    }
+    catch (const std::exception& exception) {
+        setFailed(Base::RuntimeError(exception.what()));
+    }
+    catch (...) {
+        setFailed(Base::RuntimeError("Unknown C++ exception while recomputing"));
     }
 
     return result;
@@ -409,7 +420,12 @@ Application::Application(std::map<std::string,std::string> &mConfig)
 Application::~Application()
 {
     // Signal the recompute worker thread to stop and join it.
-    _stopRecomputeThread = true;
+    {
+        // Without the lock the worker could miss the signal between checking the flag and going to
+        // sleep, and join() would wait forever.
+        std::lock_guard<std::mutex> lock(_recomputeMutex);
+        _stopRecomputeThread = true;
+    }
     _recomputeRequestAvailable.notify_all();
 
     if (_recomputeThread.joinable()) {

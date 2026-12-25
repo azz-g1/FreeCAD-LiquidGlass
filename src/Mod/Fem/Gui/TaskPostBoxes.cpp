@@ -37,6 +37,7 @@
 
 #include <App/Document.h>
 #include <Base/Console.h>
+#include <Base/UnhandledException.h>
 #include <Base/UnitsApi.h>
 #include <Gui/Action.h>
 #include <Gui/Application.h>
@@ -180,7 +181,7 @@ DataAlongLineMarker::DataAlongLineMarker(
 {}
 
 void DataAlongLineMarker::customEvent(QEvent*)
-{
+try {
     const SbVec3f& pt1 = getPoint(0);
     const SbVec3f& pt2 = getPoint(1);
 
@@ -202,6 +203,9 @@ void DataAlongLineMarker::customEvent(QEvent*)
         pt2[2]
     );
     Gui::Command::doCommand(Gui::Command::Doc, ObjectInvisible().c_str());
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 

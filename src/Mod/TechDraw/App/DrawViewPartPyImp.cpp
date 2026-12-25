@@ -31,6 +31,7 @@
 
 
 #include <Base/Console.h>
+#include <Base/PyUnicodeToUtf8.h>
 #include <Base/Vector3D.h>
 #include <Base/VectorPy.h>
 
@@ -794,12 +795,13 @@ PyObject* DrawViewPartPy::removeCosmeticEdge(PyObject *args)
 PyObject* DrawViewPartPy::makeCenterLine(PyObject *args)
 {
     PyObject* pSubs{};
-    CenterLine::Mode mode = CenterLine::Mode::VERTICAL;
+    int modeIndex = static_cast<int>(CenterLine::Mode::VERTICAL);
     std::vector<std::string> subs;
 
-    if (!PyArg_ParseTuple(args, "O!i", &PyList_Type, &pSubs, &mode)) {
+    if (!PyArg_ParseTuple(args, "O!i", &PyList_Type, &pSubs, &modeIndex)) {
         return nullptr;
     }
+    const auto mode = static_cast<CenterLine::Mode>(modeIndex);
 
     DrawViewPart* dvp = getDrawViewPartPtr();
     if (!dvp->hasGeometry()) {
@@ -812,7 +814,7 @@ PyObject* DrawViewPartPy::makeCenterLine(PyObject *args)
     for ( ; i < size; i++) {
         PyObject* po = PyList_GetItem(pSubs, i);
         if (PyUnicode_Check(po)) {
-            std::string s = PyUnicode_AsUTF8(po);
+            std::string s = Base::pyUnicodeToUtf8(po);
             subs.push_back(s);
         }
         else {
@@ -898,7 +900,7 @@ PyObject* DrawViewPartPy::formatGeometricEdge(PyObject *args)
     PyObject* pColor{};
     int lineNumber{1};   // solid line default
 
-    if (!PyArg_ParseTuple(args, "iidOi", &idx, &style, &weight, &pColor, &visible, &lineNumber)) {
+    if (!PyArg_ParseTuple(args, "iidOi|i", &idx, &style, &weight, &pColor, &visible, &lineNumber)) {
         return nullptr;
     }
 

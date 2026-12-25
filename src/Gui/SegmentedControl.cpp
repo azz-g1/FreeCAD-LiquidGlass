@@ -14,6 +14,8 @@
 #include <QStyle>
 #include <QToolButton>
 
+#include <Base/UnhandledException.h>
+
 #include "PanelRail.h"
 #include "SegmentedControl.h"
 
@@ -111,7 +113,7 @@ void SegmentedControl::updateFocusPolicies()
 }
 
 bool SegmentedControl::eventFilter(QObject* object, QEvent* event)
-{
+try {
     if (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) {
         auto key = static_cast<QKeyEvent*>(event);
         // The arrow keys of a Mac count as keys of the number pad.
@@ -134,6 +136,10 @@ bool SegmentedControl::eventFilter(QObject* object, QEvent* event)
         }
     }
     return QFrame::eventFilter(object, event);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }
 
 bool SegmentedControl::pressKey(QKeyEvent* event)

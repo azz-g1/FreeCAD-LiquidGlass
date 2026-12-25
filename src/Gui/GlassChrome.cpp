@@ -29,6 +29,8 @@
 #include <QToolBar>
 #include <QToolButton>
 
+#include <Base/UnhandledException.h>
+
 #include "GlassChrome.h"
 #include "PanelRail.h"
 #include "SegmentedControl.h"
@@ -652,7 +654,7 @@ bool GlassChrome::handleSeparator(QWidget* target, QMouseEvent* event)
 }
 
 bool GlassChrome::eventFilter(QObject* object, QEvent* event)
-{
+try {
     switch (event->type()) {
         case QEvent::MouseMove:
         case QEvent::MouseButtonPress:
@@ -739,4 +741,8 @@ bool GlassChrome::eventFilter(QObject* object, QEvent* event)
             break;
     }
     return QObject::eventFilter(object, event);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }

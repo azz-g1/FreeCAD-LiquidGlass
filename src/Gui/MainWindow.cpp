@@ -79,6 +79,7 @@
 #include <Base/Interpreter.h>
 #include <Base/Stream.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include <Base/UnitsApi.h>
 #include <Inventor/SoDB.h>
 #include <DAGView/DAGView.h>
@@ -94,6 +95,7 @@
 #include "DocumentTabs.h"
 #include "DownloadManager.h"
 #include "FileDialog.h"
+#include "GuiApplication.h"
 #ifdef Q_OS_MACOS
 # include "GlassChrome.h"
 # include "RibbonBar.h"
@@ -1178,11 +1180,9 @@ bool MainWindow::closeAllDocuments(bool close)
     MDIView* activeView = this->activeWindow();
     App::Document* activeDoc = (activeView ? activeView->getAppDocument() : nullptr);
     if (activeDoc) {
-        for (auto it = ++docs.begin(); it != docs.end(); it++) {
-            if (*it == activeDoc) {
-                docs.erase(it);
-                docs.insert(docs.begin(), activeDoc);
-            }
+        auto it = std::ranges::find(docs, activeDoc);
+        if (it != docs.end()) {
+            std::rotate(docs.begin(), it, std::next(it));
         }
     }
 
@@ -1319,7 +1319,7 @@ static View3DInventorViewer* spaceballMotionEventTarget()
 }
 
 bool MainWindow::event(QEvent* e)
-{
+try {
     if (e->type() == QEvent::EnterWhatsThisMode) {
         // Unfortunately, for top-level widgets such as menus or dialogs we
         // won't be notified when the user clicks the link in the hypertext of
@@ -1406,6 +1406,10 @@ bool MainWindow::event(QEvent* e)
         }
     }
     return QMainWindow::event(e);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return true;
 }
 
 bool MainWindow::eventFilter(QObject* o, QEvent* e)
@@ -1852,7 +1856,7 @@ MDIView* MainWindow::activeWindow() const
 }
 
 void MainWindow::closeEvent(QCloseEvent* e)
-{
+try {
     Application::Instance->tryClose(e);
     if (e->isAccepted()) {
         // Send close event to all non-modal dialogs
@@ -1909,6 +1913,9 @@ void MainWindow::closeEvent(QCloseEvent* e)
         }
     }
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void MainWindow::showEvent(QShowEvent* e)
 {
@@ -1964,15 +1971,12 @@ void MainWindow::delayedStartup()
                 );
             }
         }
-        catch (const Base::SystemExitException&) {
-            // Properly quit the Qt event loop before propagating the exception
-            QApplication::quit();
-            throw;
+        catch (const Base::SystemExitException& e) {
+            GUIApplication::quitWithExitCode(e);
         }
         catch (const Base::Exception& e) {
             e.reportException();
-            QApplication::quit();
-            throw;
+            GUIApplication::quitWithExitCode(Base::SystemExitException());
         }
         return;
     }
@@ -1992,8 +1996,9 @@ void MainWindow::delayedStartup()
             appendRecentFile(fi.absoluteFilePath());
         }
     }
-    catch (const Base::SystemExitException&) {
-        throw;
+    catch (const Base::SystemExitException& e) {
+        GUIApplication::quitWithExitCode(e);
+        return;
     }
 
     if (Application::hiddenMainWindow()) {
@@ -2418,7 +2423,7 @@ void MainWindow::stopSplasher()
  * Drops the event \a e and tries to open the files.
  */
 void MainWindow::dropEvent(QDropEvent* e)
-{
+try {
     const QMimeData* data = e->mimeData();
     if (data->hasUrls()) {
         // load the files into the active document if there is one, otherwise let create one
@@ -2427,6 +2432,9 @@ void MainWindow::dropEvent(QDropEvent* e)
     else {
         QMainWindow::dropEvent(e);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void MainWindow::dragEnterEvent(QDragEnterEvent* e)
@@ -2749,7 +2757,7 @@ void MainWindow::loadUrls(App::Document* doc, const QList<QUrl>& urls)
 }
 
 void MainWindow::changeEvent(QEvent* e)
-{
+try {
     if (e->type() == QEvent::LanguageChange) {
         d->sizeLabel->setSize(tr("Dimension"));
 
@@ -2784,6 +2792,9 @@ void MainWindow::changeEvent(QEvent* e)
     else {
         QMainWindow::changeEvent(e);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void MainWindow::clearStatus()

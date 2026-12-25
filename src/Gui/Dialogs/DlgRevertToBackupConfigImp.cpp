@@ -25,6 +25,8 @@
 #include <QDateTime>
 #include <QPushButton>
 
+#include <Base/UnhandledException.h>
+
 #include "Dialogs/DlgRevertToBackupConfigImp.h"
 #include "ui_DlgRevertToBackupConfig.h"
 #include "Application.h"
@@ -86,7 +88,7 @@ static std::time_t to_time_t(TP tp)
 }
 
 void DlgRevertToBackupConfigImp::showEvent(QShowEvent* event)
-{
+try {
     ui->listWidget->clear();
     const auto& backups = Application::Instance->prefPackManager()->configBackups();
     for (const auto& backup : backups) {
@@ -97,6 +99,9 @@ void DlgRevertToBackupConfigImp::showEvent(QShowEvent* event)
     }
     ui->buttonBox->button(QDialogButtonBox::StandardButton::Ok)->setEnabled(false);
     QDialog::showEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void DlgRevertToBackupConfigImp::accept()

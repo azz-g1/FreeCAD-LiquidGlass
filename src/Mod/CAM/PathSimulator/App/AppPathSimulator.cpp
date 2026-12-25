@@ -22,6 +22,7 @@
 
 #include <Base/Console.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 
 #include "PathSim.h"
 #include "PathSimPy.h"
@@ -29,11 +30,11 @@
 
 namespace PathSimulator
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("PathSimulator")
+        : Base::PyExtensionModule<Module>("PathSimulator")
     {
         initialize("This module is the PathSimulator module.");  // register with Python
     }

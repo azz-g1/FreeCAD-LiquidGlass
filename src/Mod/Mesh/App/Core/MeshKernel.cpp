@@ -31,6 +31,7 @@
 #include <stdexcept>
 
 
+#include <Base/CountedRead.h>
 #include <Base/Exception.h>
 #include <Base/Stream.h>
 #include <Base/Swap.h>
@@ -968,18 +969,15 @@ void MeshKernel::Read(std::istream& rclIn)
 
         try {
             // read the data
-            MeshPointArray pointArray;
-            pointArray.resize(uCtPts);
-            for (auto& it : pointArray) {
-                str >> it.x >> it.y >> it.z;
-            }
+            auto pointArray = Base::readCounted<MeshPointArray>(
+                str,
+                uCtPts,
+                [](Base::InputStream& in, MeshPoint& it) { in >> it.x >> it.y >> it.z; }
+            );
 
-            MeshFacetArray facetArray;
-            facetArray.resize(uCtFts);
-
-            uint32_t v1 {}, v2 {}, v3 {};
-            for (auto& it : facetArray) {
-                str >> v1 >> v2 >> v3;
+            auto readFacet = [=](Base::InputStream& in, MeshFacet& it) {
+                uint32_t v1 {}, v2 {}, v3 {};
+                in >> v1 >> v2 >> v3;
 
                 // make sure to have valid indices
                 if (v1 >= uCtPts || v2 >= uCtPts || v3 >= uCtPts) {
@@ -994,7 +992,7 @@ void MeshKernel::Read(std::istream& rclIn)
                 // the empty neighbour must be explicitly set to 'FACET_INDEX_MAX'
                 // because in algorithms this value is always used to check
                 // for open edges.
-                str >> v1 >> v2 >> v3;
+                in >> v1 >> v2 >> v3;
 
                 // make sure to have valid indices
                 if (v1 >= uCtFts && v1 < open_edge) {
@@ -1027,7 +1025,8 @@ void MeshKernel::Read(std::istream& rclIn)
                 else {
                     it._aulNeighbours[2] = FACET_INDEX_MAX;
                 }
-            }
+            };
+            auto facetArray = Base::readCounted<MeshFacetArray>(str, uCtFts, readFacet);
 
             str >> _clBoundBox.MinX >> _clBoundBox.MaxX;
             str >> _clBoundBox.MinY >> _clBoundBox.MaxY;
@@ -1077,27 +1076,31 @@ void MeshKernel::Read(std::istream& rclIn)
             unsigned long uCtEdges = uCtFts;
             str >> magic;
             uCtFts = magic;
-            pointArray.resize(uCtPts);
-            for (auto& it : pointArray) {
-                str >> it.x >> it.y >> it.z;
-            }
+            pointArray = Base::readCounted<MeshPointArray>(
+                str,
+                uCtPts,
+                [](Base::InputStream& in, MeshPoint& it) { in >> it.x >> it.y >> it.z; }
+            );
             uint32_t dummy {};
-            for (unsigned long i = 0; i < uCtEdges; i++) {
+            for (unsigned long i = 0; i < uCtEdges && str; i++) {
                 str >> dummy;
             }
-            uint32_t v1 {}, v2 {}, v3 {};
-            facetArray.resize(uCtFts);
-            for (auto& it : facetArray) {
-                str >> v1 >> v2 >> v3;
-                it._aulNeighbours[0] = v1;
-                it._aulNeighbours[1] = v2;
-                it._aulNeighbours[2] = v3;
-                str >> v1 >> v2 >> v3;
-                it._aulPoints[0] = v1;
-                it._aulPoints[1] = v2;
-                it._aulPoints[2] = v3;
-                str >> it._ucFlag;
-            }
+            facetArray = Base::readCounted<MeshFacetArray>(
+                str,
+                uCtFts,
+                [](Base::InputStream& in, MeshFacet& it) {
+                    uint32_t v1 {}, v2 {}, v3 {};
+                    in >> v1 >> v2 >> v3;
+                    it._aulNeighbours[0] = v1;
+                    it._aulNeighbours[1] = v2;
+                    it._aulNeighbours[2] = v3;
+                    in >> v1 >> v2 >> v3;
+                    it._aulPoints[0] = v1;
+                    it._aulPoints[1] = v2;
+                    it._aulPoints[2] = v3;
+                    in >> it._ucFlag;
+                }
+            );
 
             str >> _clBoundBox.MinX >> _clBoundBox.MinY >> _clBoundBox.MinZ >> _clBoundBox.MaxX
                 >> _clBoundBox.MaxY >> _clBoundBox.MaxZ;

@@ -33,6 +33,8 @@
 #include <QFileIconProvider>
 #include <QUrlQuery>
 
+#include <Base/UnhandledException.h>
+
 #include "DownloadManager.h"
 #include "ui_DownloadManager.h"
 #include "DockWindowManager.h"
@@ -331,7 +333,7 @@ DownloadModel::DownloadModel(DownloadManager* downloadManager, QObject* parent)
 {}
 
 QVariant DownloadModel::data(const QModelIndex& index, int role) const
-{
+try {
     if (index.row() < 0 || index.row() >= rowCount(index.parent())) {
         return {};
     }
@@ -340,6 +342,10 @@ QVariant DownloadModel::data(const QModelIndex& index, int role) const
             return m_downloadManager->m_downloads.at(index.row())->downloadInfoLabel->text();
         }
     }
+    return {};
+}
+catch (...) {
+    Base::reportUnhandledException();
     return {};
 }
 

@@ -67,25 +67,10 @@ void CmdRobotExportKukaCompact::activated(int)
         return;
     }
 
-    std::vector<Gui::SelectionSingleton::SelObj> Sel = getSelection().getSelection();
-
-
-    Robot::RobotObject* pcRobotObject = nullptr;
-    if (Sel[0].pObject->is<Robot::RobotObject>()) {
-        pcRobotObject = static_cast<Robot::RobotObject*>(Sel[0].pObject);
-    }
-    else if (Sel[1].pObject->is<Robot::RobotObject>()) {
-        pcRobotObject = static_cast<Robot::RobotObject*>(Sel[1].pObject);
-    }
+    auto* pcRobotObject = getSelection().getObjectsOfType<Robot::RobotObject>().front();
     std::string RoboName = pcRobotObject->getNameInDocument();
 
-    Robot::TrajectoryObject* pcTrajectoryObject = nullptr;
-    if (Sel[0].pObject->is<Robot::TrajectoryObject>()) {
-        pcTrajectoryObject = static_cast<Robot::TrajectoryObject*>(Sel[0].pObject);
-    }
-    else if (Sel[1].pObject->is<Robot::TrajectoryObject>()) {
-        pcTrajectoryObject = static_cast<Robot::TrajectoryObject*>(Sel[1].pObject);
-    }
+    auto* pcTrajectoryObject = getSelection().getObjectsOfType<Robot::TrajectoryObject>().front();
     // std::string TrakName = pcTrajectoryObject->getNameInDocument();
 
     const Gui::FileDialog::FilterList filter {
@@ -150,25 +135,10 @@ void CmdRobotExportKukaFull::activated(int)
         return;
     }
 
-    std::vector<Gui::SelectionSingleton::SelObj> Sel = getSelection().getSelection();
-
-
-    Robot::RobotObject* pcRobotObject = nullptr;
-    if (Sel[0].pObject->is<Robot::RobotObject>()) {
-        pcRobotObject = static_cast<Robot::RobotObject*>(Sel[0].pObject);
-    }
-    else if (Sel[1].pObject->is<Robot::RobotObject>()) {
-        pcRobotObject = static_cast<Robot::RobotObject*>(Sel[1].pObject);
-    }
+    auto* pcRobotObject = getSelection().getObjectsOfType<Robot::RobotObject>().front();
     // std::string RoboName = pcRobotObject->getNameInDocument();
 
-    Robot::TrajectoryObject* pcTrajectoryObject = nullptr;
-    if (Sel[0].pObject->is<Robot::TrajectoryObject>()) {
-        pcTrajectoryObject = static_cast<Robot::TrajectoryObject*>(Sel[0].pObject);
-    }
-    else if (Sel[1].pObject->is<Robot::TrajectoryObject>()) {
-        pcTrajectoryObject = static_cast<Robot::TrajectoryObject*>(Sel[1].pObject);
-    }
+    auto* pcTrajectoryObject = getSelection().getObjectsOfType<Robot::TrajectoryObject>().front();
     // std::string TrakName = pcTrajectoryObject->getNameInDocument();
 
     const Gui::FileDialog::FilterList filter {

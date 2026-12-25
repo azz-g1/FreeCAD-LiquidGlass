@@ -27,6 +27,7 @@
 #include <App/Application.h>
 #include <Base/Console.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 #include <Base/PyObjectBase.h>
 #include <Gui/Language/Translator.h>
 #include <Gui/Command.h>
@@ -57,11 +58,11 @@ extern PyObject* initModule();
 
 namespace StartGui
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("StartGui")
+        : Base::PyExtensionModule<Module>("StartGui")
     {
         initialize("This module is the StartGui module.");  // register with Python
     }

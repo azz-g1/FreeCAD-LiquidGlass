@@ -54,6 +54,7 @@
 #include <Base/Quantity.h>
 #include <Base/Rotation.h>
 #include <Base/Type.h>
+#include <Base/UnhandledException.h>
 #include <Base/UnitsApi.h>
 #include <Base/Vector3D.h>
 
@@ -376,7 +377,7 @@ TaskMassProperties::~TaskMassProperties()
 }
 
 bool TaskMassProperties::eventFilter(QObject* watched, QEvent* event)
-{
+try {
     Q_UNUSED(watched);
 
     if (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) {
@@ -436,6 +437,10 @@ bool TaskMassProperties::eventFilter(QObject* watched, QEvent* event)
     }
 
     return Gui::TaskView::TaskDialog::eventFilter(watched, event);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }
 
 void TaskMassProperties::modifyStandardButtons(QDialogButtonBox* box)

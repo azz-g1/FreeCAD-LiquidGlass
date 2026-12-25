@@ -30,6 +30,7 @@
 
 
 #include <Base/Parameter.h>
+#include <Base/UnhandledException.h>
 #include <Gui/Command.h>
 
 #include "PythonEditor.h"
@@ -100,7 +101,7 @@ void PythonEditor::contextMenuEvent(QContextMenuEvent* e)
 }
 
 void PythonEditor::keyPressEvent(QKeyEvent* e)
-{
+try {
     /** When the user presses enter the next line should match the current
      * indentation unless the line ends in a colon, where the next line
      * should have an additional indentation.  Shift+Enter should dedent
@@ -147,6 +148,9 @@ void PythonEditor::keyPressEvent(QKeyEvent* e)
         return;  // skip default handler
     }
     PythonTextEditor::keyPressEvent(e);  // wasn't enter key, so let base class handle it
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void PythonEditor::onComment()

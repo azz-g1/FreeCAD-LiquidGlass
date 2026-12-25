@@ -110,6 +110,19 @@ const TopoDS_Face& getTopoDSFace(const TopoShapeFacePy* theFace)
 }
 }  // namespace
 
+namespace
+{
+// A default constructed face has no shape, and OCCT does not check for that.
+const TopoDS_Face& existingFace(const TopoShape* shape)
+{
+    const TopoDS_Shape& face = shape->getShape();
+    if (face.IsNull()) {
+        throw Py::Exception(PartExceptionOCCError, "Face is null");
+    }
+    return TopoDS::Face(face);
+}
+}  // namespace
+
 // returns a string which represent the object e.g. when printed in python
 std::string TopoShapeFacePy::representation() const
 {
@@ -420,6 +433,10 @@ PyObject* TopoShapeFacePy::addWire(PyObject* args)
     BRep_Builder aBuilder;
     TopoDS_Face face = TopoDS::Face(getTopoShapePtr()->getShape());
     const TopoDS_Shape& shape = static_cast<TopoShapeWirePy*>(wire)->getTopoShapePtr()->getShape();
+    if (face.IsNull() || shape.IsNull()) {
+        PyErr_SetString(PartExceptionOCCError, "Face or wire is null");
+        return nullptr;
+    }
     aBuilder.Add(face, shape);
     getTopoShapePtr()->setShape(face);
     Py_Return;
@@ -733,8 +750,7 @@ PyObject* TopoShapeFacePy::countNodes(PyObject* args) const
         return nullptr;
     }
 
-    const TopoDS_Shape& shape = this->getTopoShapePtr()->getShape();
-    TopoDS_Face aFace = TopoDS::Face(shape);
+    TopoDS_Face aFace = existingFace(getTopoShapePtr());
     TopLoc_Location aLoc;
     const Handle(Poly_Triangulation) & aTriangulation = BRep_Tool::Triangulation(aFace, aLoc);
     int count = 0;
@@ -751,8 +767,7 @@ PyObject* TopoShapeFacePy::countTriangles(PyObject* args) const
         return nullptr;
     }
 
-    const TopoDS_Shape& shape = this->getTopoShapePtr()->getShape();
-    TopoDS_Face aFace = TopoDS::Face(shape);
+    TopoDS_Face aFace = existingFace(getTopoShapePtr());
     TopLoc_Location aLoc;
     const Handle(Poly_Triangulation) & aTriangulation = BRep_Tool::Triangulation(aFace, aLoc);
     int count = 0;
@@ -811,7 +826,7 @@ PyObject* TopoShapeFacePy::cutHoles(PyObject* args)
                 if (PyObject_TypeCheck(item, &(Part::TopoShapePy::Type))) {
                     const TopoDS_Shape& sh
                         = static_cast<Part::TopoShapePy*>(item)->getTopoShapePtr()->getShape();
-                    if (sh.ShapeType() == TopAbs_WIRE) {
+                    if (!sh.IsNull() && sh.ShapeType() == TopAbs_WIRE) {
                         wires.push_back(TopoDS::Wire(sh));
                     }
                     else {

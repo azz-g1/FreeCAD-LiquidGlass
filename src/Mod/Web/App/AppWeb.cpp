@@ -24,6 +24,7 @@
 
 #include <Base/Console.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 #include <Base/PyObjectBase.h>
 
 #include "Server.h"
@@ -31,11 +32,11 @@
 
 namespace Web
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("Web")
+        : Base::PyExtensionModule<Module>("Web")
     {
         add_varargs_method(
             "startServer",

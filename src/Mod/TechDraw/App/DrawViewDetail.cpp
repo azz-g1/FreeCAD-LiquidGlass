@@ -76,7 +76,7 @@ using DU = DrawUtil;
 
 PROPERTY_SOURCE(TechDraw::DrawViewDetail, TechDraw::DrawViewPart)
 
-DrawViewDetail::DrawViewDetail() : m_waitingForDetail(false), m_saveDvp(nullptr), m_saveDvs(nullptr)
+DrawViewDetail::DrawViewDetail() : m_waitingForDetail(false)
 {
     static const char* dgroup = "Detail";
 
@@ -111,6 +111,7 @@ DrawViewDetail::~DrawViewDetail()
         Base::Console().message("{} is waiting for detail cut to finish\n", Label.getValue());
         m_detailFuture.waitForFinished();
     }
+    waitForFaceFinding();
 }
 
 short DrawViewDetail::mustExecute() const
@@ -195,10 +196,6 @@ App::DocumentObjectExecReturn* DrawViewDetail::execute()
 
     DrawViewPart* dvp = static_cast<DrawViewPart*>(baseObj);
     TopoDS_Shape shape3d = dvp->getShapeForDetail();
-    DrawViewSection* dvs = nullptr;
-    if (dvp->isDerivedFrom<TechDraw::DrawViewSection>()) {
-        dvs = static_cast<TechDraw::DrawViewSection*>(dvp);
-    }
 
     if (shape3d.IsNull()) {
         return DrawView::execute();
@@ -213,7 +210,7 @@ App::DocumentObjectExecReturn* DrawViewDetail::execute()
         //unblock
     }
 
-    detailExec(shape3d, dvp, dvs);
+    detailExec(shape3d, dvp);
 
     dvp->requestPaint();//to refresh detail highlight in base view
     return DrawView::execute();
@@ -221,16 +218,21 @@ App::DocumentObjectExecReturn* DrawViewDetail::execute()
 
 //try to create a detail of the solids & shells in shape
 //if there are no solids/shells in shape, use the edges in shape
-void DrawViewDetail::detailExec(TopoDS_Shape& shape, DrawViewPart* dvp, DrawViewSection* dvs)
+void DrawViewDetail::detailExec(TopoDS_Shape& shape, DrawViewPart* dvp)
 {
     if (waitingForHlr() || waitingForDetail()) {
         return;
     }
 
+    const gp_Ax2 baseCS = dvp->getProjectionCS(Base::Vector3d(0.0, 0.0, 0.0));
+    const Base::Vector3d dirDetail = dvp->Direction.getValue();
+    const Base::Vector3d dirXDetail = dvp->XDirection.getValue();
+    const bool baseIsSection = dvp->isDerivedFrom<TechDraw::DrawViewSection>();
+
     if (!DU::isGuiUp()) {
-        makeDetailShape(shape, dvp, dvs);
+        makeDetailShape(shape, baseCS, dirDetail, dirXDetail, baseIsSection);
         onMakeDetailFinished();
-        waitingForDetail(false);
+        return;
     }
 
     //note that &m_detailWatcher in the third parameter is not strictly required, but using the
@@ -243,45 +245,45 @@ void DrawViewDetail::detailExec(TopoDS_Shape& shape, DrawViewPart* dvp, DrawView
     // We create a lambda closure to hold a copy of shape.
     // This is important because this variable might be local to the calling
     // function and might get destructed before the parallel processing finishes.
-    // TODO: What about dvp and dvs? Do they live past makeDetailShape?
-    auto lambda = [this, shape, dvp, dvs]{this->makeDetailShape(shape, dvp, dvs);};
+    auto lambda = [this, shape, baseCS, dirDetail, dirXDetail, baseIsSection]{
+        this->runInWorker([&]{
+            this->makeDetailShape(shape, baseCS, dirDetail, dirXDetail, baseIsSection);
+        });
+    };
+    waitingForDetail(true);
     m_detailFuture = QtConcurrent::run(std::move(lambda));
     m_detailWatcher.setFuture(m_detailFuture);
-    waitingForDetail(true);
 }
 
 //this runs in a separate thread since it can sometimes take a long time
 //make a common of the input shape and a cylinder (or prism depending on
 //the matting style)
-void DrawViewDetail::makeDetailShape(const TopoDS_Shape& shape3d, DrawViewPart* dvp, DrawViewSection* dvs)
+void DrawViewDetail::makeDetailShape(const TopoDS_Shape& shape3d,
+                                     const gp_Ax2& baseCS,
+                                     const Base::Vector3d& dirDetail,
+                                     const Base::Vector3d& dirXDetail,
+                                     bool baseIsSection)
 {
-    showProgressMessage(getNameInDocument(), "is making detail shape");
+    showProgressMessage(nameForMessage(), "is making detail shape");
 
-    Base::Vector3d dirDetail = dvp->Direction.getValue();
-    Base::Vector3d dirXDetail = dvp->XDirection.getValue();
     double radius = getFudgeRadius();
 
     //make a copy of the input shape so we don't inadvertently change it
     BRepBuilderAPI_Copy BuilderCopy(shape3d);
     TopoDS_Shape copyShape = BuilderCopy.Shape();
     m_saveShape = copyShape;
-    m_saveDvp = dvp;
-    m_saveDvs = dvs;
 
     gp_Pnt gpCenter = ShapeUtils::findCentroid(copyShape, dirDetail);
     Base::Vector3d shapeCenter = Base::Vector3d(gpCenter.X(), gpCenter.Y(), gpCenter.Z());
     m_saveCentroid = shapeCenter;//centroid of original shape
 
-    if (!dvs) {
+    if (!baseIsSection) {
         //section cutShape should already be on origin
         copyShape = ShapeUtils::moveShape(copyShape,//centre shape on origin
                                         -shapeCenter);
     }
 
-    shapeCenter = Base::Vector3d(0.0, 0.0, 0.0);
-
-
-    m_viewAxis = dvp->getProjectionCS(shapeCenter);//save the CS for later
+    m_viewAxis = baseCS;//save the CS for later
     Base::Vector3d anchor = AnchorPoint.getValue();//this is a 2D point in base view local coords
 
     anchor = DrawUtil::toR3(m_viewAxis, anchor);//actual anchor coords in R3
@@ -311,13 +313,13 @@ void DrawViewDetail::makeDetailShape(const TopoDS_Shape& shape3d, DrawViewPart* 
         extrusionFace = mkFace.Face();
         if (extrusionFace.IsNull()) {
             Base::Console().warning("DVD::makeDetailShape - {} - failed to create tool base face\n",
-                                    getNameInDocument());
+                                    nameForMessage());
             return;
         }
         tool = BRepPrimAPI_MakePrism(extrusionFace, extrudeDir, false, true).Shape();
         if (tool.IsNull()) {
             Base::Console().warning("DVD::makeDetailShape - {} - failed to create tool (prism)\n",
-                                    getNameInDocument());
+                                    nameForMessage());
             return;
         }
     }
@@ -328,7 +330,7 @@ void DrawViewDetail::makeDetailShape(const TopoDS_Shape& shape3d, DrawViewPart* 
         tool = mkTool.Shape();
         if (tool.IsNull()) {
             Base::Console().warning("DVD::detailExec - {} - failed to create tool (cylinder)\n",
-                                    getNameInDocument());
+                                    nameForMessage());
             return;
         }
     }
@@ -417,14 +419,11 @@ void DrawViewDetail::makeDetailShape(const TopoDS_Shape& shape3d, DrawViewPart* 
         BRepTools::Write(m_scaledShape, "DVDScaled.brep");//debug
     }
 
-    Base::Vector3d stdOrg(0.0, 0.0, 0.0);
-    m_viewAxis = dvp->getProjectionCS(stdOrg);
-
     if (!DrawUtil::fpCompare(Rotation.getValue(), 0.0)) {
         m_scaledShape = ShapeUtils::rotateShape(m_scaledShape, m_viewAxis, Rotation.getValue());
     }
 
-    showProgressMessage(getNameInDocument(), "has finished making detail shape");
+    showProgressMessage(nameForMessage(), "has finished making detail shape");
 }
 
 void DrawViewDetail::postHlrTasks(void)
@@ -435,17 +434,18 @@ void DrawViewDetail::postHlrTasks(void)
                                     Radius.getValue()
                                         * getScale());//remove vertices beyond clipradius
 
-    //second pass if required
-    if (ScaleType.isValue("Automatic") && !checkFit()) {
-        double newScale = autoScale();
-        Scale.setValue(newScale);
-        detailExec(m_saveShape, m_saveDvp, m_saveDvs);
-    }
-
     auto* baseView = freecad_cast<DrawViewPart*>(BaseView.getValue());
     if (!baseView) {
         throw Base::RuntimeError("Detail has no base view!");
     }
+
+    //second pass if required
+    if (ScaleType.isValue("Automatic") && !checkFit()) {
+        double newScale = autoScale();
+        Scale.setValue(newScale);
+        detailExec(m_saveShape, baseView);
+    }
+
     baseView->requestPaint();   // repaint the highlight on the base view.
 
     overrideKeepUpdated(false);
@@ -555,6 +555,10 @@ void DrawViewDetail::handleChangedPropertyType(Base::XMLReader &reader, const ch
 
 void DrawViewDetail::unsetupObject()
 {
+    // the threads use the name of this view
+    m_detailFuture.waitForFinished();
+    waitForFaceFinding();
+
     App::DocumentObject* baseObj = BaseView.getValue();
     DrawView* base = freecad_cast<DrawView*>(baseObj);
     if (base) {

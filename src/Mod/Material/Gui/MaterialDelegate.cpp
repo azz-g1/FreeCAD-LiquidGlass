@@ -36,6 +36,7 @@
 #include <App/Application.h>
 #include <Base/Interpreter.h>
 #include <Base/Quantity.h>
+#include <Base/UnhandledException.h>
 #include <Gui/Application.h>
 #include <Gui/Command.h>
 #include <Gui/InputField.h>
@@ -415,7 +416,7 @@ void MaterialDelegate::paint(QPainter* painter,
 QWidget* MaterialDelegate::createEditor(QWidget* parent,
                                         const QStyleOptionViewItem& styleOption,
                                         const QModelIndex& index) const
-{
+try {
     Q_UNUSED(styleOption)
 
     if (index.column() != 1) {
@@ -435,6 +436,10 @@ QWidget* MaterialDelegate::createEditor(QWidget* parent,
     QWidget* editor = createWidget(parent, value, index);
 
     return editor;
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return nullptr;
 }
 
 QWidget* MaterialDelegate::createWidget(QWidget* parent,

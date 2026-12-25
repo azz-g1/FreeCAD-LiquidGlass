@@ -40,6 +40,8 @@
 #include <QMouseEvent>
 #include <QTimer>
 
+#include <Base/UnhandledException.h>
+
 #include "QuarterWidget.h"
 #include "devices/Keyboard.h"
 #include "devices/Mouse.h"
@@ -230,7 +232,7 @@ EventFilter::unregisterInputDevice(InputDevice * device)
  */
 bool
 EventFilter::eventFilter(QObject * obj, QEvent * qevent)
-{
+try {
   Q_UNUSED(obj); 
   // make sure every device has updated screen size and mouse position
   // before translating events
@@ -264,6 +266,11 @@ EventFilter::eventFilter(QObject * obj, QEvent * qevent)
   }
 
   return PRIVATE(this)->translateAndProcess(qevent);
+}
+catch (...) {
+  // All the mouse and keyboard handling of the 3D view passes through here
+  Base::reportUnhandledException();
+  return true;
 }
 
 /*!

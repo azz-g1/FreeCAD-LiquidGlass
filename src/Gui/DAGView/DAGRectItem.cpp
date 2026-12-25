@@ -27,6 +27,8 @@
 
 #include <QStyleOptionViewItem>
 
+#include <Base/UnhandledException.h>
+
 #include "DAGRectItem.h"
 
 
@@ -42,7 +44,7 @@ RectItem::RectItem(QGraphicsItem* parent)
 }
 
 void RectItem::paint(QPainter* painter, const QStyleOptionGraphicsItem* option, QWidget* widget)
-{
+try {
     Q_UNUSED(option);
     Q_UNUSED(widget);
     painter->save();
@@ -75,4 +77,7 @@ void RectItem::paint(QPainter* painter, const QStyleOptionGraphicsItem* option, 
     QApplication::style()->drawControl(QStyle::CE_ItemViewItem, &styleOption, painter);
 
     painter->restore();
+}
+catch (...) {
+    Base::reportUnhandledException();
 }

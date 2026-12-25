@@ -24,6 +24,7 @@
 
 #include <App/Range.h>
 #include <Base/Exception.h>
+#include <Base/PyUnicodeToUtf8.h>
 
 #include "Sheet.h"
 // inclusion of the generated files (generated out of SheetPy.xml)
@@ -355,7 +356,7 @@ PyObject* SheetPy::setStyle(PyObject* args)
 
             // check on the key:
             if (PyUnicode_Check(item)) {
-                style.insert(PyUnicode_AsUTF8(item));
+                style.insert(Base::pyUnicodeToUtf8(item));
             }
             else {
                 std::string error = std::string("type of the set need to be a string, not ")
@@ -371,7 +372,7 @@ PyObject* SheetPy::setStyle(PyObject* args)
         using namespace boost;
 
         escaped_list_separator<char> e('\0', '|', '\0');
-        std::string line = PyUnicode_AsUTF8(value);
+        std::string line = Base::pyUnicodeToUtf8(value);
         tokenizer<escaped_list_separator<char>> tok(line, e);
 
         for (tokenizer<escaped_list_separator<char>>::iterator i = tok.begin(); i != tok.end(); ++i) {
@@ -539,7 +540,7 @@ PyObject* SheetPy::setAlias(PyObject* args)
     try {
         address = stringToAddress(strAddress);
         Base::PyTypeCheck(&value, &PyUnicode_Type, "String or None expected");
-        getSheetPtr()->setAlias(address, value ? PyUnicode_AsUTF8(value) : "");
+        getSheetPtr()->setAlias(address, value ? Base::pyUnicodeToUtf8(value) : "");
         Py_Return;
     }
     catch (const Base::Exception& e) {
@@ -647,7 +648,7 @@ PyObject* SheetPy::setAlignment(PyObject* args)
             PyObject* item = PySet_Pop(copy);
 
             if (PyUnicode_Check(item)) {
-                alignment = Cell::decodeAlignment(PyUnicode_AsUTF8(item), alignment);
+                alignment = Cell::decodeAlignment(Base::pyUnicodeToUtf8(item), alignment);
             }
             else {
                 std::string error = std::string("type of the key need to be a string, not")
@@ -665,7 +666,7 @@ PyObject* SheetPy::setAlignment(PyObject* args)
         using namespace boost;
 
         escaped_list_separator<char> e('\0', '|', '\0');
-        std::string line = PyUnicode_AsUTF8(value);
+        std::string line = Base::pyUnicodeToUtf8(value);
         tokenizer<escaped_list_separator<char>> tok(line, e);
 
         for (tokenizer<escaped_list_separator<char>>::iterator i = tok.begin(); i != tok.end(); ++i) {

@@ -34,6 +34,7 @@
 #include <Base/Converter.h>
 #include <Base/Rotation.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include <Gui/Application.h>
 #include <Gui/CommandT.h>
 #include <Gui/Selection/Selection.h>
@@ -920,7 +921,7 @@ TaskRevolutionParameters::~TaskRevolutionParameters()
 }
 
 void TaskRevolutionParameters::changeEvent(QEvent* event)
-{
+try {
     TaskBox::changeEvent(event);
     if (event->type() == QEvent::LanguageChange) {
         QSignalBlocker startMode(ui->startMode);
@@ -944,6 +945,9 @@ void TaskRevolutionParameters::changeEvent(QEvent* event)
         translateFaceName(ui->lineFaceName);
         translateFaceName(ui->lineFaceName2);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void TaskRevolutionParameters::apply()

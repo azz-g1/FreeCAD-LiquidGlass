@@ -115,6 +115,7 @@
 #include <Base/Sequencer.h>
 #include <Base/Profiler.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include <Base/UnitsApi.h>
 #include <Base/Tools2D.h>
 #include <Quarter/devices/InputDevice.h>
@@ -829,6 +830,18 @@ private:
 
 public:
     bool eventFilter(QObject* obj, QEvent* event) override
+    {
+        try {
+            return filterEvent(obj, event);
+        }
+        catch (...) {
+            Base::reportUnhandledException();
+            return false;
+        }
+    }
+
+private:
+    bool filterEvent(QObject* obj, QEvent* event)
     {
         // Bug #0000607: Some mice also support horizontal scrolling which however might
         // lead to some unwanted zooming when pressing the MMB for panning.
@@ -5772,7 +5785,7 @@ PyObject* View3DInventorViewer::getPyObject()
  * Drops the event \a e and loads the files into the given document.
  */
 void View3DInventorViewer::dropEvent(QDropEvent* ev)
-{
+try {
     const QMimeData* data = ev->mimeData();
     if (data->hasUrls() && selectionRoot && selectionRoot->pcDocument) {
         getMainWindow()->loadUrls(selectionRoot->pcDocument->getDocument(), data->urls());
@@ -5780,6 +5793,9 @@ void View3DInventorViewer::dropEvent(QDropEvent* ev)
     else {
         inherited::dropEvent(ev);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void View3DInventorViewer::dragEnterEvent(QDragEnterEvent* ev)

@@ -27,6 +27,8 @@
 # include <QStyleOptionGraphicsItem>
 
 
+#include <Base/UnhandledException.h>
+
 #include "QGMText.h"
 
 
@@ -45,7 +47,7 @@ QGMText::QGMText() :
 }
 
 QVariant QGMText::itemChange(GraphicsItemChange change, const QVariant &value)
-{
+try {
     //QPointF newPos(0.0, 0.0);
     if(change == ItemPositionHasChanged && scene()) {
         Q_EMIT dragging();
@@ -53,13 +55,20 @@ QVariant QGMText::itemChange(GraphicsItemChange change, const QVariant &value)
 
     return QGCustomText::itemChange(change, value);
 }
+catch (...) {
+    Base::reportUnhandledException();
+    return value;
+}
 
 void QGMText::mouseReleaseEvent(QGraphicsSceneMouseEvent * event)
-{
+try {
     if(scene() && this == scene()->mouseGrabberItem()) {
         Q_EMIT dragFinished();
     }
     QGCustomText::mouseReleaseEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void QGMText::hoverEnterEvent(QGraphicsSceneHoverEvent *event)

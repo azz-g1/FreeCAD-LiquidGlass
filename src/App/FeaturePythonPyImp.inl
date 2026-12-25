@@ -44,8 +44,8 @@ PyTypeObject FeaturePythonPyT<FeaturePyT>::Type = {
     nullptr,                                          /*tp_hash*/
     nullptr,                                          /*tp_call */
     nullptr,                                          /*tp_str  */
-    FeaturePyT::__getattro,                           /*tp_getattro*/
-    __setattro,                                       /*tp_setattro*/
+    Base::pySlot<&FeaturePyT::__getattro>,            /*tp_getattro*/
+    Base::pySlot<&FeaturePythonPyT::__setattro>,      /*tp_setattro*/
     /* --- Functions to access object as input/output buffer ---------*/
     nullptr,                                          /* tp_as_buffer */
     /* --- Flags to define presence of optional/expanded features */
@@ -65,7 +65,7 @@ PyTypeObject FeaturePythonPyT<FeaturePyT>::Type = {
     nullptr,                                          /*tp_descr_get */
     nullptr,                                          /*tp_descr_set */
     0,                                                /*tp_dictoffset */
-    FeaturePyT::__PyInit,                             /*tp_init */
+    Base::pySlot<&FeaturePyT::__PyInit>,              /*tp_init */
     nullptr,                                          /*tp_alloc */
     nullptr,                                          /*tp_new */
     nullptr,                                          /*tp_free   Low-level free-memory routine */
@@ -107,6 +107,9 @@ int FeaturePythonPyT<FeaturePyT>::__setattro(PyObject *obj, PyObject *attro, PyO
 {
     const char *attr;
     attr = PyUnicode_AsUTF8(attro);
+    if (!attr) {
+        return -1;
+    }
     // This overwrites PyObjectBase::__setattr because this actively disallows one to delete an attribute
     //
 

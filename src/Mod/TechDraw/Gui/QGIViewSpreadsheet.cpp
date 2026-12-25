@@ -63,6 +63,8 @@
 #include <Mod/Spreadsheet/App/Sheet.h>
 #include <Mod/Spreadsheet/App/Utils.h>
 
+#include <Base/UnhandledException.h>
+
 #include "QGCustomSvg.h"
 #include "QGDisplayArea.h"
 #include "QGIViewSpreadsheet.h"
@@ -371,7 +373,7 @@ void QGIViewSpreadsheet::setEditorRange(Spreadsheet::Sheet* sheet,
 }
 
 void QGIViewSpreadsheet::createEditor()
-{
+try {
     if (m_editorGroup) {
         return;
     }
@@ -565,6 +567,9 @@ void QGIViewSpreadsheet::createEditor()
             }
         });
     };
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void QGIViewSpreadsheet::destroyEditor()
@@ -829,7 +834,7 @@ void QGIViewSpreadsheet::processPendingStructureAction()
 }
 
 void QGIViewSpreadsheet::mouseDoubleClickEvent(QGraphicsSceneMouseEvent* event)
-{
+try {
     if (m_isEditing) {
         QGIViewSymbol::mouseDoubleClickEvent(event);
         return;
@@ -840,4 +845,7 @@ void QGIViewSpreadsheet::mouseDoubleClickEvent(QGraphicsSceneMouseEvent* event)
     if (vp) {
         vp->doubleClicked();
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }

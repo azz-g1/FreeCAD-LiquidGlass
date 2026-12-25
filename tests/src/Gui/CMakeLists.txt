@@ -43,6 +43,7 @@ setup_qt_test(RibbonBar)
 setup_qt_test(DocumentTabs)
 setup_qt_test(GlassPanels)
 setup_qt_test(RibbonKeyboard)
+setup_qt_test(UnhandledException)
 
 target_link_libraries(Gui_tests_run PRIVATE
     GTest::gmock_main

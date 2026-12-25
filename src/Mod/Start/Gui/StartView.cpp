@@ -49,6 +49,7 @@
 #include <App/Application.h>
 #include <Base/Interpreter.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include <Gui/Action.h>
 #include <Gui/Application.h>
 #include <Gui/Command.h>
@@ -463,7 +464,7 @@ void StartView::firstStartWidgetDismissed()
 }
 
 void StartView::changeEvent(QEvent* event)
-{
+try {
     if (!isInitialized) {
         return;
     }
@@ -484,6 +485,9 @@ void StartView::changeEvent(QEvent* event)
     }
 
     Gui::MDIView::changeEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void StartView::showEvent(QShowEvent* event)

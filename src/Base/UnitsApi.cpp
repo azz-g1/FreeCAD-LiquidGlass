@@ -32,6 +32,7 @@
 #include "UnitsSchema.h"
 #include "UnitsSchemas.h"
 #include "UnitsSchemasData.h"
+#include "PyUnicodeToUtf8.h"
 
 using Base::UnitsApi;
 using Base::UnitsSchema;
@@ -114,7 +115,7 @@ void UnitsApi::setSchema(const size_t num)
 double UnitsApi::toDouble(PyObject* args, const Base::Unit& u)
 {
     if (PyUnicode_Check(args)) {
-        std::string str(PyUnicode_AsUTF8(args));
+        std::string str(Base::pyUnicodeToUtf8(args));
         // Parse the string
         Quantity q = Quantity::parse(str);
         if (q.getUnit() == u) {

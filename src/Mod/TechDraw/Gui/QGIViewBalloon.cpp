@@ -37,6 +37,7 @@
 #include <App/Application.h>
 #include <Base/Parameter.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include <Gui/Application.h>
 #include <Gui/Document.h>
 #include <Gui/Command.h>
@@ -114,7 +115,7 @@ QGIBalloonLabel::QGIBalloonLabel()
 }
 
 QVariant QGIBalloonLabel::itemChange(GraphicsItemChange change, const QVariant& value)
-{
+try {
     if (change == ItemSelectedHasChanged && scene()) {
         if (isSelected()) {
             Q_EMIT selected(true);
@@ -134,9 +135,13 @@ QVariant QGIBalloonLabel::itemChange(GraphicsItemChange change, const QVariant& 
 
     return QGraphicsItem::itemChange(change, value);
 }
+catch (...) {
+    Base::reportUnhandledException();
+    return value;
+}
 
 void QGIBalloonLabel::mousePressEvent(QGraphicsSceneMouseEvent* event)
-{
+try {
     m_originDrag = false;
     m_dragging = true;
 
@@ -155,9 +160,12 @@ void QGIBalloonLabel::mousePressEvent(QGraphicsSceneMouseEvent* event)
 
     QGraphicsItem::mousePressEvent(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGIBalloonLabel::mouseReleaseEvent(QGraphicsSceneMouseEvent* event)
-{
+try {
     if (QLineF(event->screenPos(), event->buttonDownScreenPos(Qt::LeftButton)).length() > 0) {
         if (scene() && this == scene()->mouseGrabberItem()) {
             Q_EMIT dragFinished();
@@ -167,9 +175,12 @@ void QGIBalloonLabel::mouseReleaseEvent(QGraphicsSceneMouseEvent* event)
     m_dragging = false;
     QGraphicsItem::mouseReleaseEvent(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGIBalloonLabel::mouseDoubleClickEvent(QGraphicsSceneMouseEvent* event)
-{
+try {
     QGIViewBalloon* qgivBalloon = dynamic_cast<QGIViewBalloon*>(parentItem());
     if (!qgivBalloon) {
         qWarning() << "QGIBalloonLabel::mouseDoubleClickEvent: No parent item";
@@ -185,6 +196,9 @@ void QGIBalloonLabel::mouseDoubleClickEvent(QGraphicsSceneMouseEvent* event)
 
     ViewProvider->startDefaultEditMode();
     QGraphicsItem::mouseDoubleClickEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void QGIBalloonLabel::hoverEnterEvent(QGraphicsSceneHoverEvent* event)
@@ -415,7 +429,7 @@ QGIViewBalloon::QGIViewBalloon()
 }
 
 QVariant QGIViewBalloon::itemChange(GraphicsItemChange change, const QVariant& value)
-{
+try {
     if (change == ItemSelectedHasChanged && scene()) {
         if (isSelected()) {
             balloonLabel->setSelected(true);
@@ -436,6 +450,10 @@ QVariant QGIViewBalloon::itemChange(GraphicsItemChange change, const QVariant& v
     }
 
     return QGIView::itemChange(change, value);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return value;
 }
 
 bool QGIViewBalloon::getGroupSelection()

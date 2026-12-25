@@ -38,6 +38,7 @@
 #include <App/Application.h>
 #include <App/Document.h>
 #include <Base/Parameter.h>
+#include <Base/UnhandledException.h>
 #include <Gui/BitmapFactory.h>
 #include <Gui/Document.h>
 #include <Gui/MainWindow.h>
@@ -377,7 +378,7 @@ void QGVPage::paintEvent(QPaintEvent* event)
 }
 
 void QGVPage::contextMenuEvent(QContextMenuEvent* event)
-{
+try {
     if (m_navStyle->allowContextMenu(event)) {
         QGraphicsView::contextMenuEvent(
             event);//this eats the event. mouseReleaseEvent will not be called.
@@ -392,6 +393,9 @@ void QGVPage::contextMenuEvent(QContextMenuEvent* event)
     m_saveContextEvent =
         new QContextMenuEvent(QContextMenuEvent::Mouse, event->pos(), event->globalPos());
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGVPage::pseudoContextEvent()
 {
@@ -401,13 +405,16 @@ void QGVPage::pseudoContextEvent()
 }
 
 void QGVPage::wheelEvent(QWheelEvent* event)
-{
+try {
     m_navStyle->handleWheelEvent(event);
     event->accept();
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGVPage::keyPressEvent(QKeyEvent* event)
-{
+try {
     if (toolHandler) {
         toolHandler->keyPressEvent(event);
     }
@@ -427,9 +434,12 @@ void QGVPage::keyPressEvent(QKeyEvent* event)
         QGraphicsView::keyPressEvent(event);
     }
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGVPage::keyReleaseEvent(QKeyEvent* event)
-{
+try {
     if (toolHandler) {
         toolHandler->keyReleaseEvent(event);
     }
@@ -440,11 +450,17 @@ void QGVPage::keyReleaseEvent(QKeyEvent* event)
         QGraphicsView::keyReleaseEvent(event);
     }
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGVPage::focusOutEvent(QFocusEvent* event)
-{
+try {
     Q_UNUSED(event);
     m_navStyle->handleFocusOutEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void QGVPage::kbPanScroll(int xMove, int yMove)
@@ -484,7 +500,7 @@ void QGVPage::leaveEvent(QEvent* event)
 }
 
 void QGVPage::mousePressEvent(QMouseEvent* event)
-{
+try {
     if (toolHandler && (event->button() != Qt::MiddleButton)) {
         toolHandler->mousePressEvent(event);
     }
@@ -502,18 +518,24 @@ void QGVPage::mousePressEvent(QMouseEvent* event)
     }
     QGraphicsView::mousePressEvent(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGVPage::mouseMoveEvent(QMouseEvent* event)
-{
+try {
     if (toolHandler) {
         toolHandler->mouseMoveEvent(event);
     }
     m_navStyle->handleMouseMoveEvent(event);
     QGraphicsView::mouseMoveEvent(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGVPage::mouseReleaseEvent(QMouseEvent* event)
-{
+try {
     if (toolHandler && (event->button() != Qt::MiddleButton)) {
         QGraphicsView::mouseReleaseEvent(event);
         toolHandler->mouseReleaseEvent(event);
@@ -528,6 +550,9 @@ void QGVPage::mouseReleaseEvent(QMouseEvent* event)
             resetCursor();
         }
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 TechDraw::DrawPage* QGVPage::getDrawPage() { return m_vpPage->getDrawPage(); }

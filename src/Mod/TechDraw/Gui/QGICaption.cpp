@@ -34,6 +34,8 @@
 
 #include <Mod/TechDraw/App/DrawView.h>
 
+#include <Base/UnhandledException.h>
+
 #include "QGICaption.h"
 #include "QGIView.h"
 #include "Rez.h"
@@ -55,7 +57,7 @@ QGICaption::QGICaption()
 }
 
 QVariant QGICaption::itemChange(GraphicsItemChange change, const QVariant &value)
-{
+try {
     // only updates for caption of views
     auto* parentView = dynamic_cast<QGIView*>(parentItem());
     if (!parentView) {
@@ -80,6 +82,10 @@ QVariant QGICaption::itemChange(GraphicsItemChange change, const QVariant &value
     }
 
     return QGCustomText::itemChange(change, value);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return value;
 }
 
 QPointF QGICaption::snapToView(QPointF pos) {
@@ -160,13 +166,16 @@ void QGICaption::setCaptionSnapIfChanged(TechDraw::DrawView* viewObj, const char
 }
 
 void QGICaption::mouseDoubleClickEvent(QGraphicsSceneMouseEvent* event)
-{
+try {
     setEditMode(true);
     event->accept();
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGICaption::focusOutEvent(QFocusEvent* event)
-{
+try {
     setEditMode(false);
 
     auto* parentView = dynamic_cast<QGIView*>(parentItem());
@@ -175,6 +184,9 @@ void QGICaption::focusOutEvent(QFocusEvent* event)
     }
 
     QGCustomText::focusOutEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void QGICaption::keyPressEvent(QKeyEvent* event)

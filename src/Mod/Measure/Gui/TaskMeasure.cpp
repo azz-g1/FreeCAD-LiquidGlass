@@ -476,12 +476,14 @@ void MeasureGui::TaskMeasure::updateAnnotation()
         return;
     }
 
-    Gui::ViewProvider* viewObject = guiDoc->getViewProvider(_mMeasureObject);
+    auto* viewObject = freecad_cast<MeasureGui::ViewProviderMeasureBase*>(
+        guiDoc->getViewProvider(_mMeasureObject)
+    );
     if (!viewObject) {
         return;
     }
 
-    dynamic_cast<MeasureGui::ViewProviderMeasureBase*>(viewObject)->positionAnno(_mMeasureObject);
+    viewObject->positionAnno(_mMeasureObject);
 }
 
 void TaskMeasure::closeDialog()

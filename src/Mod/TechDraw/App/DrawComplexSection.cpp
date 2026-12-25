@@ -145,8 +145,7 @@ const char* DrawComplexSection::ProjectionStrategyEnums[] = {"Offset", "Aligned"
                                                              nullptr};
 //NOLINTEND
 
-DrawComplexSection::DrawComplexSection() :
-    m_waitingForAlign(false)
+DrawComplexSection::DrawComplexSection()
 {
     static const char* fgroup = "Cutting Tool";
 
@@ -158,6 +157,13 @@ DrawComplexSection::DrawComplexSection() :
     ADD_PROPERTY_TYPE(ProjectionStrategy, ((long)0), fgroup, App::Prop_None,
                       "Make a single cut, or use the profile in pieces");
 //NOLINTEND
+}
+
+DrawComplexSection::~DrawComplexSection()
+{
+    // the threads use members of this class that are gone when the base class waits for them
+    waitForSectionCut();
+    waitForFaceFinding();
 }
 
 TopoDS_Shape DrawComplexSection::makeCuttingTool(double dMax)
@@ -241,7 +247,11 @@ TopoDS_Shape DrawComplexSection::prepareShape(const TopoDS_Shape& cutShape, doub
 
     //"Aligned" projection (Aligned Section)
     if (m_alignResult.IsNull()) {
-        return {};
+        // same as for a section cut without a result
+        BRep_Builder builder;
+        TopoDS_Compound noPieces;
+        builder.MakeCompound(noPieces);
+        return noPieces;
     }
 
     // our shape is already centered "left/right" and "up/down" so we don't need to
@@ -267,39 +277,12 @@ void DrawComplexSection::makeSectionCut(const TopoDS_Shape& baseShape)
         return DrawViewSection::makeSectionCut(baseShape);
     }
 
-    try {
-        connectAlignWatcher =
-            QObject::connect(&m_alignWatcher, &QFutureWatcherBase::finished, &m_alignWatcher,
-                             [this] { this->onSectionCutFinished(); });
-
-        // We create a lambda closure to hold a copy of baseShape.
-        // This is important because this variable might be local to the calling
-        // function and might get destructed before the parallel processing finishes.
-        auto lambda = [this, baseShape]{this->makeAlignedPieces(baseShape);};
-        m_alignFuture = QtConcurrent::run(std::move(lambda));
-        m_alignWatcher.setFuture(m_alignFuture);
-        waitingForAlign(true);
-    }
-    catch (...) {
-        Base::Console().warning("{} failed to make alignedPieces\n", Label.getValue());
-        return;
-    }
+    // This already runs in a separate thread if there is a Gui. The pieces have to be complete when
+    // onSectionCutFinished() is called.
+    m_alignResult.Nullify();
+    runInWorker([this, &baseShape]{this->makeAlignedPieces(baseShape);});
 
     return DrawViewSection::makeSectionCut(baseShape);
-}
-
-
-void DrawComplexSection::onSectionCutFinished()
-{
-    if (m_cutFuture.isRunning() ||  //waitingForCut()
-        m_alignFuture.isRunning()) {//waitingForAlign()
-        //can not continue yet.  return until the other thread ends
-        return;
-    }
-
-    DrawViewSection::onSectionCutFinished();
-
-    QObject::disconnect(connectAlignWatcher);
 }
 
 //! for Aligned strategy, cut the rawShape by each segment of the tool profile and arrange the
@@ -471,7 +454,7 @@ DrawComplexSection::findSectionPlaneIntersections(const TopoDS_Shape& shapeToInt
     if (shapeToIntersect.IsNull()) {
         // this shouldn't happen
         Base::Console().warning("DCS::findSectionPlaneInter - {} - cut shape is Null\n",
-                                getNameInDocument());
+                                nameForMessage());
         return {};
     }
     if (ProjectionStrategy.getValue() == 0) {//Offset
@@ -701,7 +684,7 @@ std::pair<Base::Vector3d, Base::Vector3d>
 //! find an axis for measuring rotation vs the line of sight
 Base::Vector3d DrawComplexSection::getReferenceAxis() const
 {
-    Base::Vector3d rawDirection = getBaseDVP()->Direction.getValue();
+    Base::Vector3d rawDirection = requireBaseDVP()->Direction.getValue();
     rawDirection.Normalize();
 
     return DU::closestBasisOriented(rawDirection);
@@ -825,7 +808,7 @@ bool DrawComplexSection::validateOffsetProfile(const TopoDS_Wire& profile, Base:
             angleRad > 0.0) {
             // profile segment is slightly skewed. possible bad SectionNormal?
             Base::Console().warning("{} profile is slightly skewed. Check SectionNormal low decimal places\n",
-                                    getNameInDocument());
+                                    nameForMessage());
             return false;
         }
     }
@@ -1404,7 +1387,15 @@ DrawComplexSection::getSegmentViewDirections(const TopoDS_Wire& profileWire,
     }
 
 
-    TopoDS_Shape profileSolidTool = cuttingToolFromProfile(profileWire, m_shapeSize);
+    // The size is not known yet if the base view is painted before the section has been cut. Any
+    // size gives the same directions.
+    double toolSize = m_shapeSize;
+    if (toolSize < Precision::Confusion()) {
+        Bnd_Box profileBox;
+        BRepBndLib::AddOptimal(profileWire, profileBox);
+        toolSize = std::sqrt(profileBox.SquareExtent());
+    }
+    TopoDS_Shape profileSolidTool = cuttingToolFromProfile(profileWire, toolSize);
     // this should be the flattened profile?  should not matter with disttoshape version of isonface.
     std::vector<TopoDS_Edge> relocatedEdgesAll = getUniqueEdges(profileWire);
 
@@ -1463,7 +1454,7 @@ DrawComplexSection::getSegmentViewDirections(const TopoDS_Wire& profileWire,
 void DrawComplexSection::assignFaceRepresentations(const std::vector<TechDraw::FacePtr>& faces,
                                                    const std::vector<TopoDS_Face>& occFaces)
 {
-    showProgressMessage(getNameInDocument(), "is mapping face representations");
+    showProgressMessage(nameForMessage(), "is mapping face representations");
 
     // Take the projector used for HLR when building the geometry
     HLRAlgo_Projector projector = geometryObject->getProjector(getProjectionCS());
@@ -1613,6 +1604,9 @@ bool DrawComplexSection::validateSketchNormal(App::DocumentObject* sketchObject)
 
     std::pair<Base::Vector3d, Base::Vector3d> normalX = sketchNormalAndX(sketchObject);
     auto* baseDvp = freecad_cast<DrawViewPart*>(BaseView.getValue());
+    if (!baseDvp) {
+        return false;
+    }
     double dot = std::fabs((normalX.first).Dot(baseDvp->Direction.getValue()));
     return DU::fpCompare(dot, 1, EWTOLERANCE);
 }
@@ -1734,6 +1728,9 @@ TopoDS_Wire DrawComplexSection::closeProfileForCut(const TopoDS_Wire& profileWir
     //       digits?
 
     auto* baseDvp = freecad_cast<DrawViewPart*>(BaseView.getValue());
+    if (!baseDvp) {
+        throw Base::RuntimeError("The complex section has no base view");
+    }
     TopoDS_Shape flatShape = GeometryObject::simpleProjection(profileWire, baseDvp->getProjectionCS());
     TopoDS_Wire flatWire = makeNoseToTailWire(flatShape);
     if (debugSection()) {

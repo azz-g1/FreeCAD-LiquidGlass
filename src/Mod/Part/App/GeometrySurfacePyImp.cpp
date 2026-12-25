@@ -134,6 +134,20 @@ PyObject* GeometrySurfacePy::toShape(PyObject* args) const
     return nullptr;
 }
 
+namespace
+{
+// OCCT crashes when it makes a shell of a surface that is infinite in only one direction, e.g. of a
+// cylinder or a cone. The infinite shell of a plane works.
+void checkShellBounds(double u1, double u2, double v1, double v2)
+{
+    const bool infiniteU = Precision::IsInfinite(u1) || Precision::IsInfinite(u2);
+    const bool infiniteV = Precision::IsInfinite(v1) || Precision::IsInfinite(v2);
+    if (infiniteU != infiniteV) {
+        throw Standard_DomainError("Surface is infinite, use 'Bounds' to limit it");
+    }
+}
+}  // namespace
+
 PyObject* GeometrySurfacePy::toShell(PyObject* args, PyObject* kwds) const
 {
     PyObject* bound = nullptr;
@@ -158,6 +172,9 @@ PyObject* GeometrySurfacePy::toShell(PyObject* args, PyObject* kwds) const
         if (!s.IsNull()) {
             if (segm) {
                 Standard_Boolean segment = Base::asBoolean(segm);
+                double u1, u2, v1, v2;
+                s->Bounds(u1, u2, v1, v2);
+                checkShellBounds(u1, u2, v1, v2);
                 BRepBuilderAPI_MakeShell mkBuilder(s, segment);
                 TopoDS_Shape sh = mkBuilder.Shape();
                 return new TopoShapeShellPy(new TopoShape(sh));
@@ -168,12 +185,17 @@ PyObject* GeometrySurfacePy::toShell(PyObject* args, PyObject* kwds) const
 
                 if (bound) {
                     Py::Tuple tuple(bound);
+                    if (tuple.size() != 4) {
+                        PyErr_SetString(PyExc_ValueError, "Bounds must be a tuple of four floats");
+                        return nullptr;
+                    }
                     u1 = double(Py::Float(tuple[0]));
                     u2 = double(Py::Float(tuple[1]));
                     v1 = double(Py::Float(tuple[2]));
                     v2 = double(Py::Float(tuple[3]));
                 }
 
+                checkShellBounds(u1, u2, v1, v2);
                 BRepBuilderAPI_MakeShell mkBuilder(s, u1, u2, v1, v2);
                 TopoDS_Shape sh = mkBuilder.Shape();
                 return new TopoShapeShellPy(new TopoShape(sh));

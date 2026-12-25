@@ -41,6 +41,7 @@
 #include <App/Application.h>
 #include <Base/Console.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include <Gui/MainWindow.h>
 #include <Gui/Widgets.h>
 #include <Mod/TechDraw/App/DrawViewAnnotation.h>
@@ -180,7 +181,7 @@ void QGIViewAnnotation::rotateView()
 }
 
 void QGIViewAnnotation::mouseDoubleClickEvent(QGraphicsSceneMouseEvent* event)
-{
+try {
     // forwards the double click on the page to the view provider, as of the item in the tree was
     // double clicked, just like the QGILeaderLine
     TechDraw::DrawViewAnnotation* annotation =
@@ -195,4 +196,7 @@ void QGIViewAnnotation::mouseDoubleClickEvent(QGraphicsSceneMouseEvent* event)
     }
     ViewProvider->startDefaultEditMode();
     QGraphicsItem::mouseDoubleClickEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }

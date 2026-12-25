@@ -37,6 +37,7 @@
 
 #include <Base/Interpreter.h>
 #include <Base/Color.h>
+#include <Base/UnhandledException.h>
 
 #include "PythonConsole.h"
 #include "PythonConsolePy.h"
@@ -560,7 +561,7 @@ QString PythonConsole::getInputString()
  * After a command is prompted completely the Python interpreter is started.
  */
 void PythonConsole::keyPressEvent(QKeyEvent* e)
-{
+try {
     bool restartHistory = true;
     QTextCursor cursor = this->textCursor();
     QTextCursor inputLineBegin = this->inputBegin();
@@ -696,6 +697,9 @@ void PythonConsole::keyPressEvent(QKeyEvent* e)
     if (restartHistory) {
         d->history.restart();
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 /**
@@ -976,7 +980,7 @@ void PythonConsole::changeEvent(QEvent* e)
 }
 
 void PythonConsole::mouseReleaseEvent(QMouseEvent* e)
-{
+try {
     if (e->button() == Qt::MiddleButton && e->spontaneous()) {
         // on Linux-like systems the middle mouse button is typically connected to a paste operation
         // which will insert some text at the mouse position
@@ -1015,12 +1019,15 @@ void PythonConsole::mouseReleaseEvent(QMouseEvent* e)
     }
     TextEdit::mouseReleaseEvent(e);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 /**
  * Drops the event \a e and writes the right Python command.
  */
 void PythonConsole::dropEvent(QDropEvent* e)
-{
+try {
     const QMimeData* mimeData = e->mimeData();
     if (mimeData->hasFormat(QLatin1String("text/x-action-items"))) {
         QByteArray itemData = mimeData->data(QLatin1String("text/x-action-items"));
@@ -1068,6 +1075,9 @@ void PythonConsole::dropEvent(QDropEvent* e)
             QPlainTextEdit::dropEvent(e);
         }
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 /** Dragging of action objects is allowed. */
@@ -1326,7 +1336,7 @@ void PythonConsole::overrideCursor(const QString& txt)
 }
 
 void PythonConsole::contextMenuEvent(QContextMenuEvent* e)
-{
+try {
     QMenu menu(this);
     QAction* a;
     bool mayPasteHere = cursorBeyond(this->textCursor(), this->inputBegin());
@@ -1378,6 +1388,9 @@ void PythonConsole::contextMenuEvent(QContextMenuEvent* e)
     else if (exec == saveh) {
         d->hGrpSettings->SetBool("SavePythonHistory", saveh->isChecked());
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void PythonConsole::onClearConsole()

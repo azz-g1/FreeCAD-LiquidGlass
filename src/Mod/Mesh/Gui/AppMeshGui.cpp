@@ -31,6 +31,7 @@
 
 #include <Base/Console.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 #include <Base/PyObjectBase.h>
 #include <Gui/Application.h>
 #include <Gui/BitmapFactory.h>
@@ -68,11 +69,11 @@ void loadMeshResource()
 
 namespace MeshGui
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("MeshGui")
+        : Base::PyExtensionModule<Module>("MeshGui")
     {
         add_varargs_method("convertToSTL", &Module::convertToSTL, "Convert a scene into an STL.");
         initialize("This module is the MeshGui module.");  // register with Python

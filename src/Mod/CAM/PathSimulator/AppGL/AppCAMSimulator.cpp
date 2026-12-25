@@ -22,6 +22,7 @@
 
 #include <Base/Console.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 
 #include "CAMSim.h"
 #include "CAMSimPy.h"
@@ -31,11 +32,11 @@
 namespace CAMSimulator
 {
 
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("CAMSimulator")
+        : Base::PyExtensionModule<Module>("CAMSimulator")
     {
         initialize("This module is the CAMSimulator module.");  // register with Python
     }

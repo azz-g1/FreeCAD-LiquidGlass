@@ -40,6 +40,7 @@
 #include <App/DocumentObject.h>
 #include <App/Link.h>
 #include <App/Part.h>
+#include <Base/UnhandledException.h>
 #include <Base/UnitsApi.h>
 #include <Gui/Application.h>
 #include <Gui/BitmapFactory.h>
@@ -287,8 +288,11 @@ void DlgScale::apply()
 }
 
 void DlgScale::reject()
-{
+try {
     QDialog::reject();
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 //! retrieve the document objects associated with the selected items in the list

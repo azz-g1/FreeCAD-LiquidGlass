@@ -87,6 +87,11 @@ class AssemblyTestBase(unittest.TestCase):
 
 
 class TestCore(AssemblyTestBase):
+    def test_generate_simulation_needs_object(self):
+        for argument in (None, 1, "Simulation", self.doc):
+            with self.assertRaises(TypeError):
+                self.assembly.generateSimulation(argument)
+
     def test_component_count_for_link_array(self):
         source = self.doc.addObject("Part::Box", "ArraySource")
         array = self.assembly.newObject("App::Link", "Array")

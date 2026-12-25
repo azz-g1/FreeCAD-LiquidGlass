@@ -29,6 +29,7 @@
 #include <QPaintEvent>
 #include <QPainter>
 #include <Base/Quantity.h>
+#include <Base/UnhandledException.h>
 #include <Base/Unit.h>
 #include <cmath>
 #include <limits>
@@ -111,7 +112,7 @@ void GuiDisplay::paintEvent(QPaintEvent* event)
 }
 
 bool GuiDisplay::eventFilter(QObject* watched, QEvent* event)
-{
+try {
     // keep the markers the same size as the slider they cover
     if (watched == ui->stageSlider && event->type() == QEvent::Resize) {
         opMarkers->setGeometry(ui->stageSlider->rect());
@@ -121,6 +122,10 @@ bool GuiDisplay::eventFilter(QObject* watched, QEvent* event)
         }
     }
     return QWidget::eventFilter(watched, event);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }
 
 void GuiDisplay::resizeEvent(QResizeEvent* event)

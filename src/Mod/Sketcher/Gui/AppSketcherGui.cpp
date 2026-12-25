@@ -22,6 +22,7 @@
 
 #include <Base/Console.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 #include <Base/PyObjectBase.h>
 #include <App/Document.h>
 #include <Gui/Application.h>
@@ -62,11 +63,11 @@ void loadSketcherResource()
 
 namespace SketcherGui
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("SketcherGui")
+        : Base::PyExtensionModule<Module>("SketcherGui")
     {
         add_varargs_method(
             "findModelTreeWidget",

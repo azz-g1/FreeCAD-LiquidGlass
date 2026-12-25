@@ -210,4 +210,13 @@ TEST_F(MeasureDistance, testLinkedCompoundKeepsInternalLocation)
     EXPECT_EQ(md->Position1.getValue(), Base::Vector3d(100.0, 0.0, 20.0));
     EXPECT_EQ(md->Position2.getValue(), Base::Vector3d(100.0, 0.0, 0.0));
 }
+
+TEST_F(MeasureDistance, testProxyOfOtherType)
+{
+    // a property with this name that is not a Python object ended the application
+    auto* measure = getDocument()->addObject<Measure::MeasureDistance>("Distance");
+    ASSERT_TRUE(measure->addDynamicProperty("App::PropertyString", "Proxy"));
+
+    EXPECT_TRUE(measure->MeasureBase::getSubject().empty());
+}
 // NOLINTEND

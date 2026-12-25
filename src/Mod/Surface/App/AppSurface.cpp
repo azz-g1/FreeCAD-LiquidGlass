@@ -23,6 +23,7 @@
 #include <Base/Console.h>
 #include <Base/Interpreter.h>
 #include <Base/Parameter.h>
+#include <Base/PyExtensionModule.h>
 
 #include "Blending/BlendCurvePy.h"
 #include "Blending/BlendPointPy.h"
@@ -40,11 +41,11 @@
 
 namespace Surface
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("Surface")
+        : Base::PyExtensionModule<Module>("Surface")
     {
         initialize("This module is the Surface module.");  // register with Python
     }

@@ -28,6 +28,7 @@
 
 #include <Base/Console.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 #include <Base/PyObjectBase.h>
 #include <Gui/Application.h>
 #include <Gui/Language/Translator.h>
@@ -83,11 +84,11 @@ void loadPartDesignResource()
 
 namespace PartDesignGui
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("PartDesignGui")
+        : Base::PyExtensionModule<Module>("PartDesignGui")
     {
         initialize("This module is the PartDesignGui module.");  // register with Python
     }

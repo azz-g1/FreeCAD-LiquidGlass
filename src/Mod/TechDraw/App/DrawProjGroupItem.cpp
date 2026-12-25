@@ -72,6 +72,11 @@ DrawProjGroupItem::DrawProjGroupItem()
     }
 }
 
+DrawProjGroupItem::~DrawProjGroupItem()
+{
+    waitForFaceFinding();
+}
+
 void DrawProjGroupItem::onChanged(const App::Property *prop)
 {
     if ((prop == &X) || (prop == &Y)) {

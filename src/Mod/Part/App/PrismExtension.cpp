@@ -23,6 +23,7 @@
  ***************************************************************************/
 
 #include <BRepPrimAPI_MakePrism.hxx>
+#include <Standard_NullObject.hxx>
 
 
 #include <Base/Tools.h>
@@ -72,6 +73,11 @@ void PrismExtension::extensionOnChanged(const App::Property* prop)
 
 TopoDS_Shape PrismExtension::makePrism(double height, const TopoDS_Face& face) const
 {
+    // No face can be built from a polygon with sizes that OCCT considers to be infinite
+    if (face.IsNull()) {
+        throw Standard_NullObject("Base face of the prism is invalid");
+    }
+
     // the direction vector for the prism is the height for z and the given angle
     BRepPrimAPI_MakePrism mkPrism(
         face,

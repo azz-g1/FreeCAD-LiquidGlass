@@ -22,6 +22,7 @@
  *                                                                         *
  ***************************************************************************/
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -1450,11 +1451,18 @@ std::pair<int, int> DrawUtil::nearestFraction(double val, int maxDenom)
 //  ( 1  0 ) ( 1  0 ) ( 1  0 )
 // Instead of keeping the sequence of continued fraction terms,
 // we just keep the last partial product of these matrices.
+    if (!std::isfinite(val) || maxDenom < 1) {
+        // the loop below would not end
+        return {0, 1};
+    }
+
     std::pair<int, int> result;
     long m[2][2];
     long maxden = maxDenom;
     long ai;
-    double x = val;
+    // the result cannot be larger than an int
+    constexpr double maxInt = std::numeric_limits<int>::max();
+    double x = std::clamp(val, -maxInt, maxInt);
     double startx = x;
 
     /* initialize matrix */

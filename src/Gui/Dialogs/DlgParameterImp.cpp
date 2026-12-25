@@ -36,6 +36,7 @@
 #include <App/Application.h>
 #include <Base/Exception.h>
 #include <Base/Parameter.h>
+#include <Base/UnhandledException.h>
 
 #include "Dialogs/DlgParameterImp.h"
 #include "ui_DlgParameter.h"
@@ -281,7 +282,7 @@ void DlgParameterImp::reject()
 }
 
 void DlgParameterImp::showEvent(QShowEvent*)
-{
+try {
     ParameterGrp::handle hGrp
         = App::GetApplication().GetUserParameter().GetGroup("BaseApp")->GetGroup("Preferences");
     hGrp = hGrp->GetGroup("ParameterEditor");
@@ -296,9 +297,12 @@ void DlgParameterImp::showEvent(QShowEvent*)
         this->setGeometry(rect);
     }
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void DlgParameterImp::closeEvent(QCloseEvent*)
-{
+try {
     ParameterGrp::handle hGrp
         = App::GetApplication().GetUserParameter().GetGroup("BaseApp")->GetGroup("Preferences");
     hGrp = hGrp->GetGroup("ParameterEditor");
@@ -320,6 +324,9 @@ void DlgParameterImp::closeEvent(QCloseEvent*)
         str << "(" << r.left() << "," << r.top() << "," << r.right() << "," << r.bottom() << ")";
         hGrp->SetASCII("Geometry", str.str().c_str());
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void DlgParameterImp::onGroupSelected(QTreeWidgetItem* item)
@@ -518,13 +525,16 @@ void ParameterGroup::contextMenuEvent(QContextMenuEvent* event)
 }
 
 void ParameterGroup::keyPressEvent(QKeyEvent* event)
-{
+try {
     if (event->matches(QKeySequence::Delete)) {
         onDeleteSelectedItem();
     }
     else {
         QTreeWidget::keyPressEvent(event);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void ParameterGroup::onDeleteSelectedItem()
@@ -754,13 +764,16 @@ void ParameterValue::contextMenuEvent(QContextMenuEvent* event)
 }
 
 void ParameterValue::keyPressEvent(QKeyEvent* event)
-{
+try {
     if (event->matches(QKeySequence::Delete)) {
         onDeleteSelectedItem();
     }
     else {
         QTreeWidget::keyPressEvent(event);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void ParameterValue::resizeEvent(QResizeEvent* event)
@@ -1078,7 +1091,7 @@ void ParameterGroupItem::fillUp()
 }
 
 void ParameterGroupItem::setData(int column, int role, const QVariant& value)
-{
+try {
     if (role == Qt::EditRole) {
         QString oldName = text(0);
         QString newName = value.toString();
@@ -1118,6 +1131,9 @@ void ParameterGroupItem::setData(int column, int role, const QVariant& value)
 
     QTreeWidgetItem::setData(column, role, value);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 QVariant ParameterGroupItem::data(int column, int role) const
 {
@@ -1145,7 +1161,7 @@ ParameterValueItem::ParameterValueItem(QTreeWidget* parent, const Base::Referenc
 ParameterValueItem::~ParameterValueItem() = default;
 
 void ParameterValueItem::setData(int column, int role, const QVariant& value)
-{
+try {
     if (role == Qt::EditRole) {
         QString oldName = text(0);
         QString newName = value.toString();
@@ -1161,6 +1177,9 @@ void ParameterValueItem::setData(int column, int role, const QVariant& value)
     }
 
     QTreeWidgetItem::setData(column, role, value);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 // --------------------------------------------------------------------

@@ -24,6 +24,8 @@
 #include <QEvent>
 #include <QKeyEvent>
 
+#include <Base/UnhandledException.h>
+
 #include "DrawSketchKeyboardManager.h"
 
 using namespace SketcherGui;
@@ -61,7 +63,7 @@ void DrawSketchKeyboardManager::resetMode()
 }
 
 bool DrawSketchKeyboardManager::eventFilter(QObject* object, QEvent* event)
-{
+try {
     Q_UNUSED(object);
     if (!vpViewer) {
         return false;
@@ -93,6 +95,10 @@ bool DrawSketchKeyboardManager::eventFilter(QObject* object, QEvent* event)
         return false;  // do not intercept the event and feed it to the widget
     }
 
+    return false;
+}
+catch (...) {
+    Base::reportUnhandledException();
     return false;
 }
 

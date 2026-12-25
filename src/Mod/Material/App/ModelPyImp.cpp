@@ -60,16 +60,20 @@ Py::String ModelPy::getLibraryName() const
 Py::String ModelPy::getLibraryRoot() const
 {
     auto library = getModelPtr()->getLibrary();
-    if (!library->isLocal()) {
+    if (!library || !library->isLocal()) {
         return "";
     }
-    return Py::String(library ? library->getDirectoryPath().toStdString() : "");
+    return Py::String(library->getDirectoryPath().toStdString());
 }
 
 Py::Object ModelPy::getLibraryIcon() const
 {
     auto library = getModelPtr()->getLibrary();
-    return Py::Bytes(library->getIcon().data(), library->getIcon().size());
+    if (!library) {
+        return Py::Bytes();
+    }
+    const QByteArray icon = library->getIcon();
+    return Py::Bytes(icon.data(), icon.size());
 }
 
 Py::String ModelPy::getName() const

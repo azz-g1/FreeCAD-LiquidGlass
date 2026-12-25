@@ -26,6 +26,7 @@
 
 #include <App/DocumentObject.h>
 #include <Base/Console.h>
+#include <Base/UnhandledException.h>
 #include <Mod/Spreadsheet/App/Sheet.h>
 
 #include "LineEdit.h"
@@ -47,7 +48,7 @@ QWidget* SpreadsheetDelegate::createEditor(
     const QStyleOptionViewItem&,
     const QModelIndex& index
 ) const
-{
+try {
     App::CellAddress addr(index.row(), index.column());
     App::Range range(addr, addr);
     if (sheet && sheet->getCellBinding(range)) {
@@ -64,6 +65,10 @@ QWidget* SpreadsheetDelegate::createEditor(
         &SpreadsheetDelegate::onEditorFinishedWithKey
     );
     return editor;
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return nullptr;
 }
 
 void SpreadsheetDelegate::setEditorData(QWidget* editor, const QModelIndex& index) const
@@ -133,7 +138,7 @@ void SpreadsheetDelegate::paint(
     const QStyleOptionViewItem& option,
     const QModelIndex& index
 ) const
-{
+try {
     QStyledItemDelegate::paint(painter, option, index);
     if (!sheet) {
         return;
@@ -142,6 +147,9 @@ void SpreadsheetDelegate::paint(
     drawBorder(painter, option, sheet->getCellBindingBorder(addr), Qt::blue, Qt::SolidLine);
     drawBorder(painter, option, sheet->getCopyOrCutBorder(addr, true), Qt::green, Qt::DashLine);
     drawBorder(painter, option, sheet->getCopyOrCutBorder(addr, false), Qt::red, Qt::DashLine);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 #include "moc_SpreadsheetDelegate.cpp"

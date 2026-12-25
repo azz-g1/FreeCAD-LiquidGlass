@@ -39,6 +39,7 @@
 #include <App/Part.h>
 #include <Base/Console.h>
 #include <Base/Exception.h>
+#include <Base/UnhandledException.h>
 #include <Base/UnitsApi.h>
 #include <Gui/Application.h>
 #include <Gui/Command.h>
@@ -1482,12 +1483,15 @@ SectionCut::~SectionCut()
 }
 
 void SectionCut::reject()
-{
+try {
     QDialog::reject();
     auto dw = qobject_cast<QDockWidget*>(parent());
     if (dw) {
         dw->deleteLater();
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void SectionCut::onGroupBoxXtoggled()

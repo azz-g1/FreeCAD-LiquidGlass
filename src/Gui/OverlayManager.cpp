@@ -49,6 +49,7 @@
 #include <Base/Console.h>
 #include <Base/Parameter.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include <App/Application.h>
 #include "Application.h"
 #include "BitmapFactory.h"
@@ -1829,7 +1830,7 @@ static inline bool isNear(const QPoint& a, const QPoint& b, int tol = 16)
 }
 
 bool OverlayManager::eventFilter(QObject* o, QEvent* ev)
-{
+try {
     if (d->intercepting || !getMainWindow() || !o->isWidgetType()) {
         return false;
     }
@@ -2119,6 +2120,10 @@ bool OverlayManager::eventFilter(QObject* o, QEvent* ev)
         default:
             break;
     }
+    return false;
+}
+catch (...) {
+    Base::reportUnhandledException();
     return false;
 }
 

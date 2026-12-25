@@ -932,8 +932,10 @@ std::tuple<bool, PartDesign::Body*> SketchWorkflow::shouldCreateBody()
     PartDesign::Body* pdBody
         = PartDesignGui::getBody(/* messageIfNot = */ false, true, true, &topParent);
     if (pdBody && topParent->isLink()) {
-        auto* xLink = dynamic_cast<App::Link*>(topParent);
-        pdBody->Placement.setValue(xLink->Placement.getValue());
+        // an element of a link array is a link of another type
+        if (auto* xLink = freecad_cast<App::Link*>(topParent)) {
+            pdBody->Placement.setValue(xLink->Placement.getValue());
+        }
     }
     if (!pdBody) {
         if (appdocument->countObjectsOfType<PartDesign::Body>() == 0) {

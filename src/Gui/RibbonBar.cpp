@@ -14,6 +14,8 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <Base/UnhandledException.h>
+
 #include "Application.h"
 #include "Command.h"
 #include "MainWindow.h"
@@ -1044,7 +1046,7 @@ void RibbonBar::fitGroups()
 }
 
 bool RibbonBar::eventFilter(QObject* object, QEvent* event)
-{
+try {
     if (object == content) {
         if (event->type() == QEvent::Resize) {
             keepFocus([this]() { fitGroups(); });
@@ -1080,4 +1082,8 @@ bool RibbonBar::eventFilter(QObject* object, QEvent* event)
         }
     }
     return QToolBar::eventFilter(object, event);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }

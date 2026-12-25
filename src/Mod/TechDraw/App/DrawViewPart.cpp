@@ -163,11 +163,46 @@ DrawViewPart::~DrawViewPart()
     if (m_hlrFuture.isRunning()) {
         Base::Console().message("{} is abandoning a running HLR\n", Label.getValue());
     }
+    waitForFaceFinding();
+    removeAllReferencesFromGeom();
+}
+
+void DrawViewPart::waitForFaceFinding()
+{
     if (m_faceFuture.isRunning()) {
         Base::Console().message("{} is waiting for face finding to finish\n", Label.getValue());
         m_faceFuture.waitForFinished();
     }
-    removeAllReferencesFromGeom();
+    QObject::disconnect(connectFaceWatcher);
+    waitingForFaces(false);
+}
+
+std::string DrawViewPart::nameForMessage() const
+{
+    const char* name = getNameInDocument();
+    return name ? name : "";
+}
+
+void DrawViewPart::runInWorker(const std::function<void()>& task) const
+{
+    std::string error;
+    try {
+        task();
+        return;
+    }
+    catch (const Standard_Failure& e) {
+        error = e.GetMessageString();
+    }
+    catch (const Base::Exception& e) {
+        error = e.what();
+    }
+    catch (const std::exception& e) {
+        error = e.what();
+    }
+    catch (...) {
+        error = "unknown error";
+    }
+    Base::Console().error("{} failed in a separate thread - {}\n", nameForMessage(), error);
 }
 
 //! returns a compound of all the shapes from the DocumentObjects in the Source &
@@ -242,7 +277,7 @@ App::DocumentObjectExecReturn* DrawViewPart::execute()
 
     TopoDS_Shape shape = getSourceShape();
     if (shape.IsNull()) {
-        Base::Console().message("DVP::execute - {} - Source shape is Null.\n", getNameInDocument());
+        Base::Console().message("DVP::execute - {} - Source shape is Null.\n", nameForMessage());
         return DrawView::execute();
     }
 
@@ -403,6 +438,9 @@ TechDraw::GeometryObjectPtr DrawViewPart::buildGeometryObject(const TopoDS_Shape
 //! continue processing after hlr thread completes
 void DrawViewPart::onHlrFinished()
 {
+    // the face finding for the previous geometry may still be using it
+    waitForFaceFinding();
+
     //now that the new GeometryObject is fully populated, we can replace the old one
     if (m_tempGeometryObject) {
         geometryObject = m_tempGeometryObject;//replace with new
@@ -414,7 +452,7 @@ void DrawViewPart::onHlrFinished()
 
     if (!hasGeometry()) {
         Base::Console().error("TechDraw did not retrieve any geometry for {}/{}\n",
-                              getNameInDocument(), Label.getValue());
+                              nameForMessage(), Label.getValue());
     }
 
     //the last hlr related task is to make a bbox of the results
@@ -422,7 +460,7 @@ void DrawViewPart::onHlrFinished()
 
     waitingForHlr(false);
     QObject::disconnect(connectHlrWatcher);
-    showProgressMessage(getNameInDocument(), "has finished finding hidden lines");
+    showProgressMessage(nameForMessage(), "has finished finding hidden lines");
 
     postHlrTasks();//application level tasks that depend on HLR/GO being complete
 
@@ -444,7 +482,7 @@ void DrawViewPart::onHlrFinished()
                 QObject::connect(&m_faceWatcher, &QFutureWatcherBase::finished, &m_faceWatcher,
                                  [this] { this->onFacesFinished(); });
 
-            auto lambda = [this]{this->extractFaces();};
+            auto lambda = [this]{this->runInWorker([this]{this->extractFaces();});};
             m_faceFuture = QtConcurrent::run(std::move(lambda));
             m_faceWatcher.setFuture(m_faceFuture);
             waitingForFaces(true);
@@ -452,7 +490,7 @@ void DrawViewPart::onHlrFinished()
         catch (Standard_Failure& e) {
             waitingForFaces(false);
             Base::Console().error("DVP::partExec - {} - extractFaces failed - {} **\n",
-                                  getNameInDocument(), e.GetMessageString());
+                                  nameForMessage(), e.GetMessageString());
             throw Base::RuntimeError("DVP::onHlrFinished - error extracting faces");
         }
     }
@@ -518,7 +556,7 @@ void DrawViewPart::extractFaces()
         return;
     }
 
-    showProgressMessage(getNameInDocument(), "is extracting faces");
+    showProgressMessage(nameForMessage(), "is extracting faces");
 
     const std::vector<TechDraw::BaseGeomPtr>& goEdges =
         geometryObject->getVisibleFaceEdges(SmoothVisible.getValue(), SeamVisible.getValue());
@@ -622,7 +660,7 @@ void DrawViewPart::findFacesV26_3(const std::vector<BaseGeomPtr> &goEdges)
     for (unsigned int i = 0; i < faceGeoms.size(); ++i) {
         if (faceGeoms[i]->getRepresentation() == FaceRepresentation::Failed) {
             Base::Console().warning("FaceFinder v26.3: Failed to determine how to display face {}.Face{}\n",
-                                    getNameInDocument(), i);
+                                    nameForMessage(), i);
         }
     }
 }
@@ -671,7 +709,7 @@ void DrawViewPart::findFacesV0_21(const std::vector<BaseGeomPtr> &goEdges)
     if (sortedWires.empty()) {
         Base::Console().warning(
             "DVP::findFacesNew - {} - Cannot make faces from projected edges\n",
-            getNameInDocument());
+            nameForMessage());
     }
     else {
         constexpr double minWireArea = 0.000001;//arbitrary very small face size
@@ -796,7 +834,7 @@ void DrawViewPart::findFacesV0_17(const std::vector<BaseGeomPtr> &goEdges)
     if (sortedWires.empty()) {
         Base::Console().warning(
             "DVP::findFacesOld - {} -Cannott make faces from projected edges\n",
-            getNameInDocument());
+            nameForMessage());
         return;
     }
     else {
@@ -820,7 +858,7 @@ void DrawViewPart::onFacesFinished()
     //    Base::Console().message("DVP::onFacesFinished() - {}\n", getNameInDocument());
     waitingForFaces(false);
     QObject::disconnect(connectFaceWatcher);
-    showProgressMessage(getNameInDocument(), "has finished extracting faces");
+    showProgressMessage(nameForMessage(), "has finished extracting faces");
 
     // Now we can recompute Dimensions and do other tasks possibly depending on Face extraction
     postFaceExtractionTasks();
@@ -831,7 +869,7 @@ void DrawViewPart::onFacesFinished()
 void DrawViewPart::assignFaceRepresentations(const std::vector<TechDraw::FacePtr>& faces,
                                              const std::vector<TopoDS_Face>& occFaces)
 {
-    showProgressMessage(getNameInDocument(), "is identifying faces representing voids");
+    showProgressMessage(nameForMessage(), "is identifying faces representing voids");
 
     // Take the very same projector and shape used for HLR when building the geometry
     HLRAlgo_Projector projector = geometryObject->getProjector(getProjectionCS());
@@ -1287,7 +1325,7 @@ gp_Ax2 DrawViewPart::getProjectionCS(const Base::Vector3d pt) const
         viewAxis = gp_Ax2(gOrg, gDir, gXDir);
     }
     catch (...) {
-        Base::Console().warning("DVP - {} - failed to create projection CS\n", getNameInDocument());
+        Base::Console().warning("DVP - {} - failed to create projection CS\n", nameForMessage());
     }
     return viewAxis;
 }
@@ -1387,6 +1425,8 @@ bool DrawViewPart::identifyVoids()
 void DrawViewPart::unsetupObject()
 {
 //    Base::Console().message("DVP::unsetupObject()\n");
+    // the thread uses links and the name of this view
+    waitForFaceFinding();
     nowUnsetting = true;
     App::Document* doc = getDocument();
     std::string docName = doc->getName();
@@ -1495,7 +1535,7 @@ void DrawViewPart::rotate(const RotationMotion& motion)
 
 void DrawViewPart::spin(const SpinDirection& spindirection)
 {
-    double angle;
+    double angle = 0.0;
     if (spindirection == SpinDirection::CW)
         angle = std::numbers::pi / 2.0;// Top -> Right -> Bottom -> Left -> Top
     if (spindirection == SpinDirection::CCW)

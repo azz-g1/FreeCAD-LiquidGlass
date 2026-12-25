@@ -32,6 +32,7 @@
 
 
 #include <Base/Interpreter.h>
+#include <Base/UnhandledException.h>
 #include <App/Document.h>
 #include <App/DocumentObject.h>
 #include <Gui/Selection/Selection.h>
@@ -278,12 +279,15 @@ TaskThicknessParameters::~TaskThicknessParameters()
 }
 
 void TaskThicknessParameters::changeEvent(QEvent* e)
-{
+try {
     TaskBox::changeEvent(e);
     if (e->type() == QEvent::LanguageChange) {
         ui->retranslateUi(proxy);
         updateModeControls(ui->modeComboBox->currentIndex());
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void TaskThicknessParameters::apply()

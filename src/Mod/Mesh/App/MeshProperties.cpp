@@ -23,6 +23,7 @@
  ***************************************************************************/
 
 
+#include <Base/CountedRead.h>
 #include <Base/Converter.h>
 #include <Base/Exception.h>
 #include <Base/Reader.h>
@@ -159,10 +160,13 @@ void PropertyNormalList::RestoreDocFile(Base::Reader& reader)
     Base::InputStream str(reader);
     uint32_t uCt = 0;
     str >> uCt;
-    std::vector<Base::Vector3f> values(uCt);
-    for (auto& it : values) {
-        str >> it.x >> it.y >> it.z;
-    }
+    auto values = Base::readCounted<std::vector<Base::Vector3f>>(
+        str,
+        uCt,
+        [](Base::InputStream& in, Base::Vector3f& it) {
+            in >> it.x >> it.y >> it.z;
+        }
+    );
     setValues(values);
 }
 
@@ -352,12 +356,15 @@ void PropertyCurvatureList::RestoreDocFile(Base::Reader& reader)
     Base::InputStream str(reader);
     uint32_t uCt = 0;
     str >> uCt;
-    std::vector<CurvatureInfo> values(uCt);
-    for (auto& it : values) {
-        str >> it.fMaxCurvature >> it.fMinCurvature;
-        str >> it.cMaxCurvDir.x >> it.cMaxCurvDir.y >> it.cMaxCurvDir.z;
-        str >> it.cMinCurvDir.x >> it.cMinCurvDir.y >> it.cMinCurvDir.z;
-    }
+    auto values = Base::readCounted<std::vector<CurvatureInfo>>(
+        str,
+        uCt,
+        [](Base::InputStream& in, CurvatureInfo& it) {
+            in >> it.fMaxCurvature >> it.fMinCurvature;
+            in >> it.cMaxCurvDir.x >> it.cMaxCurvDir.y >> it.cMaxCurvDir.z;
+            in >> it.cMinCurvDir.x >> it.cMinCurvDir.y >> it.cMinCurvDir.z;
+        }
+    );
 
     setValues(values);
 }
@@ -644,23 +651,25 @@ void PropertyMaterial::RestoreDocFile(Base::Reader& reader)
     auto restoreColor = [&str](std::vector<Base::Color>& color) {
         uint32_t count = 0;
         str >> count;
-        color.resize(count);
-        for (auto& it : color) {
-            uint32_t value {};  // must be 32 bit long
-            str >> value;
-            it.setPackedValue(value);
-        }
+        color = Base::readCounted<std::vector<Base::Color>>(
+            str,
+            count,
+            [](Base::InputStream& in, Base::Color& it) {
+                uint32_t value {};  // must be 32 bit long
+                in >> value;
+                it.setPackedValue(value);
+            }
+        );
     };
 
     auto restoreFloat = [&str](std::vector<float>& value) {
         uint32_t count = 0;
         str >> count;
-        value.resize(count);
-        for (auto& it : value) {
-            float valueF {};
-            str >> valueF;
-            it = valueF;
-        }
+        value = Base::readCounted<std::vector<float>>(
+            str,
+            count,
+            [](Base::InputStream& in, float& it) { in >> it; }
+        );
     };
 
     MeshCore::Material material;

@@ -29,6 +29,7 @@
 
 
 #include <Base/Interpreter.h>
+#include <Base/UnhandledException.h>
 #include <Gui/MainWindow.h>
 
 #include "UnitTestImp.h"
@@ -253,9 +254,12 @@ void UnitTestDialog::showErrorDialog(const char* title, const char* message)
  * Closes and resets this dialog.
  */
 void UnitTestDialog::reject()
-{
+try {
     reset();
     QDialog::reject();
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 /**

@@ -32,7 +32,7 @@ using namespace Base;
 
 
 Translate::Translate()
-    : Py::ExtensionModule<Translate>("__Translate__")
+    : Base::PyExtensionModule<Translate>("__Translate__")
 {
     QtModulePy::initialize(*this);
 }

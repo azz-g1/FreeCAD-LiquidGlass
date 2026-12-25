@@ -26,6 +26,7 @@
 
 
 #include "OCCError.h"
+#include "ParameterRange.h"
 #include "TrimmedCurvePy.h"
 #include "TrimmedCurvePy.cpp"
 
@@ -66,12 +67,17 @@ PyObject* TrimmedCurvePy::setParameterRange(PyObject* args)
             if (!PyArg_ParseTuple(args, "|dd", &u, &v)) {
                 return nullptr;
             }
+            checkParameterRange(u, v);
             getGeomTrimmedCurvePtr()->setRange(u, v);
             Py_Return;
         }
     }
     catch (Base::CADKernelError& e) {
         PyErr_SetString(PartExceptionOCCError, e.what());
+        return nullptr;
+    }
+    catch (Standard_Failure& e) {
+        PyErr_SetString(PartExceptionOCCError, e.GetMessageString());
         return nullptr;
     }
 

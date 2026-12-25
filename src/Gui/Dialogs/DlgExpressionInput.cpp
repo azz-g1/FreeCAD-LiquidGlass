@@ -38,6 +38,7 @@
 #include <App/VarSet.h>
 #include <Base/Console.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include <regex>
 
 #include "Dialogs/DlgExpressionInput.h"
@@ -475,7 +476,7 @@ void DlgExpressionInput::mouseReleaseEvent(QMouseEvent* event)
 }
 
 void DlgExpressionInput::mousePressEvent(QMouseEvent* event)
-{
+try {
     Q_UNUSED(event);
 
     // The 'FramelessWindowHint' is also set when the background is transparent.
@@ -487,6 +488,9 @@ void DlgExpressionInput::mousePressEvent(QMouseEvent* event)
             this->reject();
         }
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void DlgExpressionInput::show()

@@ -25,17 +25,18 @@
 
 #include <Base/GeometryPyCXX.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 #include <Base/VectorPy.h>
 #include <Base/Tools.h>
 
 
 namespace PartDesign
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("_PartDesign")
+        : Base::PyExtensionModule<Module>("_PartDesign")
     {
         add_varargs_method("makeFilletArc", &Module::makeFilletArc, "makeFilletArc(...) -- Fillet arc.");
         initialize("This module is the PartDesign module.");  // register with Python

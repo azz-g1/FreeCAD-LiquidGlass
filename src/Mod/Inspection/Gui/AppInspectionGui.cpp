@@ -22,6 +22,7 @@
 
 #include <Base/Console.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 #include <Base/PyObjectBase.h>
 #include <Gui/Application.h>
 
@@ -35,11 +36,11 @@ void CreateInspectionCommands();
 
 namespace InspectionGui
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("InspectionGui")
+        : Base::PyExtensionModule<Module>("InspectionGui")
     {
         initialize("This module is the InspectionGui module.");  // register with Python
     }

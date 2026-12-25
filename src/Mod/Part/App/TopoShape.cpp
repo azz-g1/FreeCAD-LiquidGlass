@@ -129,6 +129,7 @@
 #include <ShapeFix_Shape.hxx>
 #include <ShapeUpgrade_RemoveInternalWires.hxx>
 #include <ShapeUpgrade_ShellSewing.hxx>
+#include <Standard_DomainError.hxx>
 #include <Standard_Failure.hxx>
 #include <Standard_Version.hxx>
 #include <STEPControl_Reader.hxx>
@@ -2208,6 +2209,11 @@ TopoDS_Shape TopoShape::makeTorus(
     // https://forum.freecad.org/viewtopic.php?f=3&t=1445
     // https://forum.freecad.org/viewtopic.php?f=3&t=52719
     // Build a torus
+    for (double value : {radius1, radius2, angle1, angle2, angle3}) {
+        if (!std::isfinite(value)) {
+            throw Standard_DomainError("Torus with an invalid radius or angle");
+        }
+    }
     gp_Circ circle;
     circle.SetRadius(radius2);
     gp_Pnt pos(radius1, 0, 0);

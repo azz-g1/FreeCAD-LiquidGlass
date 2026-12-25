@@ -30,6 +30,7 @@
 
 #include <Base/Console.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 
 #include <Mod/TechDraw/App/DrawLeaderLine.h>
 #include <Mod/TechDraw/App/DrawTile.h>
@@ -104,7 +105,7 @@ QGIWeldSymbol::QGIWeldSymbol() :
 }
 
 QVariant QGIWeldSymbol::itemChange(GraphicsItemChange change, const QVariant &value)
-{
+try {
     if (change == ItemSelectedHasChanged && scene()) {
         if(isSelected()) {
             setPrettySel();
@@ -115,6 +116,10 @@ QVariant QGIWeldSymbol::itemChange(GraphicsItemChange change, const QVariant &va
         // nothing special!
     }
     return QGIView::itemChange(change, value);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return value;
 }
 
 void QGIWeldSymbol::updateView(bool update)
@@ -420,7 +425,7 @@ std::vector<QGITile*> QGIWeldSymbol::getQGITiles() const
 }
 
 void QGIWeldSymbol::hoverEnterEvent(QGraphicsSceneHoverEvent *event)
-{
+try {
     Q_UNUSED(event);
     if (isSelected()) {
         setCurrentColor(getSelectColor());
@@ -431,9 +436,12 @@ void QGIWeldSymbol::hoverEnterEvent(QGraphicsSceneHoverEvent *event)
     }
     QGIView::hoverEnterEvent(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGIWeldSymbol::hoverLeaveEvent(QGraphicsSceneHoverEvent *event)
-{
+try {
     Q_UNUSED(event);
     if(isSelected()) {
         setCurrentColor(getSelectColor());
@@ -443,6 +451,9 @@ void QGIWeldSymbol::hoverLeaveEvent(QGraphicsSceneHoverEvent *event)
         setPrettyNormal();
     }
     QGIView::hoverLeaveEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void QGIWeldSymbol::drawBorder()

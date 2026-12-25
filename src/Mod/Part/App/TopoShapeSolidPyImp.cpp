@@ -277,6 +277,10 @@ PyObject* TopoShapeSolidPy::offsetFaces(PyObject* args) const
                 // set offset of the requested faces
                 const TopoDS_Shape& face
                     = static_cast<TopoShapePy*>((*it).ptr())->getTopoShapePtr()->getShape();
+                if (face.IsNull()) {
+                    PyErr_SetString(PartExceptionOCCError, "Face is null");
+                    return nullptr;
+                }
                 builder.SetOffsetOnFace(TopoDS::Face(face), offset);
             }
         }
@@ -291,6 +295,10 @@ PyObject* TopoShapeSolidPy::offsetFaces(PyObject* args) const
                 // set offset of the requested faces
                 const TopoDS_Shape& face
                     = static_cast<TopoShapePy*>((*it).first.ptr())->getTopoShapePtr()->getShape();
+                if (face.IsNull()) {
+                    PyErr_SetString(PartExceptionOCCError, "Face is null");
+                    return nullptr;
+                }
                 Standard_Real value = (double)Py::Float((*it).second.ptr());
                 builder.SetOffsetOnFace(TopoDS::Face(face), value);
             }

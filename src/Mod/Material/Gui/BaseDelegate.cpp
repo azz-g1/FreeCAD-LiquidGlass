@@ -35,6 +35,7 @@
 #include <App/Application.h>
 #include <Base/Interpreter.h>
 #include <Base/Quantity.h>
+#include <Base/UnhandledException.h>
 #include <Gui/Application.h>
 #include <Gui/Command.h>
 #include <Gui/InputField.h>
@@ -241,7 +242,7 @@ void BaseDelegate::paintArray(QPainter* painter,
 void BaseDelegate::paint(QPainter* painter,
                          const QStyleOptionViewItem& option,
                          const QModelIndex& index) const
-{
+try {
     auto type = getType(index);
     if (type == Materials::MaterialValue::Quantity) {
         paintQuantity(painter, option, index);
@@ -275,6 +276,9 @@ void BaseDelegate::paint(QPainter* painter,
 
     QStyledItemDelegate::paint(painter, option, index);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 QSize BaseDelegate::sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const
 {
@@ -299,7 +303,7 @@ QSize BaseDelegate::sizeHint(const QStyleOptionViewItem& option, const QModelInd
 }
 
 void BaseDelegate::setEditorData(QWidget* editor, const QModelIndex& index) const
-{
+try {
     if (!editor) {
         return;
     }
@@ -329,11 +333,14 @@ void BaseDelegate::setEditorData(QWidget* editor, const QModelIndex& index) cons
 
     QStyledItemDelegate::setEditorData(editor, index);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void BaseDelegate::setModelData(QWidget* editor,
                                 QAbstractItemModel* model,
                                 const QModelIndex& index) const
-{
+try {
     QVariant value;
     auto type = getType(index);
     if (type == Materials::MaterialValue::FileList || type == Materials::MaterialValue::File) {
@@ -373,11 +380,14 @@ void BaseDelegate::setModelData(QWidget* editor,
     setValue(model, index, value);
     // Q_EMIT model->dataChanged(index, index);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 QWidget* BaseDelegate::createEditor(QWidget* parent,
                                     const QStyleOptionViewItem& styleOption,
                                     const QModelIndex& index) const
-{
+try {
     Q_UNUSED(styleOption)
 
     auto model = index.model();
@@ -392,6 +402,10 @@ QWidget* BaseDelegate::createEditor(QWidget* parent,
     QWidget* editor = createWidget(parent, item, index);
 
     return editor;
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return nullptr;
 }
 
 QWidget*

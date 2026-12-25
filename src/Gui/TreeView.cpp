@@ -24,6 +24,8 @@
 #include <QMouseEvent>
 
 
+#include <Base/UnhandledException.h>
+
 #include "TreeView.h"
 #include "Application.h"
 #include "Document.h"
@@ -51,7 +53,7 @@ TreeView::TreeView(QWidget* parent)
 TreeView::~TreeView() = default;
 
 void TreeView::mouseDoubleClickEvent(QMouseEvent* event)
-{
+try {
     QModelIndex index = indexAt(event->pos());
     if (!index.isValid() || index.internalPointer() == Application::Instance) {
         return;
@@ -72,6 +74,9 @@ void TreeView::mouseDoubleClickEvent(QMouseEvent* event)
             QTreeView::mouseDoubleClickEvent(event);
         }
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void TreeView::rowsInserted(const QModelIndex& parent, int start, int end)

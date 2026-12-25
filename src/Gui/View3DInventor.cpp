@@ -54,6 +54,7 @@
 #include <Base/Builder3D.h>
 #include <Base/Console.h>
 #include <Base/Interpreter.h>
+#include <Base/UnhandledException.h>
 
 #include <Gui/PreferencePages/DlgSettingsPDF.h>
 
@@ -670,7 +671,7 @@ void View3DInventor::stopAnimating()
  * Drops the event \a e and writes the right Python command.
  */
 void View3DInventor::dropEvent(QDropEvent* e)
-{
+try {
     const QMimeData* data = e->mimeData();
     if (data->hasUrls()) {
         getMainWindow()->loadUrls(getAppDocument(), data->urls());
@@ -678,6 +679,9 @@ void View3DInventor::dropEvent(QDropEvent* e)
     else {
         MDIViewWithCamera::dropEvent(e);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void View3DInventor::dragEnterEvent(QDragEnterEvent* e)
@@ -851,7 +855,7 @@ void View3DInventor::contextMenuEvent(QContextMenuEvent* e)
 }
 
 void View3DInventor::customEvent(QEvent* e)
-{
+try {
     if (e->type() == QEvent::User) {
         auto se = static_cast<NavigationStyleEvent*>(e);
         ParameterGrp::handle hGrp = App::GetApplication().GetParameterGroupByPath(
@@ -864,6 +868,9 @@ void View3DInventor::customEvent(QEvent* e)
             _viewer->setNavigationType(se->style());
         }
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 

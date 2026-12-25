@@ -26,6 +26,7 @@
 #include <Base/Converter.h>
 #include <Base/GeometryPyCXX.h>
 #include <Base/MatrixPy.h>
+#include <Base/PyUnicodeToUtf8.h>
 #include <Base/PyWrapParseTupleAndKeywords.h>
 #include <Base/Stream.h>
 #include <Base/Tools.h>
@@ -103,7 +104,7 @@ int MeshPy::PyInit(PyObject* args, PyObject*)
             }
         }
         else if (PyUnicode_Check(pcObj)) {
-            getMeshObjectPtr()->load(PyUnicode_AsUTF8(pcObj));
+            getMeshObjectPtr()->load(Base::pyUnicodeToUtf8(pcObj).c_str());
         }
         else {
             PyErr_Format(PyExc_TypeError, "Cannot create a mesh out of a '%s'", pcObj->ob_type->tp_name);
@@ -984,7 +985,8 @@ PyObject* MeshPy::addSegment(PyObject* args)
     segment.reserve(list.size());
     for (Py::Sequence::iterator it = list.begin(); it != list.end(); ++it) {
         Py::Long value(*it);
-        Mesh::FacetIndex index = static_cast<Mesh::FacetIndex>(value);
+        // a negative index becomes a value that is out of range
+        auto index = static_cast<Mesh::FacetIndex>(static_cast<long>(value));
         if (index < numFacets) {
             segment.push_back(index);
         }

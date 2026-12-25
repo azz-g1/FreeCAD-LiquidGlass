@@ -46,6 +46,11 @@ target_include_directories(
     ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
+# Must come before the directories of Qt. The guard uses #include_next.
+if(NOT MSVC)
+    target_include_directories(FreeCADBase BEFORE PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/QtGuard)
+endif()
+
 target_include_directories(
     FreeCADBase
     SYSTEM
@@ -273,6 +278,7 @@ SET(FreeCADBase_CPP_SRCS
     RotationPyImp.cpp
     Sequencer.cpp
     ServiceProvider.cpp
+    UnhandledException.cpp
     Sha1.cpp
     SmartPtrPy.cpp
     Stream.cpp
@@ -319,6 +325,7 @@ SET(FreeCADBase_HPP_SRCS
     Console.h
     ConsoleObserver.h
     Converter.h
+    CountedRead.h
     Color.h
     OkLch.h
     CoordinateSystem.h
@@ -346,6 +353,9 @@ SET(FreeCADBase_HPP_SRCS
     PyException.h
     PyExport.h
     PyObjectBase.h
+    PyExtensionModule.h
+    PySlot.h
+    PyUnicodeToUtf8.h
     PyWrapParseTupleAndKeywords.h
     PythonTypeExt.h
     Reader.h
@@ -366,6 +376,8 @@ SET(FreeCADBase_HPP_SRCS
     Translation.h
     Translate.h
     Type.h
+    UnhandledException.h
+    QtGuard/QtCore/qobjectdefs_impl.h
     UnlimitedUnsigned.h
     UniqueNameManager.h
     Uuid.h

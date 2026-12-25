@@ -39,6 +39,7 @@
 #include <App/Document.h>
 #include <App/Expression.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include <Gui/Application.h>
 #include <Gui/BitmapFactory.h>
 #include <Gui/CommandT.h>
@@ -616,7 +617,7 @@ ConstraintView::~ConstraintView()
 {}
 
 void ConstraintView::contextMenuEvent(QContextMenuEvent* event)
-{
+try {
     QMenu menu;
     QListWidgetItem* item = currentItem();
     QList<QListWidgetItem*> items = selectedItems();
@@ -714,6 +715,9 @@ void ConstraintView::contextMenuEvent(QContextMenuEvent* event)
     swap->setEnabled(items.size() == 2);
 
     menu.exec(event->globalPos());
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 CONTEXT_MEMBER_DEF("Sketcher_SelectElementsAssociatedWithConstraints", doSelectConstraints)

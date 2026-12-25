@@ -10,6 +10,8 @@
 #include <QToolButton>
 #include <QWheelEvent>
 
+#include <Base/UnhandledException.h>
+
 #include "SideScroller.h"
 
 using namespace Gui;
@@ -129,7 +131,7 @@ void SideScroller::resizeEvent(QResizeEvent* event)
 }
 
 void SideScroller::wheelEvent(QWheelEvent* event)
-{
+try {
     auto bar = horizontalScrollBar();
     if (bar->maximum() == 0) {
         event->ignore();
@@ -145,6 +147,9 @@ void SideScroller::wheelEvent(QWheelEvent* event)
         settle->start();
     }
     event->accept();
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 QToolButton* SideScroller::createButton(const QString& name, const QString& toolTip, int direction)

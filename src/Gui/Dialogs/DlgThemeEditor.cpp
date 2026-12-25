@@ -31,6 +31,7 @@
 #include <Utilities.h>
 #include <Base/ServiceProvider.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 
 #include <StyleParameters/Gradient.h>
 
@@ -466,7 +467,7 @@ public:
 };
 
 void TokenTreeView::keyPressEvent(QKeyEvent* event)
-{
+try {
     static constexpr auto expressionEditKeys = {Qt::Key_Return, Qt::Key_Enter, Qt::Key_Space};
     static constexpr auto nameEditKeys = {Qt::Key_F2};
     static constexpr auto deleteKeys = {Qt::Key_Delete};
@@ -493,6 +494,9 @@ void TokenTreeView::keyPressEvent(QKeyEvent* event)
     }
 
     QTreeView::keyPressEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 StyleParametersModel::StyleParametersModel(
@@ -709,7 +713,7 @@ QVariant StyleParametersModel::headerData(int section, Qt::Orientation orientati
 }
 
 QVariant StyleParametersModel::data(const QModelIndex& index, int role) const
-{
+try {
     if (auto parameterItem = item<ParameterItem>(index)) {
         const auto& [name, token, _] = *parameterItem;
         const auto& value = manager->resolve(name.toStdString());
@@ -804,13 +808,17 @@ QVariant StyleParametersModel::data(const QModelIndex& index, int role) const
 
     return {};
 }
+catch (...) {
+    Base::reportUnhandledException();
+    return {};
+}
 
 bool StyleParametersModel::setData(
     const QModelIndex& index,
     const QVariant& value,
     [[maybe_unused]] int role
 )
-{
+try {
     if (auto parameterItem = item<ParameterItem>(index)) {
         auto groupItem = item<GroupItem>(index.parent());
 
@@ -883,9 +891,13 @@ bool StyleParametersModel::setData(
 
     return true;
 }
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
+}
 
 Qt::ItemFlags StyleParametersModel::flags(const QModelIndex& index) const
-{
+try {
     if (auto parameterItem = item<ParameterItem>(index)) {
         if (index.column() == ParameterName || index.column() == ParameterExpression) {
             return parameterItem->flags | QAbstractItemModel::flags(index);
@@ -903,6 +915,10 @@ Qt::ItemFlags StyleParametersModel::flags(const QModelIndex& index) const
     }
 
     return QAbstractItemModel::flags(index);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return Qt::NoItemFlags;
 }
 
 QModelIndex StyleParametersModel::index(int row, int col, const QModelIndex& parent) const

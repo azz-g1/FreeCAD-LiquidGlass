@@ -21,6 +21,7 @@
 
 #include <limits>
 
+#include <Base/PyUnicodeToUtf8.h>
 #include <Base/QuantityPy.h>
 #include <Base/UnitPy.h>
 
@@ -65,7 +66,7 @@ Base::Quantity PropertyQuantity::createQuantityFromPy(PyObject* value)
     Base::Quantity quant;
 
     if (PyUnicode_Check(value)) {
-        quant = Quantity::parse(PyUnicode_AsUTF8(value));
+        quant = Quantity::parse(Base::pyUnicodeToUtf8(value));
     }
     else if (PyFloat_Check(value)) {
         quant = Quantity(PyFloat_AsDouble(value), _Unit);

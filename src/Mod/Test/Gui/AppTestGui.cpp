@@ -24,6 +24,7 @@
 #include <Base/Console.h>
 #include <Base/ConsoleObserver.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 #include <Gui/Language/Translator.h>
 
 #include "UnitTestImp.h"
@@ -155,12 +156,12 @@ private:
 
 namespace TestGui
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 
 public:
     Module()
-        : Py::ExtensionModule<Module>("QtUnitGui")
+        : Base::PyExtensionModule<Module>("QtUnitGui")
     {
         TestGui::UnitTestDialogPy::init_type();
         add_varargs_method("UnitTest", &Module::new_UnitTest, "UnitTest");

@@ -34,6 +34,7 @@
 #include <App/Application.h>
 #include <Base/Interpreter.h>
 #include <Base/Quantity.h>
+#include <Base/UnhandledException.h>
 #include <Gui/Application.h>
 #include <Gui/Command.h>
 #include <Gui/InputField.h>
@@ -63,7 +64,7 @@ ArrayDelegate::ArrayDelegate(Materials::MaterialValue::ValueType type,
 void ArrayDelegate::paint(QPainter* painter,
                           const QStyleOptionViewItem& option,
                           const QModelIndex& index) const
-{
+try {
     if (_type == Materials::MaterialValue::Quantity) {
         auto* tableModel = dynamic_cast<const AbstractArrayModel*>(index.model());
         painter->save();
@@ -81,9 +82,12 @@ void ArrayDelegate::paint(QPainter* painter,
         QStyledItemDelegate::paint(painter, option, index);
     }
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void ArrayDelegate::setEditorData(QWidget* editor, const QModelIndex& index) const
-{
+try {
     if (_type == Materials::MaterialValue::Quantity) {
         auto tableModel = dynamic_cast<const QAbstractItemModel*>(index.model());
         auto item = tableModel->data(index);
@@ -95,11 +99,14 @@ void ArrayDelegate::setEditorData(QWidget* editor, const QModelIndex& index) con
         QStyledItemDelegate::setEditorData(editor, index);
     }
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 QWidget* ArrayDelegate::createEditor(QWidget* parent,
                                      const QStyleOptionViewItem& styleOption,
                                      const QModelIndex& index) const
-{
+try {
     Q_UNUSED(styleOption)
 
     auto tableModel = dynamic_cast<const QAbstractTableModel*>(index.model());
@@ -108,6 +115,10 @@ QWidget* ArrayDelegate::createEditor(QWidget* parent,
     QWidget* editor = createWidget(parent, item);
 
     return editor;
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return nullptr;
 }
 
 QWidget* ArrayDelegate::createWidget(QWidget* parent, const QVariant& item) const

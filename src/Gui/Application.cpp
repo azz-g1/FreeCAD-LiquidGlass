@@ -1780,18 +1780,19 @@ void Application::updateActions(bool delay)
 
 void Application::tryClose(QCloseEvent* e)
 {
-    e->setAccepted(getMainWindow()->closeAllDocuments(false));
-    if (!e->isAccepted()) {
+    // An error while asking must not close the window, the user would lose the unsaved work
+    e->ignore();
+    if (!getMainWindow()->closeAllDocuments(false)) {
         return;
     }
 
     // ask all passive views if closable
     for (std::list<Gui::BaseView*>::iterator It = d->passive.begin(); It != d->passive.end(); ++It) {
-        e->setAccepted((*It)->canClose());
-        if (!e->isAccepted()) {
+        if (!(*It)->canClose()) {
             return;
         }
     }
+    e->accept();
 
     if (e->isAccepted()) {
         d->isClosing = true;

@@ -49,6 +49,8 @@
 #include <Mod/TechDraw/App/DrawRichAnno.h>
 #include <Mod/TechDraw/App/DrawUtil.h>
 
+#include <Base/UnhandledException.h>
+
 #include "QGIRichAnno.h"
 #include "mrichtextedit.h"
 #include "PreferencesGui.h"
@@ -306,7 +308,7 @@ QFont QGIRichAnno::prefFont()
 }
 
 void QGIRichAnno::hoverMoveEvent(QGraphicsSceneHoverEvent* event)
-{
+try {
     TechDraw::DrawRichAnno* annoFeat = getFeature();
     if (!annoFeat || annoFeat->isLocked()) {
         setCursor(Qt::ArrowCursor);
@@ -331,9 +333,12 @@ void QGIRichAnno::hoverMoveEvent(QGraphicsSceneHoverEvent* event)
     }
     QGIView::hoverMoveEvent(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGIRichAnno::mousePressEvent(QGraphicsSceneMouseEvent* event)
-{
+try {
     TechDraw::DrawRichAnno* annoFeat = getFeature();
     // Allow resizing even if MaxWidth is initially -1 or 0, as long as frame is shown
     if (event->button() != Qt::LeftButton || !annoFeat || annoFeat->isLocked()) {
@@ -387,9 +392,12 @@ void QGIRichAnno::mousePressEvent(QGraphicsSceneMouseEvent* event)
         QGIView::mousePressEvent(event);
     }
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGIRichAnno::mouseMoveEvent(QGraphicsSceneMouseEvent* event)
-{
+try {
     if (m_isResizing && m_currentResizeHandle != ResizeHandle::NoHandle) {
         TechDraw::DrawRichAnno* annoFeat = getFeature();
         if (!annoFeat) {
@@ -490,9 +498,12 @@ void QGIRichAnno::mouseMoveEvent(QGraphicsSceneMouseEvent* event)
         QGIView::mouseMoveEvent(event);
     }
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGIRichAnno::mouseReleaseEvent(QGraphicsSceneMouseEvent* event)
-{
+try {
     if (m_isResizing) {
         if (m_transactionOpen) {
             // Only commit if actual dragging (and thus property changes) occurred.
@@ -524,8 +535,11 @@ void QGIRichAnno::mouseReleaseEvent(QGraphicsSceneMouseEvent* event)
         QGIView::mouseReleaseEvent(event);
     }
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
-void QGIRichAnno::mouseDoubleClickEvent(QGraphicsSceneMouseEvent* event) {
+void QGIRichAnno::mouseDoubleClickEvent(QGraphicsSceneMouseEvent* event) try {
     Q_UNUSED(event);
     
     // If resizing was in progress, cancel it to avoid conflict with dialog
@@ -549,6 +563,9 @@ void QGIRichAnno::mouseDoubleClickEvent(QGraphicsSceneMouseEvent* event) {
         return;
     }
     vp->doubleClicked();
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void QGIRichAnno::setEditMode(bool enable)
@@ -637,12 +654,16 @@ void QGIRichAnno::onContentsChanged()
 }
 
 QVariant QGIRichAnno::itemChange(GraphicsItemChange change, const QVariant& value)
-{
+try {
     if (change == QGraphicsItem::ItemScenePositionHasChanged
         && scene()) {
         Q_EMIT positionChanged();
     }
     return QGIView::itemChange(change, value);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return value;
 }
 
 void QGIRichAnno::updateLayout()

@@ -39,6 +39,7 @@
 #include <App/Document.h>
 #include <App/DocumentObject.h>
 #include <App/ObjectIdentifier.h>
+#include <Base/CountedRead.h>
 #include <Base/Console.h>
 #include <Base/Exception.h>
 #include <Base/FileInfo.h>
@@ -1043,10 +1044,13 @@ void PropertyFilletEdges::RestoreDocFile(Base::Reader& reader)
     Base::InputStream str(reader);
     uint32_t uCt = 0;
     str >> uCt;
-    std::vector<FilletElement> values(uCt);
-    for (auto& it : values) {
-        str >> it.edgeid >> it.radius1 >> it.radius2;
-    }
+    auto values = Base::readCounted<std::vector<FilletElement>>(
+        str,
+        uCt,
+        [](Base::InputStream& in, FilletElement& it) {
+            in >> it.edgeid >> it.radius1 >> it.radius2;
+        }
+    );
     setValues(values);
 }
 

@@ -54,6 +54,7 @@
 #include <Base/Exception.h>
 #include <Base/Interpreter.h>
 #include <Base/Parameter.h>
+#include <Base/UnhandledException.h>
 
 #include <Gui/PreferencePages/DlgSettingsPDF.h>
 
@@ -188,7 +189,7 @@ QPlainTextEdit* EditorView::getEditor() const
 }
 
 void EditorView::showEvent(QShowEvent* event)
-{
+try {
     Gui::MainWindow* mw = Gui::getMainWindow();
     mw->updateEditorActions();
 
@@ -196,9 +197,12 @@ void EditorView::showEvent(QShowEvent* event)
 
     MDIView::showEvent(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void EditorView::hideEvent(QHideEvent* event)
-{
+try {
     // The main window hides its children while it is being destroyed.
     if (auto window = Gui::getMainWindow()) {
         window->hideHints();
@@ -206,15 +210,21 @@ void EditorView::hideEvent(QHideEvent* event)
 
     MDIView::hideEvent(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void EditorView::closeEvent(QCloseEvent* event)
-{
+try {
     MDIView::closeEvent(event);
     if (event->isAccepted()) {
         d->aboutToClose = true;
         Gui::MainWindow* mw = Gui::getMainWindow();
         mw->updateEditorActions();
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void EditorView::OnChange(Base::Subject<const char*>& rCaller, const char* rcReason)

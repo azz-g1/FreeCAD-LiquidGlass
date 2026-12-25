@@ -34,6 +34,7 @@
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepFeat_SplitShape.hxx>
+#include <Standard_NullObject.hxx>
 #include <Standard_Version.hxx>
 #include <BRepPrim_Wedge.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
@@ -85,6 +86,7 @@
 #include <Base/FileInfo.h>
 #include <Base/GeometryPyCXX.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 #include <Base/PyWrapParseTupleAndKeywords.h>
 #include <Base/Tools.h>
 #include <Base/VectorPy.h>
@@ -306,6 +308,9 @@ PartExport std::list<TopoDS_Edge> sort_Edges(double tol3d, std::list<TopoDS_Edge
     tol3d = tol3d * tol3d;
     std::list<EdgePoints> edge_points;
     for (std::list<TopoDS_Edge>::iterator it = edges.begin(); it != edges.end(); ++it) {
+        if (it->IsNull()) {
+            throw Standard_NullObject("Edge is null");
+        }
         EdgePoints ep;
         ep.it = it;
         TopoDS_Vertex V1, V2;
@@ -402,61 +407,61 @@ PartExport std::list<TopoDS_Edge> sort_Edges(double tol3d, std::list<TopoDS_Edge
 
 namespace Part
 {
-class BRepFeatModule: public Py::ExtensionModule<BRepFeatModule>
+class BRepFeatModule: public Base::PyExtensionModule<BRepFeatModule>
 {
 public:
     BRepFeatModule()
-        : Py::ExtensionModule<BRepFeatModule>("BRepFeat")
+        : Base::PyExtensionModule<BRepFeatModule>("BRepFeat")
     {
         initialize("This is a module working with the BRepFeat package.");  // register with Python
     }
 };
 
-class BRepOffsetAPIModule: public Py::ExtensionModule<BRepOffsetAPIModule>
+class BRepOffsetAPIModule: public Base::PyExtensionModule<BRepOffsetAPIModule>
 {
 public:
     BRepOffsetAPIModule()
-        : Py::ExtensionModule<BRepOffsetAPIModule>("BRepOffsetAPI")
+        : Base::PyExtensionModule<BRepOffsetAPIModule>("BRepOffsetAPI")
     {
         initialize("This is a module working with the BRepOffsetAPI package.");  // register with Python
     }
 };
 
-class Geom2dModule: public Py::ExtensionModule<Geom2dModule>
+class Geom2dModule: public Base::PyExtensionModule<Geom2dModule>
 {
 public:
     Geom2dModule()
-        : Py::ExtensionModule<Geom2dModule>("Geom2d")
+        : Base::PyExtensionModule<Geom2dModule>("Geom2d")
     {
         initialize("This is a module working with 2d geometries.");  // register with Python
     }
 };
 
-class GeomPlateModule: public Py::ExtensionModule<GeomPlateModule>
+class GeomPlateModule: public Base::PyExtensionModule<GeomPlateModule>
 {
 public:
     GeomPlateModule()
-        : Py::ExtensionModule<GeomPlateModule>("GeomPlate")
+        : Base::PyExtensionModule<GeomPlateModule>("GeomPlate")
     {
         initialize("This is a module working with the GeomPlate framework.");  // register with Python
     }
 };
 
-class HLRBRepModule: public Py::ExtensionModule<HLRBRepModule>
+class HLRBRepModule: public Base::PyExtensionModule<HLRBRepModule>
 {
 public:
     HLRBRepModule()
-        : Py::ExtensionModule<HLRBRepModule>("HLRBRep")
+        : Base::PyExtensionModule<HLRBRepModule>("HLRBRep")
     {
         initialize("This is a module working with the HLRBRep framework.");  // register with Python
     }
 };
 
-class ShapeFixModule: public Py::ExtensionModule<ShapeFixModule>
+class ShapeFixModule: public Base::PyExtensionModule<ShapeFixModule>
 {
 public:
     ShapeFixModule()
-        : Py::ExtensionModule<ShapeFixModule>("ShapeFix")
+        : Base::PyExtensionModule<ShapeFixModule>("ShapeFix")
     {
         add_varargs_method(
             "sameParameter",
@@ -556,27 +561,27 @@ private:
     }
 };
 
-class ShapeUpgradeModule: public Py::ExtensionModule<ShapeUpgradeModule>
+class ShapeUpgradeModule: public Base::PyExtensionModule<ShapeUpgradeModule>
 {
 public:
     ShapeUpgradeModule()
-        : Py::ExtensionModule<ShapeUpgradeModule>("ShapeUpgrade")
+        : Base::PyExtensionModule<ShapeUpgradeModule>("ShapeUpgrade")
     {
         initialize("This is a module working with the ShapeUpgrade framework.");  // register with Python
     }
 };
 
-class ChFi2dModule: public Py::ExtensionModule<ChFi2dModule>
+class ChFi2dModule: public Base::PyExtensionModule<ChFi2dModule>
 {
 public:
     ChFi2dModule()
-        : Py::ExtensionModule<ChFi2dModule>("ChFi2d")
+        : Base::PyExtensionModule<ChFi2dModule>("ChFi2d")
     {
         initialize("This is a module working with the ChFi2d framework.");  // register with Python
     }
 };
 
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
     BRepFeatModule brepFeat;
     BRepOffsetAPIModule brepOffsetApi;
@@ -589,7 +594,7 @@ class Module: public Py::ExtensionModule<Module>
 
 public:
     Module()
-        : Py::ExtensionModule<Module>("Part")
+        : Base::PyExtensionModule<Module>("Part")
     {
         add_varargs_method(
             "open",
@@ -1147,7 +1152,7 @@ private:
     {
         PyObject* shape;
         Py::List list;
-        if (!PyArg_ParseTuple(args.ptr(), "O", &shape)) {
+        if (!PyArg_ParseTuple(args.ptr(), "O!", &(TopoShapePy::Type), &shape)) {
             throw Py::Exception();
         }
         auto theShape = static_cast<Part::TopoShapePy*>(shape)->getTopoShapePtr()->getShape();
@@ -1322,7 +1327,9 @@ private:
                 "O|O!OOIIIOddddIIs",
                 kwd_list,
                 &obj,
+                &(TopoShapePy::Type),
                 &pySurface,
+                &supports,
                 &orders,
                 &params.degree,
                 &params.ptsoncurve,
@@ -1407,7 +1414,9 @@ private:
                 "O|O!OOIIIOddddIIs",
                 kwd_list,
                 &obj,
+                &(TopoShapePy::Type),
                 &pySurface,
+                &supports,
                 &orders,
                 &params.degree,
                 &params.ptsoncurve,
@@ -2604,7 +2613,7 @@ private:
             if (PyObject_TypeCheck(item, &(Part::TopoShapePy::Type))) {
                 const TopoDS_Shape& sh
                     = static_cast<Part::TopoShapePy*>(item)->getTopoShapePtr()->getShape();
-                if (sh.ShapeType() == TopAbs_EDGE) {
+                if (!sh.IsNull() && sh.ShapeType() == TopAbs_EDGE) {
                     edges.push_back(TopoDS::Edge(sh));
                 }
                 else {
@@ -2644,7 +2653,7 @@ private:
             if (PyObject_TypeCheck(item, &(Part::TopoShapePy::Type))) {
                 const TopoDS_Shape& sh
                     = static_cast<Part::TopoShapePy*>(item)->getTopoShapePtr()->getShape();
-                if (sh.ShapeType() == TopAbs_EDGE) {
+                if (!sh.IsNull() && sh.ShapeType() == TopAbs_EDGE) {
                     edges.push_back(TopoDS::Edge(sh));
                 }
                 else {
@@ -2679,7 +2688,7 @@ private:
             if (PyObject_TypeCheck(item, &(Part::TopoShapePy::Type))) {
                 const TopoDS_Shape& sh
                     = static_cast<Part::TopoShapePy*>(item)->getTopoShapePtr()->getShape();
-                if (sh.ShapeType() == TopAbs_EDGE) {
+                if (!sh.IsNull() && sh.ShapeType() == TopAbs_EDGE) {
                     edges.push_back(TopoDS::Edge(sh));
                 }
                 else {

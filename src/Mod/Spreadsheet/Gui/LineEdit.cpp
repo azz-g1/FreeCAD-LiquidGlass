@@ -25,6 +25,8 @@
 #include <QKeyEvent>
 #include <QGraphicsProxyWidget>
 
+#include <Base/UnhandledException.h>
+
 #include "LineEdit.h"
 #include <Gui/MainWindow.h>
 #include "ZoomableView.h"
@@ -113,16 +115,19 @@ void LineEdit::setDocumentObject(const App::DocumentObject* currentDocObj, bool 
 }
 
 void LineEdit::focusOutEvent(QFocusEvent* event)
-{
+try {
     if (lastKeyPressed) {
         Q_EMIT finishedWithKey(lastKeyPressed, lastModifiers);
     }
 
     Gui::ExpressionLineEdit::focusOutEvent(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void LineEdit::keyPressEvent(QKeyEvent* event)
-{
+try {
     if (event->key() == Qt::Key::Key_Tab && completerActive()) {
         hideCompleter();
         Gui::ExpressionLineEdit::keyPressEvent(event);
@@ -139,6 +144,9 @@ void LineEdit::keyPressEvent(QKeyEvent* event)
     }
 
     Gui::ExpressionLineEdit::keyPressEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 XListView::XListView(LineEdit* parent)

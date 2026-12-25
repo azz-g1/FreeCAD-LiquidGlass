@@ -31,6 +31,7 @@
 #include "Dialogs/DlgThemeEditor.h"
 
 #include <Base/ServiceProvider.h>
+#include <Base/UnhandledException.h>
 
 
 using namespace Gui::Dialog;
@@ -197,7 +198,7 @@ void DlgSettingsUI::openThemeEditor()
  * Sets the strings of the subwidgets using the current language.
  */
 void DlgSettingsUI::changeEvent(QEvent* e)
-{
+try {
     if (e->type() == QEvent::LanguageChange) {
         ui->retranslateUi(this);
         loadStyleSheet();
@@ -205,6 +206,9 @@ void DlgSettingsUI::changeEvent(QEvent* e)
     else {
         QWidget::changeEvent(e);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 #include "moc_DlgSettingsUI.cpp"

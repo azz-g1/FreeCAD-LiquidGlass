@@ -28,6 +28,7 @@
 #include <iostream>
 
 
+#include <Base/CountedRead.h>
 #include <Base/Converter.h>
 #include <Base/Matrix.h>
 #include <Base/Persistence.h>
@@ -160,10 +161,13 @@ void PropertyGreyValueList::RestoreDocFile(Base::Reader& reader)
     Base::InputStream str(reader);
     uint32_t uCt = 0;
     str >> uCt;
-    std::vector<float> values(uCt);
-    for (float& value : values) {
-        str >> value;
-    }
+    auto values = Base::readCounted<std::vector<float>>(
+        str,
+        uCt,
+        [](Base::InputStream& in, float& value) {
+            in >> value;
+        }
+    );
     setValues(values);
 }
 
@@ -332,10 +336,13 @@ void PropertyNormalList::RestoreDocFile(Base::Reader& reader)
     Base::InputStream str(reader);
     uint32_t uCt = 0;
     str >> uCt;
-    std::vector<Base::Vector3f> values(uCt);
-    for (auto& value : values) {
-        str >> value.x >> value.y >> value.z;
-    }
+    auto values = Base::readCounted<std::vector<Base::Vector3f>>(
+        str,
+        uCt,
+        [](Base::InputStream& in, Base::Vector3f& value) {
+            in >> value.x >> value.y >> value.z;
+        }
+    );
     setValues(values);
 }
 
@@ -607,12 +614,15 @@ void PropertyCurvatureList::RestoreDocFile(Base::Reader& reader)
     Base::InputStream str(reader);
     uint32_t uCt = 0;
     str >> uCt;
-    std::vector<CurvatureInfo> values(uCt);
-    for (auto& value : values) {
-        str >> value.fMaxCurvature >> value.fMinCurvature;
-        str >> value.cMaxCurvDir.x >> value.cMaxCurvDir.y >> value.cMaxCurvDir.z;
-        str >> value.cMinCurvDir.x >> value.cMinCurvDir.y >> value.cMinCurvDir.z;
-    }
+    auto values = Base::readCounted<std::vector<CurvatureInfo>>(
+        str,
+        uCt,
+        [](Base::InputStream& in, CurvatureInfo& value) {
+            in >> value.fMaxCurvature >> value.fMinCurvature;
+            in >> value.cMaxCurvDir.x >> value.cMaxCurvDir.y >> value.cMaxCurvDir.z;
+            in >> value.cMinCurvDir.x >> value.cMinCurvDir.y >> value.cMinCurvDir.z;
+        }
+    );
 
     setValues(values);
 }

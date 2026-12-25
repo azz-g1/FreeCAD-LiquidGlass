@@ -33,6 +33,7 @@
 
 #include <Base/Interpreter.h>
 #include <Base/Color.h>
+#include <Base/UnhandledException.h>
 
 #include "ReportView.h"
 #include "Application.h"
@@ -560,7 +561,7 @@ void ReportOutput::sendLog(
 }
 
 void ReportOutput::customEvent(QEvent* ev)
-{
+try {
     // Appends the text stored in the event to the text view
     if (ev->type() == QEvent::User) {
         auto ce = static_cast<CustomReportEvent*>(ev);
@@ -587,6 +588,9 @@ void ReportOutput::customEvent(QEvent* ev)
         }
         ensureCursorVisible();
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 
@@ -616,7 +620,7 @@ void ReportOutput::changeEvent(QEvent* ev)
 }
 
 void ReportOutput::contextMenuEvent(QContextMenuEvent* e)
-{
+try {
     bool bShowOnLog = ReportOutputParameter::showOnLogMessage();
     bool bShowOnNormal = ReportOutputParameter::showOnMessage();
     bool bShowOnWarn = ReportOutputParameter::showOnWarning();
@@ -744,6 +748,9 @@ void ReportOutput::contextMenuEvent(QContextMenuEvent* e)
 
     menu->exec(e->globalPos());
     delete menu;
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void ReportOutput::onSaveAs()

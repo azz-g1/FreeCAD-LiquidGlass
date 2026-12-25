@@ -40,6 +40,8 @@
 #include <Mod/Mesh/App/Core/Evaluation.h>
 #include <Mod/Mesh/App/Core/Degeneration.h>
 
+#include <Base/UnhandledException.h>
+
 #include "DlgEvaluateMeshImp.h"
 #include "ui_DlgEvaluateMesh.h"
 #include "DlgEvaluateSettings.h"
@@ -1408,7 +1410,7 @@ DockEvaluateMeshImp::~DockEvaluateMeshImp()
  * Destroys the dock window this object is embedded into without destroying itself.
  */
 void DockEvaluateMeshImp::closeEvent(QCloseEvent* event)
-{
+try {
     Q_UNUSED(event)
     // closes the dock window
     Gui::DockWindowManager* pDockMgr = Gui::DockWindowManager::instance();
@@ -1417,6 +1419,9 @@ void DockEvaluateMeshImp::closeEvent(QCloseEvent* event)
     // make sure to also delete the scroll area
     scrollArea->setWidget(nullptr);
     scrollArea->deleteLater();
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 /**

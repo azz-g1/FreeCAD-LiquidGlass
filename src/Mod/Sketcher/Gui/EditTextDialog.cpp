@@ -29,6 +29,8 @@
 #include <Gui/CommandT.h>
 #include <Mod/Sketcher/App/SketchObject.h>
 
+#include <Base/UnhandledException.h>
+
 #include "CommandConstraints.h"
 #include "EditTextDialog.h"
 #include "FontProvider.h"
@@ -96,7 +98,7 @@ void EditTextDialog::populateFontList()
 }
 
 void EditTextDialog::on_buttonBox_accepted()
-{
+try {
     const Sketcher::SketchObject* sketch = sketchView->getSketchObject();
 
     // Get new values from the dialog
@@ -147,4 +149,7 @@ void EditTextDialog::on_buttonBox_accepted()
         sketchView->getDocument()->abortCommand();
         Base::Console().error("Failed to modify text constraint: {}\n", e.what());
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }

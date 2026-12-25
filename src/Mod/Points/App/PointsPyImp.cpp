@@ -28,6 +28,7 @@
 #include <Base/Builder3D.h>
 #include <Base/Converter.h>
 #include <Base/GeometryPyCXX.h>
+#include <Base/PyUnicodeToUtf8.h>
 #include <Base/VectorPy.h>
 
 #include "Points.h"
@@ -76,7 +77,7 @@ int PointsPy::PyInit(PyObject* args, PyObject* /*kwd*/)
         }
     }
     else if (PyUnicode_Check(pcObj)) {
-        getPointKernelPtr()->load(PyUnicode_AsUTF8(pcObj));
+        getPointKernelPtr()->load(Base::pyUnicodeToUtf8(pcObj).c_str());
     }
     else {
         PyErr_SetString(PyExc_TypeError, "optional argument must be list, tuple or string");

@@ -27,6 +27,7 @@
 #include <App/Document.h>
 #include <Base/Interpreter.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include <Base/UnitsApi.h>
 #include <Gui/Application.h>
 #include <Gui/Command.h>
@@ -601,7 +602,7 @@ QVariant SheetModel::data(const QModelIndex& index, int role) const
 }
 
 QVariant SheetModel::headerData(int section, Qt::Orientation orientation, int role) const
-{
+try {
     if (role == Qt::SizeHintRole) {
         return orientation == Qt::Horizontal
             ? QSize(sheet->getColumnWidth(section), PropertyRowHeights::defaultHeight)
@@ -610,6 +611,10 @@ QVariant SheetModel::headerData(int section, Qt::Orientation orientation, int ro
     if (role == Qt::DisplayRole) {
         return orientation == Qt::Horizontal ? encodeColumn(section) : QString::number(section + 1);
     }
+    return {};
+}
+catch (...) {
+    Base::reportUnhandledException();
     return {};
 }
 
@@ -633,7 +638,7 @@ void SheetModel::setCellData(QModelIndex index, QString str)
 }
 
 bool SheetModel::setData(const QModelIndex& index, const QVariant& value, int role)
-{
+try {
     if (role == Qt::DisplayRole) {
         // Nothing to do, it will get updated by the sheet in the application logic
     }
@@ -661,6 +666,10 @@ bool SheetModel::setData(const QModelIndex& index, const QVariant& value, int ro
         );
     }
     return true;
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }
 
 Qt::ItemFlags SheetModel::flags(const QModelIndex& /*index*/) const

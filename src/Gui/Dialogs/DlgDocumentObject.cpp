@@ -33,6 +33,7 @@
 #include <App/PropertyPythonObject.h>
 #include <Base/Interpreter.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 
 #include "Dialogs/DlgDocumentObject.h"
 #include "ui_DlgDocumentObject.h"
@@ -256,15 +257,21 @@ void DlgDocumentObject::onClicked(QAbstractButton* button)
 }
 
 void DlgDocumentObject::hideEvent(QHideEvent* ev)
-{
+try {
     detachObserver();
     QDialog::hideEvent(ev);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void DlgDocumentObject::closeEvent(QCloseEvent* ev)
-{
+try {
     detachObserver();
     QDialog::closeEvent(ev);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void DlgDocumentObject::attachObserver()
@@ -297,9 +304,12 @@ void DlgDocumentObject::attachObserver()
 }
 
 void DlgDocumentObject::showEvent(QShowEvent* ev)
-{
+try {
     attachObserver();
     QDialog::showEvent(ev);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void DlgDocumentObject::onItemEntered(QTreeWidgetItem*)

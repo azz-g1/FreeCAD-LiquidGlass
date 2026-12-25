@@ -30,6 +30,7 @@
 #include <Base/Converter.h>
 #include <Base/GeometryPyCXX.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 #include <Base/PyWrapParseTupleAndKeywords.h>
 #include <Mod/Mesh/App/MeshPy.h>
 #include <Mod/Part/App/BSplineSurfacePy.h>
@@ -69,10 +70,10 @@ surface: common, kdtree, octree, search
 using namespace Reen;
 
 namespace Reen {
-class Module : public Py::ExtensionModule<Module>
+class Module : public Base::PyExtensionModule<Module>
 {
 public:
-    Module() : Py::ExtensionModule<Module>("ReverseEngineering")
+    Module() : Base::PyExtensionModule<Module>("ReverseEngineering")
     {
         add_keyword_method("approxCurve", &Module::approxCurve, "Approximate curve");
         add_keyword_method("approxSurface",&Module::approxSurface,

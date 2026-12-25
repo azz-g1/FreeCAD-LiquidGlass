@@ -31,11 +31,13 @@
 #include <boost/algorithm/string/predicate.hpp>
 #include <boost/math/special_functions/round.hpp>
 
+#include <Base/CountedRead.h>
 #include <Base/Console.h>
 #include <Base/Exception.h>
 #include <Base/Interpreter.h>
 #include <Base/Parameter.h>
 #include <Base/ProgramVersion.h>
+#include <Base/PyUnicodeToUtf8.h>
 #include <Base/Reader.h>
 #include <Base/Writer.h>
 #include <Base/Quantity.h>
@@ -224,7 +226,7 @@ void PropertyPath::setPyObject(PyObject* value)
 {
     std::string path;
     if (PyUnicode_Check(value)) {
-        path = PyUnicode_AsUTF8(value);
+        path = Base::pyUnicodeToUtf8(value);
     }
     else {
         std::string error = std::string("type must be str or unicode, not ");
@@ -472,7 +474,7 @@ void PropertyEnumeration::setPyObject(PyObject* value)
         return;
     }
     if (PyUnicode_Check(value)) {
-        std::string str = PyUnicode_AsUTF8(value);
+        std::string str = Base::pyUnicodeToUtf8(value);
         if (_enum.contains(str.c_str())) {
             aboutToSetValue();
             _enum.setValue(str);
@@ -1565,19 +1567,21 @@ void PropertyFloatList::RestoreDocFile(Base::Reader& reader)
     Base::InputStream str(reader);
     uint32_t uCt = 0;
     str >> uCt;
-    std::vector<double> values(uCt);
-    if (!isSinglePrecision()) {
-        for (double& it : values) {
-            str >> it;
+    const bool singlePrecision = isSinglePrecision();
+    auto values = Base::readCounted<std::vector<double>>(
+        str,
+        uCt,
+        [singlePrecision](Base::InputStream& in, double& it) {
+            if (singlePrecision) {
+                float val {};
+                in >> val;
+                it = val;
+            }
+            else {
+                in >> it;
+            }
         }
-    }
-    else {
-        for (double& it : values) {
-            float val;
-            str >> val;
-            it = val;
-        }
-    }
+    );
     setValues(values);
 }
 
@@ -1674,7 +1678,7 @@ void PropertyString::setPyObject(PyObject* value)
 {
     std::string string;
     if (PyUnicode_Check(value)) {
-        string = PyUnicode_AsUTF8(value);
+        string = Base::pyUnicodeToUtf8(value);
     }
     else {
         std::string error = std::string("type must be str or unicode, not ");
@@ -1841,7 +1845,7 @@ void PropertyUUID::setPyObject(PyObject* value)
 {
     std::string string;
     if (PyUnicode_Check(value)) {
-        string = PyUnicode_AsUTF8(value);
+        string = Base::pyUnicodeToUtf8(value);
     }
     else {
         std::string error = std::string("type must be unicode or str, not ");
@@ -1947,7 +1951,7 @@ std::string PropertyStringList::getPyValue(PyObject* item) const
 {
     std::string ret;
     if (PyUnicode_Check(item)) {
-        ret = PyUnicode_AsUTF8(item);
+        ret = Base::pyUnicodeToUtf8(item);
     }
     else if (PyBytes_Check(item)) {
         ret = PyBytes_AsString(item);
@@ -2198,17 +2202,26 @@ void PropertyMap::setPyObject(PyObject* value)
 {
     if (PyMapping_Check(value)) {
         std::map<std::string, std::string> values;
-        // get key and item list
+        // Get key and item list. Strings and lists pass the check above but have no keys.
         PyObject* keyList = PyMapping_Keys(value);
-        PyObject* itemList = PyMapping_Values(value);
-        Py_ssize_t nSize = PyList_Size(keyList);
+        PyObject* itemList = keyList ? PyMapping_Values(value) : nullptr;
+        if (!keyList || !itemList) {
+            Py_XDECREF(keyList);
+            PyErr_Clear();
+            std::string error("type must be a dict or object with mapping protocol, not ");
+            error += value->ob_type->tp_name;
+            throw Base::TypeError(error);
+        }
+        const Py::List keys(keyList, true);
+        const Py::List items(itemList, true);
+        Py_ssize_t nSize = std::min(PyList_Size(keyList), PyList_Size(itemList));
 
         for (Py_ssize_t i = 0; i < nSize; ++i) {
             // check on the key:
             std::string keyStr;
             PyObject* key = PyList_GetItem(keyList, i);
             if (PyUnicode_Check(key)) {
-                keyStr = PyUnicode_AsUTF8(key);
+                keyStr = Base::pyUnicodeToUtf8(key);
             }
             else {
                 std::string error("type of the key need to be string, not ");
@@ -2219,7 +2232,7 @@ void PropertyMap::setPyObject(PyObject* value)
             // check on the item:
             PyObject* item = PyList_GetItem(itemList, i);
             if (PyUnicode_Check(item)) {
-                values[keyStr] = PyUnicode_AsUTF8(item);
+                values[keyStr] = Base::pyUnicodeToUtf8(item);
             }
             else {
                 std::string error("type in values must be string, not ");
@@ -2227,9 +2240,6 @@ void PropertyMap::setPyObject(PyObject* value)
                 throw Base::TypeError(error);
             }
         }
-
-        Py_XDECREF(itemList);
-        Py_XDECREF(keyList);
 
         setValues(values);
     }
@@ -2454,7 +2464,7 @@ void PropertyBoolList::setPyObject(PyObject* value)
     // string is also a sequence and must be treated differently
     std::string str;
     if (PyUnicode_Check(value)) {
-        str = PyUnicode_AsUTF8(value);
+        str = Base::pyUnicodeToUtf8(value);
         boost::dynamic_bitset<> values(str);
         setValues(values);
     }
@@ -2784,12 +2794,15 @@ void PropertyColorList::RestoreDocFile(Base::Reader& reader)
     Base::InputStream str(reader);
     uint32_t uCt = 0;
     str >> uCt;
-    std::vector<Base::Color> values(uCt);
-    uint32_t value;  // must be 32 bit long
-    for (auto& it : values) {
-        str >> value;
-        it.setPackedValue(value);
-    }
+    auto values = Base::readCounted<std::vector<Base::Color>>(
+        str,
+        uCt,
+        [](Base::InputStream& in, Base::Color& it) {
+            uint32_t value {};  // must be 32 bit long
+            in >> value;
+            it.setPackedValue(value);
+        }
+    );
     if (requiresAlphaConversion) {
         for (auto& it : values) {
             it.a = 1.0F - it.a;
@@ -3638,26 +3651,31 @@ void PropertyMaterialList::RestoreDocFile(Base::Reader& reader)
     }
 }
 
+namespace
+{
+void readMaterialColors(Base::InputStream& str, Material& material)
+{
+    uint32_t value {};  // must be 32 bit long
+    float valueF {};
+    str >> value;
+    material.ambientColor.setPackedValue(value);
+    str >> value;
+    material.diffuseColor.setPackedValue(value);
+    str >> value;
+    material.specularColor.setPackedValue(value);
+    str >> value;
+    material.emissiveColor.setPackedValue(value);
+    str >> valueF;
+    material.shininess = valueF;
+    str >> valueF;
+    material.transparency = valueF;
+}
+}  // namespace
+
 void PropertyMaterialList::RestoreDocFileV0(uint32_t count, Base::Reader& reader)
 {
     Base::InputStream str(reader);
-    std::vector<Material> values(count);
-    uint32_t value {};  // must be 32 bit long
-    float valueF {};
-    for (auto& it : values) {
-        str >> value;
-        it.ambientColor.setPackedValue(value);
-        str >> value;
-        it.diffuseColor.setPackedValue(value);
-        str >> value;
-        it.specularColor.setPackedValue(value);
-        str >> value;
-        it.emissiveColor.setPackedValue(value);
-        str >> valueF;
-        it.shininess = valueF;
-        str >> valueF;
-        it.transparency = valueF;
-    }
+    auto values = Base::readCounted<std::vector<Material>>(str, count, readMaterialColors);
     convertAlpha(values);
     setValues(values);
 }
@@ -3667,23 +3685,7 @@ void PropertyMaterialList::RestoreDocFileV3(Base::Reader& reader)
     Base::InputStream str(reader);
     uint32_t count = 0;
     str >> count;
-    std::vector<Material> values(count);
-    uint32_t value {};  // must be 32 bit long
-    float valueF {};
-    for (auto& it : values) {
-        str >> value;
-        it.ambientColor.setPackedValue(value);
-        str >> value;
-        it.diffuseColor.setPackedValue(value);
-        str >> value;
-        it.specularColor.setPackedValue(value);
-        str >> value;
-        it.emissiveColor.setPackedValue(value);
-        str >> valueF;
-        it.shininess = valueF;
-        str >> valueF;
-        it.transparency = valueF;
-    }
+    auto values = Base::readCounted<std::vector<Material>>(str, count, readMaterialColors);
     for (auto& it : values) {
         readString(str, it.image);
         readString(str, it.imagePath);
@@ -3705,9 +3707,7 @@ void PropertyMaterialList::readString(Base::InputStream& str, std::string& value
     uint32_t uCt {};
     str >> uCt;
 
-    std::vector<char> temp(uCt);
-    str.read(temp.data(), uCt);
-    value.assign(temp.data(), temp.size());
+    value = Base::readCountedString(str, uCt);
 }
 
 const char* PropertyMaterialList::getEditorName() const

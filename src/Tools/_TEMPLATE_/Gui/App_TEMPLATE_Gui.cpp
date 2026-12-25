@@ -28,6 +28,7 @@
 
 #include <Base/Console.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 #include <Base/PyObjectBase.h>
 #include <Gui/Application.h>
 
@@ -42,11 +43,11 @@ void Create_TEMPLATE_Commands(void);
 
 namespace _TEMPLATE_Gui
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("_TEMPLATE_Gui")
+        : Base::PyExtensionModule<Module>("_TEMPLATE_Gui")
     {
         initialize("This module is the _TEMPLATE_Gui module.");  // register with Python
     }

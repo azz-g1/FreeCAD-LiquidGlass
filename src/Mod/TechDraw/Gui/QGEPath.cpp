@@ -30,6 +30,7 @@
 
 
 #include <Base/Console.h>
+#include <Base/UnhandledException.h>
 #include <Mod/TechDraw/App/DrawLeaderLine.h>
 #include <Mod/TechDraw/App/DrawUtil.h>
 
@@ -57,7 +58,7 @@ QGMarker::QGMarker(int idx) : QGIVertex(idx),
 }
 
 void QGMarker::mousePressEvent(QGraphicsSceneMouseEvent * event)
-{
+try {
 //    Base::Console().message("QGMarker::mousePressEvent() - focustype: {}\n",
 //                            scene()->focusItem()->type() - QGraphicsItem::UserType);
 
@@ -74,9 +75,12 @@ void QGMarker::mousePressEvent(QGraphicsSceneMouseEvent * event)
     }
     QGIVertex::mousePressEvent(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGMarker::mouseReleaseEvent(QGraphicsSceneMouseEvent * event)
-{
+try {
     if (event->button() == Qt::RightButton) {
         // we are finished our edit session
         Q_EMIT endEdit();
@@ -94,9 +98,12 @@ void QGMarker::mouseReleaseEvent(QGraphicsSceneMouseEvent * event)
     }
     QGIVertex::mouseReleaseEvent(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGMarker::mouseDoubleClickEvent(QGraphicsSceneMouseEvent * event)
-{
+try {
 //    Base::Console().message("QGMarker::mouseDoubleClickEvent({})\n", getProjIndex());
     if (event->button() == Qt::RightButton) {    //we're done
         // we are finished our edit session
@@ -106,15 +113,21 @@ void QGMarker::mouseDoubleClickEvent(QGraphicsSceneMouseEvent * event)
     }
     QGIVertex::mouseDoubleClickEvent(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGMarker::keyPressEvent(QKeyEvent * event)
-{
+try {
 //    Base::Console().message("QGMarker::keyPressEvent({})\n", getProjIndex());
     if (event->key() == Qt::Key_Escape) {
         m_dragging = false;
         Q_EMIT endEdit();
     }
     QGIVertex::keyPressEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 //! adjust the size of this marker

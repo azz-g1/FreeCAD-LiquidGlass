@@ -497,11 +497,8 @@ std::string CDxfWrite::getPlateFile(std::string fileSpec)
         string line;
         Base::ifstream inFile(fi);
 
-        while (!inFile.eof()) {
-            getline(inFile, line);
-            if (!inFile.eof()) {
-                outString << line << '\n';
-            }
+        while (getline(inFile, line) && !inFile.eof()) {
+            outString << line << '\n';
         }
     }
     return outString.str();

@@ -52,6 +52,7 @@
 
 #include <Base/Tools.h>
 #include <Base/Console.h>
+#include <Base/UnhandledException.h>
 #include <App/Application.h>
 #include "Application.h"
 #include "BitmapFactory.h"
@@ -817,7 +818,7 @@ void OverlayTabWidget::setEffectEnabled(bool enable)
 }
 
 bool OverlayTabWidget::eventFilter(QObject* o, QEvent* ev)
-{
+try {
     if (ev->type() == QEvent::Resize && o == tabBar()) {
         if (_state <= State::Normal) {
             timer.start(10);
@@ -827,6 +828,10 @@ bool OverlayTabWidget::eventFilter(QObject* o, QEvent* ev)
         refreshIcons();
     }
     return QTabWidget::eventFilter(o, ev);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }
 
 void OverlayTabWidget::restore(ParameterGrp::handle handle)
@@ -2277,13 +2282,13 @@ void OverlayTitleBar::endDrag()
             OverlayTabWidget::_DragFrame->hide();
         }
         if (OverlayTabWidget::_DragFloating) {
-            OverlayTabWidget::_DragFrame->hide();
+            OverlayTabWidget::_DragFloating->hide();
         }
     }
 }
 
 void OverlayTitleBar::mouseMoveEvent(QMouseEvent* me)
-{
+try {
     if (ignoreMouse) {
         if (!(me->buttons() & Qt::LeftButton)) {
             ignoreMouse = false;
@@ -2315,9 +2320,12 @@ void OverlayTitleBar::mouseMoveEvent(QMouseEvent* me)
 
     OverlayManager::instance()->dragDockWidget(point, parentWidget(), dragOffset, dragSize);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void OverlayTitleBar::mousePressEvent(QMouseEvent* me)
-{
+try {
     mouseMovePending = false;
     QWidget* parent = parentWidget();
     if (OverlayTabWidget::_Dragging || !parent || !getMainWindow() || me->button() != Qt::LeftButton) {
@@ -2368,9 +2376,12 @@ void OverlayTitleBar::mousePressEvent(QMouseEvent* me)
     setCursor(Qt::ClosedHandCursor);
     mouseMovePending = true;
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void OverlayTitleBar::mouseReleaseEvent(QMouseEvent* me)
-{
+try {
     if (ignoreMouse) {
         me->ignore();
         return;
@@ -2397,12 +2408,18 @@ void OverlayTitleBar::mouseReleaseEvent(QMouseEvent* me)
         OverlayTabWidget::_DragFloating->hide();
     }
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void OverlayTitleBar::keyPressEvent(QKeyEvent* ke)
-{
+try {
     if (OverlayTabWidget::_Dragging == this && ke->key() == Qt::Key_Escape) {
         endDrag();
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 
@@ -2691,14 +2708,17 @@ void OverlaySplitterHandle::endDrag()
 }
 
 void OverlaySplitterHandle::keyPressEvent(QKeyEvent* ke)
-{
+try {
     if (OverlayTabWidget::_Dragging == this && ke->key() == Qt::Key_Escape) {
         endDrag();
     }
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void OverlaySplitterHandle::mouseMoveEvent(QMouseEvent* me)
-{
+try {
     if (OverlayTabWidget::_Dragging != this) {
         return;
     }
@@ -2740,9 +2760,12 @@ void OverlaySplitterHandle::mouseMoveEvent(QMouseEvent* me)
 
     OverlayManager::instance()->dragDockWidget(point, dockWidget(), dragOffset, dragSize);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void OverlaySplitterHandle::mousePressEvent(QMouseEvent* me)
-{
+try {
     if (OverlayTabWidget::_Dragging || !getMainWindow() || me->button() != Qt::LeftButton) {
         return;
     }
@@ -2773,9 +2796,12 @@ void OverlaySplitterHandle::mousePressEvent(QMouseEvent* me)
         )
     );
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void OverlaySplitterHandle::mouseReleaseEvent(QMouseEvent* me)
-{
+try {
     if (OverlayTabWidget::_Dragging != this || me->button() != Qt::LeftButton) {
         return;
     }
@@ -2791,6 +2817,9 @@ void OverlaySplitterHandle::mouseReleaseEvent(QMouseEvent* me)
     OverlayManager::instance()->dragDockWidget(point, dockWidget(), dragOffset, dragSize, true);
     // Warning! the handle itself maybe deleted after return from
     // dragDockWidget().
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 // -----------------------------------------------------------

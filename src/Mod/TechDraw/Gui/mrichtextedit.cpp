@@ -50,6 +50,7 @@
 
 #include <App/Application.h>
 #include <Base/Console.h>
+#include <Base/UnhandledException.h>
 #include <Gui/FileDialog.h>
 #include <Mod/TechDraw/App/Preferences.h>
 
@@ -308,13 +309,16 @@ void MRichTextEdit::focusInEvent(QFocusEvent *) {
     f_textedit->setFocus(Qt::TabFocusReason);
 }
 
-void MRichTextEdit::keyPressEvent(QKeyEvent *event) {
+void MRichTextEdit::keyPressEvent(QKeyEvent *event) try {
     if (event->key() == Qt::Key_Return && event->modifiers() == Qt::ControlModifier) {
         onSave();
         return;
     }
 
     QWidget::keyPressEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 

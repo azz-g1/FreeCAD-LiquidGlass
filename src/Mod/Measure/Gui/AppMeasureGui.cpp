@@ -23,6 +23,7 @@
 
 #include <Base/Console.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 #include <Base/PyObjectBase.h>
 #include <Base/Tools.h>
 #include <Gui/Application.h>
@@ -45,11 +46,11 @@ void CreateMassPropertiesCommands();
 
 namespace MeasureGui
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("MeasureGui")
+        : Base::PyExtensionModule<Module>("MeasureGui")
     {
         initialize("This module is the MeasureGui module.");  // register with Python
     }

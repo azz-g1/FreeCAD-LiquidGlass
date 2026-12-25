@@ -308,7 +308,11 @@ DrawLeaderLine* DrawLeaderLine::makeLeader(DrawViewPart* parent, std::vector<Bas
     const std::string objectName{"LeaderLine"};
     const std::string leaderType = "TechDraw::DrawLeaderLine";
     std::string leaderName = parent->getDocument()->getUniqueObjectName(objectName.c_str());
-    std::string pageName = parent->findParentPage()->getNameInDocument();
+    auto* page = parent->findParentPage();
+    if (!page) {
+        throw Base::RuntimeError("DrawLeaderLine::makeLeader - the view is not on a page");
+    }
+    std::string pageName = page->getNameInDocument();
     std::string parentName = parent->getNameInDocument();
 
     Base::Interpreter().runStringArg("App.activeDocument().addObject('%s', '%s')",

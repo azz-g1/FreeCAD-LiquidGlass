@@ -25,6 +25,14 @@ class TechDrawTaskTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             obj.ViewObject.doubleClicked()
 
+    def testPlainTemplate(self):
+        """A template without an SVG file ended the application"""
+        page = self.doc.addObject("TechDraw::DrawPage")
+        page.Template = self.doc.addObject("TechDraw::DrawTemplate")
+        self.doc.recompute()
+        self.assertTrue(page.ViewObject.show() is None)
+        self.assertTrue(page.isValid())
+
     def testDrawComplexSection(self):
         obj = self.doc.addObject("TechDraw::DrawComplexSection")
         with self.assertRaises(RuntimeError):

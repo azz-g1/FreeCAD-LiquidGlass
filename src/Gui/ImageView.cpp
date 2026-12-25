@@ -41,6 +41,8 @@
 #include <QScrollBar>
 
 
+#include <Base/UnhandledException.h>
+
 #include "ImageView.h"
 #include "BitmapFactory.h"
 
@@ -214,7 +216,7 @@ void ImageView::mouseReleaseEvent(QMouseEvent* event)
 }
 
 void ImageView::mouseMoveEvent(QMouseEvent* event)
-{
+try {
     if (isDragging()) {
         QScrollBar* hBar = scrollArea->horizontalScrollBar();
         QScrollBar* vBar = scrollArea->verticalScrollBar();
@@ -224,9 +226,12 @@ void ImageView::mouseMoveEvent(QMouseEvent* event)
         dragPos = event->pos();
     }
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void ImageView::dropEvent(QDropEvent* event)
-{
+try {
     const QMimeData* data = event->mimeData();
     if (data->hasUrls()) {
         loadImageFromUrl(data->urls());
@@ -234,6 +239,9 @@ void ImageView::dropEvent(QDropEvent* event)
     else {
         MDIView::dropEvent(event);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void ImageView::dragEnterEvent(QDragEnterEvent* event)

@@ -30,6 +30,7 @@
 #include <Base/Matrix.h>
 #include <Base/Placement.h>
 #include <Base/Rotation.h>
+#include <Base/UnhandledException.h>
 #include <Gui/View3DInventorViewer.h>
 #include <Inventor/nodes/SoCamera.h>
 #include <QSurfaceFormat>
@@ -488,7 +489,7 @@ void DlgCAMSimulator::setPathColor(const QColor& normal, const QColor& rapid)
 }
 
 void DlgCAMSimulator::timerEvent(QTimerEvent* event)
-{
+try {
     (void)event;
 
     update();
@@ -496,6 +497,9 @@ void DlgCAMSimulator::timerEvent(QTimerEvent* event)
     // TODO: keep things simple for now, should probably only update gui if something changed
 
     updateGui();
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void DlgCAMSimulator::updateResources()

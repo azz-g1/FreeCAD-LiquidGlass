@@ -39,6 +39,7 @@
 #include "SyntaxHighlighter.h"
 #include "Tools.h"
 #include <Base/Color.h>
+#include <Base/UnhandledException.h>
 
 
 using namespace Gui;
@@ -93,7 +94,7 @@ TextEdit::~TextEdit() = default;
  * Set the approproriate item of the completion box or hide it, if needed.
  */
 void TextEdit::keyPressEvent(QKeyEvent* e)
-{
+try {
     // We want input to be appended to document before doing calltips
     QPlainTextEdit::keyPressEvent(e);
 
@@ -134,6 +135,9 @@ void TextEdit::keyPressEvent(QKeyEvent* e)
     if (callTipsList->isVisible()) {
         callTipsList->validateCursor();
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 int TextEdit::getInputStringPosition()
@@ -616,7 +620,7 @@ void PythonTextEditor::remove(const QString& str)
 }
 
 void PythonTextEditor::keyPressEvent(QKeyEvent* e)
-{
+try {
     if (e->key() == Qt::Key_Tab) {
         ParameterGrp::handle hPrefGrp = getWindowParameter();
         bool space = hPrefGrp->GetBool("Spaces", true);
@@ -654,6 +658,9 @@ void PythonTextEditor::keyPressEvent(QKeyEvent* e)
     }
 
     TextEditor::keyPressEvent(e);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 
@@ -791,7 +798,7 @@ void CompletionList::findCurrentWord(const QString& wordPrefix)
  * down, mouse press events, ... to the widget itself.
  */
 bool CompletionList::eventFilter(QObject* watched, QEvent* event)
-{
+try {
     if (isVisible() && watched == textEdit->viewport()) {
         if (event->type() == QEvent::MouseButtonPress) {
             hide();
@@ -829,6 +836,10 @@ bool CompletionList::eventFilter(QObject* watched, QEvent* event)
     }
 
     return QListWidget::eventFilter(watched, event);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }
 
 /**

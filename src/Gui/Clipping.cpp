@@ -32,6 +32,8 @@
 
 #include <App/Application.h>
 
+#include <Base/UnhandledException.h>
+
 #include "Clipping.h"
 #include "ui_Clipping.h"
 #include "DockWindowManager.h"
@@ -264,12 +266,15 @@ void Clipping::setupConnections()
 }
 
 void Clipping::reject()
-{
+try {
     QDialog::reject();
     auto dw = qobject_cast<QDockWidget*>(parent());
     if (dw) {
         dw->deleteLater();
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 void Clipping::onActiveDocument(const App::Document& doc)
 {

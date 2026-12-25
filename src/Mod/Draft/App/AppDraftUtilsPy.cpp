@@ -23,15 +23,16 @@
  ***************************************************************************/
 
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 
 
 namespace DraftUtils
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("DraftUtils")
+        : Base::PyExtensionModule<Module>("DraftUtils")
     {
         add_varargs_method(
             "readDXF",

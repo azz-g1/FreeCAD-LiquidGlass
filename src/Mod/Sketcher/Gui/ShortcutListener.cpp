@@ -23,6 +23,8 @@
 #include <QKeySequence>
 
 
+#include <Base/UnhandledException.h>
+
 #include "ShortcutListener.h"
 #include "ViewProviderSketch.h"
 
@@ -37,7 +39,7 @@ ShortcutListener::ShortcutListener(ViewProviderSketch* vp)
 ShortcutListener::~ShortcutListener() = default;
 
 bool ShortcutListener::eventFilter(QObject* obj, QEvent* event)
-{
+try {
     if (event->type() == QEvent::ShortcutOverride) {
         QKeyEvent* kevent = static_cast<QKeyEvent*>(event);  // NOLINT
         if (kevent->matches(QKeySequence::Delete)) {
@@ -48,4 +50,8 @@ bool ShortcutListener::eventFilter(QObject* obj, QEvent* event)
     }
 
     return QObject::eventFilter(obj, event);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }

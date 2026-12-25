@@ -628,6 +628,7 @@ SET(Part_SRCS
     Tools.h
     encodeFilename.h
     OCCError.h
+    ParameterRange.h
     FT2FC.cpp
     FT2FC.h
     FaceMaker.cpp

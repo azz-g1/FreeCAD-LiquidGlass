@@ -34,6 +34,7 @@
 
 #include <CXX/Extensions.hxx>
 #include <memory>
+#include <Base/PyExtensionModule.h>
 
 
 QT_BEGIN_NAMESPACE
@@ -94,7 +95,7 @@ private:
 namespace Gui
 {
 
-class PySideUicModule: public Py::ExtensionModule<PySideUicModule>
+class PySideUicModule: public Base::PyExtensionModule<PySideUicModule>
 {
     friend class PySideUicModulePy;
 

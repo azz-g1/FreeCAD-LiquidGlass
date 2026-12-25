@@ -9,7 +9,7 @@ import io
 import FreeCAD, unittest, Mesh
 import MeshEnums
 from FreeCAD import Base
-import time, tempfile, math
+import struct, time, tempfile, math
 
 # http://python-kurs.eu/threads.php
 try:
@@ -687,3 +687,70 @@ class MeshProperty(unittest.TestCase):
         self.assertEqual(len(material2["emissiveColor"]), len1 + len2)
         self.assertEqual(len(material2["shininess"]), len1 + len2)
         self.assertEqual(len(material2["transparency"]), len1 + len2)
+
+
+class IndexCases(unittest.TestCase):
+    """Indices that do not exist in the mesh are refused"""
+
+    def testFacetIndices(self):
+        mesh = Mesh.createBox(1.0, 1.0, 1.0)
+        for function in (
+            mesh.removeFacets,
+            mesh.collapseFacets,
+            mesh.meshFromSegment,
+        ):
+            for index in (mesh.CountFacets, 1000000, -1):
+                with self.subTest(f"{function.__name__} {index}"):
+                    with self.assertRaises(IndexError):
+                        function([index])
+        self.assertEqual(mesh.CountFacets, 12)
+        self.assertEqual(mesh.meshFromSegment([0, 11]).CountFacets, 2)
+        # this function skips them
+        mesh.addSegment([0, mesh.CountFacets, -1])
+        self.assertEqual(mesh.getSegment(0), [0])
+        mesh.removeFacets([0, 11])
+        self.assertEqual(mesh.CountFacets, 10)
+
+
+class DamagedFileCases(unittest.TestCase):
+    """The numbers in a file must not be trusted"""
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def load(self, name, content):
+        path = os.path.join(self.directory.name, name)
+        with open(path, "wb") as file:
+            file.write(content)
+        return Mesh.Mesh(path)
+
+    def testOffWithoutNumbers(self):
+        # this used to loop forever
+        self.assertEqual(self.load("header.off", b"OFF\n").CountFacets, 0)
+
+    def testOffWithHugeFace(self):
+        points = b"0 0 0\n1 0 0\n0 1 0\n"
+        mesh = self.load("good.off", b"OFF\n3 1 0\n" + points + b"3 0 1 2\n")
+        self.assertEqual(mesh.CountFacets, 1)
+        # the first line announces more corners than it has, the second line is fine
+        mesh = self.load(
+            "huge.off", b"OFF\n3 1 0\n" + points + b"2000000000 0 1 2\n3 0 1 2\n"
+        )
+        self.assertEqual(mesh.CountFacets, 1)
+
+    def testBmsWithHugeCount(self):
+        header = struct.pack("<II256s", 0xA0B0C0D0, 0x010000, b"")
+        with self.assertRaises(Exception):
+            self.load("huge.bms", header + struct.pack("<II", 4000000000, 4000000000))
+
+    def testBmsRoundTrip(self):
+        path = os.path.join(self.directory.name, "box.bms")
+        box = Mesh.createBox(1.0, 2.0, 3.0)
+        box.write(path)
+        mesh = Mesh.Mesh(path)
+        self.assertEqual(mesh.CountPoints, box.CountPoints)
+        self.assertEqual(mesh.CountFacets, box.CountFacets)
+        self.assertAlmostEqual(mesh.Volume, 6.0, places=5)

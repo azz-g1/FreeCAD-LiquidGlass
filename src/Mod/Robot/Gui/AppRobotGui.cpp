@@ -25,6 +25,7 @@
 
 #include <Base/Console.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 #include <Base/PyObjectBase.h>
 #include <Gui/Application.h>
 #include <Gui/Language/Translator.h>
@@ -53,11 +54,11 @@ void loadRobotResource()
 
 namespace RobotGui
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("RobotGui")
+        : Base::PyExtensionModule<Module>("RobotGui")
     {
         initialize("This module is the RobotGui module.");  // register with Python
     }

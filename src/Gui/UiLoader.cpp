@@ -105,7 +105,7 @@ Py::Object wrapFromWidgetFactory(
 }  // namespace
 
 PySideUicModule::PySideUicModule()
-    : Py::ExtensionModule<PySideUicModule>("PySideUic")
+    : Base::PyExtensionModule<PySideUicModule>("PySideUic")
 {
     PySideUicModulePy::initialize(*this);
 }

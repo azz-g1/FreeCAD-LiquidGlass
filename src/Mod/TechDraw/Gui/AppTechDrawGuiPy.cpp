@@ -30,6 +30,7 @@
 #include <Base/Console.h>
 #include <Base/Exception.h>
 #include <Base/FileInfo.h>
+#include <Base/PyExtensionModule.h>
 #include <Gui/Application.h>
 #include <Gui/Document.h>
 #include <Gui/ViewProvider.h>
@@ -48,10 +49,10 @@
 
 namespace TechDrawGui {
 
-class Module : public Py::ExtensionModule<Module>
+class Module : public Base::PyExtensionModule<Module>
 {
 public:
-    Module() : Py::ExtensionModule<Module>("TechDrawGui")
+    Module() : Base::PyExtensionModule<Module>("TechDrawGui")
     {
        add_varargs_method("export", &Module::exporter,
             "TechDraw hook for FC Gui exporter."

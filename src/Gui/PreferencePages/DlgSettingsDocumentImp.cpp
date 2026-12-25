@@ -25,6 +25,8 @@
 #include <App/License.h>
 #include <Gui/AutoSaver.h>
 
+#include <Base/UnhandledException.h>
+
 #include "DlgSettingsDocumentImp.h"
 #include "ui_DlgSettingsDocument.h"
 
@@ -201,7 +203,7 @@ void DlgSettingsDocumentImp::loadSettings()
  * Sets the strings of the subwidgets using the current language.
  */
 void DlgSettingsDocumentImp::changeEvent(QEvent* e)
-{
+try {
     if (e->type() == QEvent::LanguageChange) {
         ui->retranslateUi(this);
         int index = ui->prefLicenseType->currentIndex();
@@ -211,6 +213,9 @@ void DlgSettingsDocumentImp::changeEvent(QEvent* e)
     else {
         QWidget::changeEvent(e);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void DlgSettingsDocumentImp::addLicenseTypes()

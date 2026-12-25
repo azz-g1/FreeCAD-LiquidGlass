@@ -54,6 +54,7 @@
 #include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
 #include <ShapeAnalysis_Edge.hxx>
 #include <Standard_Failure.hxx>
+#include <Standard_NullObject.hxx>
 #include <Standard_Version.hxx>
 #include <GProp_GProps.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
@@ -100,6 +101,19 @@ const TopoDS_Edge& getTopoDSEdge(const TopoShapeEdgePy* theEdge)
         throw Py::ValueError("Edge is null");
     }
     return e;
+}
+}  // namespace
+
+namespace
+{
+// A default constructed edge has no shape, and OCCT does not check for that.
+const TopoDS_Edge& existingEdge(const TopoShape* shape)
+{
+    const TopoDS_Shape& edge = shape->getShape();
+    if (edge.IsNull()) {
+        throw Py::Exception(PartExceptionOCCError, "Edge is null");
+    }
+    return TopoDS::Edge(edge);
 }
 }  // namespace
 
@@ -501,7 +515,7 @@ PyObject* TopoShapeEdgePy::derivative3At(PyObject* args) const
 PyObject* TopoShapeEdgePy::discretize(PyObject* args, PyObject* kwds) const
 {
     try {
-        BRepAdaptor_Curve adapt(TopoDS::Edge(getTopoShapePtr()->getShape()));
+        BRepAdaptor_Curve adapt(existingEdge(getTopoShapePtr()));
         bool uniformAbscissaPoints = false;
         bool uniformAbscissaDistance = false;
         int numPoints = -1;
@@ -732,8 +746,7 @@ PyObject* TopoShapeEdgePy::countNodes(PyObject* args) const
         return nullptr;
     }
 
-    const TopoDS_Shape& shape = this->getTopoShapePtr()->getShape();
-    TopoDS_Edge aEdge = TopoDS::Edge(shape);
+    TopoDS_Edge aEdge = existingEdge(getTopoShapePtr());
     TopLoc_Location aLoc;
     const Handle(Poly_Polygon3D) & aPoly = BRep_Tool::Polygon3D(aEdge, aLoc);
     int count = 0;
@@ -752,7 +765,7 @@ PyObject* TopoShapeEdgePy::split(PyObject* args) const
     }
 
     try {
-        BRepAdaptor_Curve adapt(TopoDS::Edge(getTopoShapePtr()->getShape()));
+        BRepAdaptor_Curve adapt(existingEdge(getTopoShapePtr()));
         Standard_Real f = adapt.FirstParameter();
         Standard_Real l = adapt.LastParameter();
 
@@ -828,6 +841,9 @@ PyObject* TopoShapeEdgePy::isSeam(PyObject* args) const
         const TopoDS_Face& f = TopoDS::Face(
             static_cast<TopoShapeFacePy*>(face)->getTopoShapePtr()->getShape()
         );
+        if (e.IsNull() || f.IsNull()) {
+            throw Standard_NullObject("Edge or face is null");
+        }
 
         ShapeAnalysis_Edge sa;
         Standard_Boolean ok = sa.IsSeam(e, f);
@@ -866,7 +882,7 @@ PyObject* TopoShapeEdgePy::lastVertex(PyObject* args) const
 
 Py::String TopoShapeEdgePy::getContinuity() const
 {
-    BRepAdaptor_Curve adapt(TopoDS::Edge(getTopoShapePtr()->getShape()));
+    BRepAdaptor_Curve adapt(existingEdge(getTopoShapePtr()));
     std::string cont;
     switch (adapt.Continuity()) {
         case GeomAbs_C0:
@@ -1118,7 +1134,7 @@ Py::Boolean TopoShapeEdgePy::getClosed() const
 
 Py::Boolean TopoShapeEdgePy::getDegenerated() const
 {
-    Standard_Boolean ok = BRep_Tool::Degenerated(TopoDS::Edge(getTopoShapePtr()->getShape()));
+    Standard_Boolean ok = BRep_Tool::Degenerated(existingEdge(getTopoShapePtr()));
     return Py::Boolean(ok ? true : false);
 }
 
@@ -1130,7 +1146,7 @@ PyObject* TopoShapeEdgePy::curveOnSurface(PyObject* args) const
     }
 
     try {
-        TopoDS_Edge edge = TopoDS::Edge(getTopoShapePtr()->getShape());
+        TopoDS_Edge edge = existingEdge(getTopoShapePtr());
         Handle(Geom2d_Curve) curve;
         Handle(Geom_Surface) surf;
         TopLoc_Location loc;

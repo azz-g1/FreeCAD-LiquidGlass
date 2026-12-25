@@ -26,6 +26,8 @@
 
 #pragma once
 
+#include <functional>
+
 #include <QFuture>
 #include <QFutureWatcher>
 
@@ -252,6 +254,15 @@ public Q_SLOTS:
 
 protected:
     bool checkXDirection() const;
+
+    //! Wait until the face finding thread no longer uses this view. The thread calls virtual methods,
+    //! so the destructor of each derived class has to do this before its own members are destroyed.
+    void waitForFaceFinding();
+    //! The name for messages. It is empty if the view was removed while a worker thread uses it.
+    std::string nameForMessage() const;
+    //! Run a task in a worker thread and report errors here. An exception that leaves the thread is
+    //! thrown again by QFuture::waitForFinished(), i.e. inside of the destructor.
+    void runInWorker(const std::function<void()>& task) const;
 
     TechDraw::GeometryObjectPtr geometryObject;
     TechDraw::GeometryObjectPtr m_tempGeometryObject;//holds the new GO until hlr is completed

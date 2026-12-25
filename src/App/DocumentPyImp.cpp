@@ -21,6 +21,7 @@
 
 #include <Base/FileInfo.h>
 #include <Base/Interpreter.h>
+#include <Base/PyUnicodeToUtf8.h>
 #include <Base/Stream.h>
 
 #include "Document.h"
@@ -615,7 +616,7 @@ PyObject* DocumentPy::openTransaction(PyObject* args)
         cmd = "<empty>";
     }
     else if (PyUnicode_Check(value)) {
-        cmd = PyUnicode_AsUTF8(value);
+        cmd = Base::pyUnicodeToUtf8(value);
     }
     else {
         PyErr_SetString(PyExc_TypeError, "string or unicode expected");
@@ -1053,7 +1054,7 @@ PyObject* DocumentPy::getTempFileName(PyObject* args)
 
     std::string string;
     if (PyUnicode_Check(value)) {
-        string = PyUnicode_AsUTF8(value);
+        string = Base::pyUnicodeToUtf8(value);
     }
     else {
         std::string error = std::string("type must be a string!");

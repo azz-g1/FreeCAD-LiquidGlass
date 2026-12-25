@@ -33,6 +33,7 @@
 #include <Gui/WaitCursor.h>
 #include <Gui/PrefWidgets.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include <Base/UnitsApi.h>
 #include <Base/Exception.h>
 
@@ -165,7 +166,7 @@ void SketcherToolDefaultWidget::setupConnections()
 
 // preselect the number of the spinbox when it gets the focus.
 bool SketcherToolDefaultWidget::eventFilter(QObject* object, QEvent* event)
-{
+try {
     if (event->type() == QEvent::FocusIn) {
         for (int i = 0; i < nParameters; i++) {
             auto parameterSpinBox = getParameterSpinBox(i);
@@ -195,6 +196,10 @@ bool SketcherToolDefaultWidget::eventFilter(QObject* object, QEvent* event)
         }
     }
 
+    return false;
+}
+catch (...) {
+    Base::reportUnhandledException();
     return false;
 }
 

@@ -64,6 +64,7 @@ DrawViewMulti::DrawViewMulti()
 
 DrawViewMulti::~DrawViewMulti()
 {
+    waitForFaceFinding();
 }
 
 short DrawViewMulti::mustExecute() const

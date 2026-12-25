@@ -129,13 +129,12 @@ bool GCodeParser::Parse(const char* filename)
 
     char line[120];
 
-    while (!feof(fl)) {
-        if (fgets(line, 120, fl) != NULL) {
-            AddLine(line);
-        }
+    while (fgets(line, 120, fl)) {
+        AddLine(line);
     }
+    const bool complete = !ferror(fl);
     fclose(fl);
-    return false;
+    return complete;
 }
 
 const char* GCodeParser::GetNextToken(const char* ptr, GCToken* token)

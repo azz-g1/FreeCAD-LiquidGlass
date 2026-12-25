@@ -66,7 +66,10 @@ App::DocumentObjectExecReturn* FemMeshShapeObject::execute()
 {
     Fem::FemMesh newMesh;
 
-    Part::Feature* feat = Shape.getValue<Part::Feature*>();
+    auto* feat = freecad_cast<Part::Feature*>(Shape.getValue());
+    if (!feat) {
+        return new App::DocumentObjectExecReturn("No shape to mesh");
+    }
     TopoDS_Shape shape = feat->Shape.getValue();
 
     newMesh.getSMesh()->ShapeToMesh(shape);

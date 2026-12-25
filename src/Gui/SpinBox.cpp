@@ -32,6 +32,8 @@
 #include <App/ExpressionParser.h>
 #include <App/PropertyUnits.h>
 
+#include <Base/UnhandledException.h>
+
 #include "SpinBox.h"
 #include "Command.h"
 #include "Dialogs/DlgExpressionInput.h"
@@ -561,10 +563,13 @@ void UIntSpinBox::resizeEvent(QResizeEvent* event)
 }
 
 void UIntSpinBox::keyPressEvent(QKeyEvent* event)
-{
+try {
     if (!handleKeyEvent(event->text())) {
         QAbstractSpinBox::keyPressEvent(event);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void UIntSpinBox::paintEvent(QPaintEvent*)
@@ -606,10 +611,13 @@ void IntSpinBox::resizeEvent(QResizeEvent* event)
 }
 
 void IntSpinBox::keyPressEvent(QKeyEvent* event)
-{
+try {
     if (!handleKeyEvent(event->text())) {
         QAbstractSpinBox::keyPressEvent(event);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void IntSpinBox::paintEvent(QPaintEvent*)
@@ -657,10 +665,13 @@ void DoubleSpinBox::resizeEvent(QResizeEvent* event)
 }
 
 void DoubleSpinBox::keyPressEvent(QKeyEvent* event)
-{
+try {
     if (!handleKeyEvent(event->text())) {
         QDoubleSpinBox::keyPressEvent(event);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void DoubleSpinBox::paintEvent(QPaintEvent*)

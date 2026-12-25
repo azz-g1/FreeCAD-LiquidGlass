@@ -33,6 +33,7 @@
 #include <Base/Console.h>
 #include <Base/FileInfo.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 
 #include "Points.h"
 #include "PointsAlgos.h"
@@ -43,11 +44,11 @@
 
 namespace Points
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("Points")
+        : Base::PyExtensionModule<Module>("Points")
     {
         add_varargs_method("open", &Module::open);
         add_varargs_method("insert", &Module::importer);

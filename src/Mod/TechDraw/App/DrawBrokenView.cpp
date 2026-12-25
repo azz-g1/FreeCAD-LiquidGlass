@@ -121,6 +121,11 @@ DrawBrokenView::DrawBrokenView()
                       "The separation distance for breaks in this view (unscaled 3D length).");
 }
 
+DrawBrokenView::~DrawBrokenView()
+{
+    waitForFaceFinding();
+}
+
 
 short DrawBrokenView::mustExecute() const
 {
@@ -150,7 +155,7 @@ App::DocumentObjectExecReturn* DrawBrokenView::execute()
 
     TopoDS_Shape shape = getSourceShape();
     if (shape.IsNull()) {
-        Base::Console().message("DBV::execute - {} - Source shape is Null.\n", getNameInDocument());
+        Base::Console().message("DBV::execute - {} - Source shape is Null.\n", nameForMessage());
         return DrawView::execute();     // NOLINT
     }
 

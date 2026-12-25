@@ -32,6 +32,7 @@
 #include <Base/Parameter.h>
 #include <Base/Tools.h>
 #include <Base/Console.h>
+#include <Base/UnhandledException.h>
 
 #include "Dialogs/DlgKeyboardImp.h"
 #include "ui_DlgKeyboard.h"
@@ -580,7 +581,7 @@ void DlgCustomKeyboardImp::onEditShortcutTextChanged(const QKeySequence&)
 }
 
 void DlgCustomKeyboardImp::changeEvent(QEvent* e)
-{
+try {
     if (e->type() == QEvent::LanguageChange) {
         ui->retranslateUi(this);
         int count = ui->categoryBox->count();
@@ -601,6 +602,9 @@ void DlgCustomKeyboardImp::changeEvent(QEvent* e)
     }
 
     QWidget::changeEvent(e);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 #include "moc_DlgKeyboardImp.cpp"

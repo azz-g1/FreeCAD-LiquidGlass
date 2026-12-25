@@ -21,6 +21,7 @@
  ***************************************************************************/
 
 // generated out of PythonWorkbench.pyi
+#include <Base/PyUnicodeToUtf8.h>
 #include "PythonWorkbenchPy.h"
 #include "PythonWorkbenchPy.cpp"
 
@@ -60,7 +61,7 @@ PyObject* PythonWorkbenchPy::appendMenu(PyObject* args)
             for (int j = 0; j < nDepth; ++j) {
                 PyObject* item = PyList_GetItem(pPath, j);
                 if (PyUnicode_Check(item)) {
-                    const char* pItem = PyUnicode_AsUTF8(item);
+                    const std::string pItem = Base::pyUnicodeToUtf8(item);
                     path.emplace_back(pItem);
                 }
                 else {
@@ -69,7 +70,7 @@ PyObject* PythonWorkbenchPy::appendMenu(PyObject* args)
             }
         }
         else if (PyUnicode_Check(pPath)) {
-            const char* pItem = PyUnicode_AsUTF8(pPath);
+            const std::string pItem = Base::pyUnicodeToUtf8(pPath);
             path.emplace_back(pItem);
         }
         else {
@@ -87,7 +88,7 @@ PyObject* PythonWorkbenchPy::appendMenu(PyObject* args)
             for (int i = 0; i < nItems; ++i) {
                 PyObject* item = PyList_GetItem(pItems, i);
                 if (PyUnicode_Check(item)) {
-                    const char* pItem = PyUnicode_AsUTF8(item);
+                    const std::string pItem = Base::pyUnicodeToUtf8(item);
                     items.emplace_back(pItem);
                 }
                 else {
@@ -96,7 +97,7 @@ PyObject* PythonWorkbenchPy::appendMenu(PyObject* args)
             }
         }
         else if (PyUnicode_Check(pItems)) {
-            const char* pItem = PyUnicode_AsUTF8(pItems);
+            const std::string pItem = Base::pyUnicodeToUtf8(pItems);
             items.emplace_back(pItem);
         }
         else {
@@ -148,7 +149,7 @@ PyObject* PythonWorkbenchPy::appendContextMenu(PyObject* args)
             for (int j = 0; j < nDepth; ++j) {
                 PyObject* item = PyList_GetItem(pPath, j);
                 if (PyUnicode_Check(item)) {
-                    const char* pItem = PyUnicode_AsUTF8(item);
+                    const std::string pItem = Base::pyUnicodeToUtf8(item);
                     path.emplace_back(pItem);
                 }
                 else {
@@ -157,7 +158,7 @@ PyObject* PythonWorkbenchPy::appendContextMenu(PyObject* args)
             }
         }
         else if (PyUnicode_Check(pPath)) {
-            const char* pItem = PyUnicode_AsUTF8(pPath);
+            const std::string pItem = Base::pyUnicodeToUtf8(pPath);
             path.emplace_back(pItem);
         }
         else {
@@ -175,7 +176,7 @@ PyObject* PythonWorkbenchPy::appendContextMenu(PyObject* args)
             for (int i = 0; i < nItems; ++i) {
                 PyObject* item = PyList_GetItem(pItems, i);
                 if (PyUnicode_Check(item)) {
-                    const char* pItem = PyUnicode_AsUTF8(item);
+                    const std::string pItem = Base::pyUnicodeToUtf8(item);
                     items.emplace_back(pItem);
                 }
                 else {
@@ -184,7 +185,7 @@ PyObject* PythonWorkbenchPy::appendContextMenu(PyObject* args)
             }
         }
         else if (PyUnicode_Check(pItems)) {
-            const char* pItem = PyUnicode_AsUTF8(pItems);
+            const std::string pItem = Base::pyUnicodeToUtf8(pItems);
             items.emplace_back(pItem);
         }
         else {
@@ -238,7 +239,7 @@ PyObject* PythonWorkbenchPy::appendToolbar(PyObject* args)
         for (int i = 0; i < nSize; ++i) {
             PyObject* item = PyList_GetItem(pObject, i);
             if (PyUnicode_Check(item)) {
-                const char* pItem = PyUnicode_AsUTF8(item);
+                const std::string pItem = Base::pyUnicodeToUtf8(item);
                 items.emplace_back(pItem);
             }
             else {
@@ -288,7 +289,7 @@ PyObject* PythonWorkbenchPy::appendCommandbar(PyObject* args)
         for (int i = 0; i < nSize; ++i) {
             PyObject* item = PyList_GetItem(pObject, i);
             if (PyUnicode_Check(item)) {
-                const char* pItem = PyUnicode_AsUTF8(item);
+                const std::string pItem = Base::pyUnicodeToUtf8(item);
                 items.emplace_back(pItem);
             }
             else {

@@ -27,6 +27,7 @@
 #include <Base/Exception.h>
 #include <Base/FileInfo.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 #include <Gui/Application.h>
 #include <Gui/Language/Translator.h>
 #include <Gui/MainWindow.h>
@@ -51,11 +52,11 @@ void loadSpreadsheetResource()
 
 namespace SpreadsheetGui
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("SpreadsheetGui")
+        : Base::PyExtensionModule<Module>("SpreadsheetGui")
     {
         add_varargs_method("open", &Module::open);
         add_varargs_method("insert", &Module::insert);

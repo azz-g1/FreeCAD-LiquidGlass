@@ -48,6 +48,8 @@
 #include <Gui/View3DInventor.h>
 #include <Gui/View3DInventorViewer.h>
 
+#include <Base/UnhandledException.h>
+
 #include "EditableDatumLabel.h"
 #include "Base/Console.h"
 #include "Gui/QuantitySpinBox.h"
@@ -318,7 +320,7 @@ void EditableDatumLabel::handleSpinBoxInputCleared()
 }
 
 bool EditableDatumLabel::eventFilter(QObject* watched, QEvent* event)
-{
+try {
     if (event->type() == QEvent::KeyPress) {
         auto* keyEvent = static_cast<QKeyEvent*>(event);
         if (keyEvent->key() == Qt::Key_Escape) {
@@ -382,6 +384,10 @@ bool EditableDatumLabel::eventFilter(QObject* watched, QEvent* event)
     }
 
     return QObject::eventFilter(watched, event);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }
 
 void EditableDatumLabel::stopEdit(bool writeChanges)

@@ -48,6 +48,7 @@
 #include <limits>
 
 #include <Base/Interpreter.h>
+#include <Base/UnhandledException.h>
 #include <App/Application.h>
 #include <App/DocumentObject.h>
 
@@ -81,13 +82,16 @@ NavigationStyleContextMenuReceiver::NavigationStyleContextMenuReceiver(
 {}
 
 void NavigationStyleContextMenuReceiver::startEditing()
-{
+try {
     auto action = qobject_cast<QAction*>(sender());
     if (!action || !viewProvider) {
         return;
     }
 
     viewProvider->getDocument()->setEdit(viewProvider, action->data().toInt());
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 namespace

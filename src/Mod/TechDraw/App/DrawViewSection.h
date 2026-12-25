@@ -148,6 +148,8 @@ public:
     Base::Vector3d getXDirection() const override;//don't use XDirection.getValue()
 
     TechDraw::DrawViewPart* getBaseDVP() const;
+    //! same as getBaseDVP() but throws if there is no base view
+    TechDraw::DrawViewPart* requireBaseDVP() const;
 
     //section face related methods
     std::vector<TechDraw::FacePtr> getTDFaceGeometry() { return m_tdSectionFaces; }
@@ -184,6 +186,9 @@ public Q_SLOTS:
     virtual void onSectionCutFinished();
 
 protected:
+    //! wait until the thread that makes the section cut no longer uses this section
+    void waitForSectionCut();
+
     TopoDS_Compound unprojectedSectionFaces; // Temporary variable to hold 3D section faces for Face finder v26.3
     TopoDS_Compound m_sectionTopoDSFaces;//needed for hatching
     std::vector<LineSet> m_lineSets;

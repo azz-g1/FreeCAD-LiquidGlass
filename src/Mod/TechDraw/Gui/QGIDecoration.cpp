@@ -27,6 +27,8 @@
 # include <QPainter>
 # include <QStyleOptionGraphicsItem>
 
+#include <Base/UnhandledException.h>
+
 #include "QGIDecoration.h"
 #include "QGICMark.h"
 #include "PreferencesGui.h"
@@ -132,7 +134,7 @@ void QGIDecoration::mouseMoveEvent(QGraphicsSceneMouseEvent * event)
 }
 
 void QGIDecoration::mouseReleaseEvent(QGraphicsSceneMouseEvent * event)
-{
+try {
 //    Base::Console().message("QGID::mouseReleaseEvent() - {}\n", getViewName());
     if (m_dragState == DragState::Dragging) {
         onDragFinished();
@@ -140,6 +142,9 @@ void QGIDecoration::mouseReleaseEvent(QGraphicsSceneMouseEvent * event)
     m_dragState = DragState::NoDrag;
 
     QGraphicsItem::mouseReleaseEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void QGIDecoration::onDragFinished()

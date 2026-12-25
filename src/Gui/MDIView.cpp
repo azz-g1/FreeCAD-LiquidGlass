@@ -35,6 +35,7 @@
 #include <QRegularExpressionMatch>
 
 #include <Base/Interpreter.h>
+#include <Base/UnhandledException.h>
 #include <App/Document.h>
 #include <App/Application.h>
 #include <Gui/PreferencePages/DlgSettingsPDF.h>
@@ -229,7 +230,9 @@ bool MDIView::canClose()
 }
 
 void MDIView::closeEvent(QCloseEvent* e)
-{
+try {
+    // An error while asking must not close the view
+    e->ignore();
     if (canClose()) {
         e->accept();
         Application::Instance->viewClosed(this);
@@ -252,9 +255,9 @@ void MDIView::closeEvent(QCloseEvent* e)
         // because otherwise other parts don't work as they should.
         QMainWindow::closeEvent(e);
     }
-    else {
-        e->ignore();
-    }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void MDIView::windowStateChanged(QWidget* view)
@@ -384,7 +387,7 @@ QSize MDIView::minimumSizeHint() const
 
 
 void MDIView::changeEvent(QEvent* e)
-{
+try {
     switch (e->type()) {
         case QEvent::ActivationChange: {
             // Forces this top-level window to be the active view of the main window
@@ -401,6 +404,9 @@ void MDIView::changeEvent(QEvent* e)
             QMainWindow::changeEvent(e);
         } break;
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 bool MDIView::eventFilter(QObject* watched, QEvent* event)

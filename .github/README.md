@@ -106,6 +106,11 @@ The drawing page stays white on purpose.
 - Menus that stay the same are no longer rebuilt when the workbench changes.
 - The first opening of the preferences took about 6 seconds because of a font check. That delay is gone.
 
+**Stability**
+- An error in a button, window or event is shown in the report view. Before, it could close the app before the work was saved.
+- Crashes with empty shapes, damaged files and drawings deleted while they are computed are fixed.
+- The whole list, how the faults were found and what remains open: [stability report](STABILITY.md).
+
 ## Build
 
 Built and tested only on macOS 27 with Apple silicon. You need [pixi](https://pixi.sh).
@@ -135,6 +140,7 @@ package/bundle/osx/custom/create_dmg.sh
 | `src/Gui/SvgIconEngine.*` | Sharp icons |
 | `src/Gui/SplashScreen.*` | Splash screen |
 | `src/Gui/Stylesheets/LiquidGlass.qss`, `parameters/Liquid Glass *.yaml` | Colors and shapes |
+| `src/Base/UnhandledException.*`, `src/Base/QtGuard` | Safety net for errors in slots and event handlers |
 | `package/bundle/osx/custom` | App icon, its Blender script, the lines on the splash screen and the `.dmg` script |
 | `tests/src/Gui` | Tests of the interface, for example `RibbonBar.cpp`, `RibbonKeyboard.cpp` and `GlassPanels.cpp` |
 | `src/Mod/AddonManager` | A submodule upstream; plain files here because they are modified |

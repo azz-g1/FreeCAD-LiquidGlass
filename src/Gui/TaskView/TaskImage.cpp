@@ -36,6 +36,7 @@
 #include <Base/Precision.h>
 #include <Base/Quantity.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include <App/Document.h>
 #include <Gui/Application.h>
 #include <Gui/BitmapFactory.h>
@@ -810,7 +811,7 @@ void InteractiveScale::soEventFilter(void* ud, SoEventCallback* ecb)
 }
 
 bool InteractiveScale::eventFilter(QObject* object, QEvent* event)
-{
+try {
     if (event->type() == QEvent::KeyRelease) {
         auto keyEvent = static_cast<QKeyEvent*>(event);  // NOLINT
 
@@ -826,6 +827,10 @@ bool InteractiveScale::eventFilter(QObject* object, QEvent* event)
             Q_EMIT scaleCanceled();
         }
     }
+    return false;
+}
+catch (...) {
+    Base::reportUnhandledException();
     return false;
 }
 

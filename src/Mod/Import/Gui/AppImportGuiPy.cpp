@@ -53,6 +53,7 @@
 #include <App/Document.h>
 #include <App/DocumentObjectPy.h>
 #include <Base/Console.h>
+#include <Base/PyExtensionModule.h>
 #include <Base/PyWrapParseTupleAndKeywords.h>
 #include <Gui/Application.h>
 #include <Gui/Command.h>
@@ -81,11 +82,11 @@ FC_LOG_LEVEL_INIT("Import", true, true)
 namespace ImportGui
 {
 
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("ImportGui")
+        : Base::PyExtensionModule<Module>("ImportGui")
     {
         add_keyword_method(
             "open",
@@ -415,9 +416,9 @@ private:
         const char* DocName = nullptr;
         const char* optionSource = nullptr;
         std::string defaultOptions = "User parameter:BaseApp/Preferences/Mod/Draft";
-        bool IgnoreErrors = true;
+        int IgnoreErrors = 1;
         if (
-            !PyArg_ParseTuple(args.ptr(), "et|sbs", "utf-8", &Name, &DocName, &IgnoreErrors, &optionSource)
+            !PyArg_ParseTuple(args.ptr(), "et|sps", "utf-8", &Name, &DocName, &IgnoreErrors, &optionSource)
         ) {
             throw Py::Exception();
         }
@@ -452,7 +453,7 @@ private:
             dxf_file.setOptions();
 
             auto startTime = std::chrono::high_resolution_clock::now();
-            dxf_file.DoRead(IgnoreErrors);
+            dxf_file.DoRead(IgnoreErrors != 0);
             auto endTime = std::chrono::high_resolution_clock::now();
             std::chrono::duration<double> elapsed = endTime - startTime;
             dxf_file.setImportTime(elapsed.count());

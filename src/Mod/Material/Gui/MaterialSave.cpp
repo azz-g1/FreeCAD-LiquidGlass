@@ -32,6 +32,8 @@
 
 #include <Mod/Material/App/MaterialLibrary.h>
 
+#include <Base/UnhandledException.h>
+
 #include "MaterialsEditor.h"
 #include "MaterialSave.h"
 #include "ui_MaterialSave.h"
@@ -285,8 +287,11 @@ void MaterialSave::accept()
 }
 
 void MaterialSave::reject()
-{
+try {
     QDialog::reject();
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void MaterialSave::setLibraries()

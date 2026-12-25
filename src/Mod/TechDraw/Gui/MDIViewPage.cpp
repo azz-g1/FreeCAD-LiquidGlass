@@ -49,6 +49,7 @@
 #include <Base/Console.h>
 #include <Base/Stream.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include <Gui/Application.h>
 #include <Gui/BitmapFactory.h>
 #include <Gui/Command.h>
@@ -174,7 +175,7 @@ void MDIViewPage::setDocumentObject(const std::string& name)
 void MDIViewPage::setDocumentName(const std::string& name) { m_documentName = name; }
 
 void MDIViewPage::closeEvent(QCloseEvent* event)
-{
+try {
     //    Base::Console().message("MDIVP::closeEvent()\n");
     MDIView::closeEvent(event);
     if (!event->isAccepted()) {
@@ -198,6 +199,9 @@ void MDIViewPage::closeEvent(QCloseEvent* event)
         }
     }
     blockSceneSelection(false);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void MDIViewPage::closeWithoutSavePrompt()
@@ -486,7 +490,7 @@ PyObject* MDIViewPage::getPyObject()
 }
 
 void MDIViewPage::contextMenuEvent(QContextMenuEvent* event)
-{
+try {
     if (!isContextualMenuEnabled) {
         return;
     }
@@ -497,6 +501,9 @@ void MDIViewPage::contextMenuEvent(QContextMenuEvent* event)
         addPageGroup(menu);
     }
     menu.exec(event->globalPos());
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 template<typename T>
@@ -749,6 +756,9 @@ QString MDIViewPage::defaultFileName()
     std::string docLabel{doc->Label.getValue()};
     std::string pageLabel{getPage()->Label.getValue()};
     auto pageTemplate = dynamic_cast<TechDraw::DrawTemplate*>(getPage()->Template.getValue());
+    if (!pageTemplate) {
+        return QString::fromStdString(docLabel + separator + pageLabel);
+    }
     auto textMap = pageTemplate->EditableTexts.getValues();
     auto drawingNumber = textMap["drawing_number"];
     auto revision = textMap["revision_index"];

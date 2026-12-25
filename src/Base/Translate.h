@@ -29,6 +29,7 @@
 #include <string>
 #include <vector>
 #include <FCGlobal.h>
+#include "PyExtensionModule.h"
 
 namespace Py
 {
@@ -39,7 +40,7 @@ class Tuple;
 namespace Base
 {
 
-class BaseExport Translate: public Py::ExtensionModule<Translate>  // NOLINT
+class BaseExport Translate: public Base::PyExtensionModule<Translate>  // NOLINT
 {
     friend class QtModulePy;
 

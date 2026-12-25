@@ -1410,8 +1410,9 @@ NaviCubeDraggableCmd::NaviCubeDraggableCmd()
 }
 void NaviCubeDraggableCmd::activated(int iMsg)
 {
-    auto view = qobject_cast<View3DInventor*>(getMainWindow()->activeWindow());
-    view->getViewer()->getNaviCube()->setDraggable(iMsg == 1 ? true : false);
+    if (auto view = qobject_cast<View3DInventor*>(getMainWindow()->activeWindow())) {
+        view->getViewer()->getNaviCube()->setDraggable(iMsg == 1 ? true : false);
+    }
 }
 bool NaviCubeDraggableCmd::isActive()
 {

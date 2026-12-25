@@ -34,12 +34,17 @@
 # include <TopoDS_Wire.hxx>
 
 
+#include <cmath>
+
+#include <Standard_NullObject.hxx>
 #include <boost_regex.hpp>
 
 #include <App/DocumentObject.h>
 #include <App/DocumentObjectPy.h>
 #include <Base/Console.h>
 #include <Base/Exception.h>
+#include <Base/PyExtensionModule.h>
+#include <Base/PyUnicodeToUtf8.h>
 #include <Base/PyWrapParseTupleAndKeywords.h>
 #include <Base/Vector3D.h>
 #include <Base/VectorPy.h>
@@ -120,10 +125,10 @@ void copy(Py::Dict sourceRange, OutputIt targetIt)
 }
 
 
-class Module : public Py::ExtensionModule<Module>
+class Module : public Base::PyExtensionModule<Module>
 {
 public:
-    Module() : Py::ExtensionModule<Module>("TechDraw")
+    Module() : Base::PyExtensionModule<Module>("TechDraw")
     {
         add_varargs_method("edgeWalker", &Module::edgeWalker,
             "[wires] = edgeWalker(edgePile, inclBiggest) -- Planar graph traversal finds wires in edge pile."
@@ -255,6 +260,9 @@ private:
                 if (PyObject_TypeCheck((*it).ptr(), &(Part::TopoShapeEdgePy::Type))) {
                     const TopoDS_Shape& shape = static_cast<TopoShapePy*>((*it).ptr())->
                         getTopoShapePtr()->getShape();
+                    if (shape.IsNull()) {
+                        throw Standard_NullObject("Edge is null");
+                    }
                     const TopoDS_Edge edge = TopoDS::Edge(shape);
                     edgeList.push_back(edge);
                 }
@@ -319,6 +327,9 @@ private:
                 if (PyObject_TypeCheck((*it).ptr(), &(Part::TopoShapeEdgePy::Type))) {
                     const TopoDS_Shape& shape = static_cast<TopoShapePy*>((*it).ptr())->
                         getTopoShapePtr()->getShape();
+                    if (shape.IsNull()) {
+                        throw Standard_NullObject("Edge is null");
+                    }
                     const TopoDS_Edge edge = TopoDS::Edge(shape);
                     edgeList.push_back(edge);
                 }
@@ -893,7 +904,7 @@ private:
             Py::Sequence list(pEdgeList);
             for (Py::Sequence::iterator it = list.begin(); it != list.end(); ++it) {
                 if (PyUnicode_Check((*it).ptr())) {
-                    std::string temp = PyUnicode_AsUTF8((*it).ptr());
+                    std::string temp = Base::pyUnicodeToUtf8((*it).ptr());
                     edgeList.push_back(temp);
                 }
             }
@@ -939,7 +950,7 @@ private:
             throw Py::TypeError("expected (DrawViewPart, dimType, from, to");
         }
         if (PyUnicode_Check(pDimType) ) {
-            dimType = PyUnicode_AsUTF8(pDimType);
+            dimType = Base::pyUnicodeToUtf8(pDimType);
         }
 
         if (PyObject_TypeCheck(pFrom, &(Base::VectorPy::Type))) {
@@ -981,7 +992,7 @@ private:
             throw Py::TypeError("expected (DrawViewPart, dimType, from, to");
         }
         if (PyUnicode_Check(pDimType)) {
-            dimType = PyUnicode_AsUTF8(pDimType);
+            dimType = Base::pyUnicodeToUtf8(pDimType);
         }
         if (PyObject_TypeCheck(pFrom, &(Base::VectorPy::Type))) {
             from = static_cast<Base::VectorPy*>(pFrom)->value();
@@ -1015,11 +1026,14 @@ private:
             throw Py::TypeError("expected (face, [scale], [patName], [patFile])");
         }
 
-        std::string patName = std::string(pPatName);
-        std::string patFile = std::string(pPatFile);
+        std::string patName = pPatName ? pPatName : "";
+        std::string patFile = pPatFile ? pPatFile : "";
 
         if (PyObject_TypeCheck(pFace, &(TopoShapeFacePy::Type))) {
             const TopoDS_Shape& shape = static_cast<TopoShapePy*>(pFace)->getTopoShapePtr()->getShape();
+            if (shape.IsNull()) {
+                throw Py::ValueError("face is null");
+            }
             face = TopoDS::Face(shape);
         }
         else {
@@ -1151,7 +1165,7 @@ private:
             PyObject *pcObjDir = nullptr;
             const char *extractionTypePy = nullptr;
             ProjectionAlgos::ExtractionType extractionType = ProjectionAlgos::Plain;
-            const float tol = 0.1f;
+            float tol = 0.1f;
             PyObject* vStylePy = nullptr;
             ProjectionAlgos::XmlAttributes vStyle;
             PyObject* v0StylePy = nullptr;
@@ -1338,6 +1352,9 @@ private:
             App::DocumentObject* obj = static_cast<App::DocumentObjectPy*>(pDvp)->getDocumentObjectPtr();
             dvp = static_cast<TechDraw::DrawViewPart*>(obj);
         }
+        else {
+            throw Py::TypeError("first argument must be a DrawViewPart");
+        }
 
         std::vector<Base::Vector3d> pointList;
         try {
@@ -1353,6 +1370,9 @@ private:
             throw Py::Exception(Part::PartExceptionOCCError, e.GetMessageString());
         }
         auto newLeader = DrawLeaderLine::makeLeader(dvp, pointList, iStartSymbol, iEndSymbol);
+        if (!newLeader) {
+            throw Py::ValueError("a leader needs at least 2 points");
+        }
 
         // return the new leader as DrawLeaderPy
         return Py::asObject(new DrawLeaderLinePy(newLeader));
@@ -1365,6 +1385,9 @@ private:
             throw Py::TypeError("expected (valueWithDecimals)");
         }
 
+        if (!std::isfinite(valueWithDecimals)) {
+            throw Py::ValueError("value must be finite");
+        }
         std::pair<int, int> numAndDen = DrawUtil::nearestFraction(valueWithDecimals);
         PyObject* pyNumAndDen = Py_BuildValue("(ii)", numAndDen.first, numAndDen.second);
         return Py::asObject(pyNumAndDen);
@@ -1385,6 +1408,9 @@ private:
                 if (PyObject_TypeCheck((*it).ptr(), &(Part::TopoShapeEdgePy::Type))) {
                     const TopoDS_Shape& shape = static_cast<TopoShapePy*>((*it).ptr())->
                         getTopoShapePtr()->getShape();
+                    if (shape.IsNull()) {
+                        throw Standard_NullObject("Edge is null");
+                    }
                     const TopoDS_Edge edge = TopoDS::Edge(shape);
                     edgeList.push_back(edge);
                 }

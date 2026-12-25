@@ -4958,6 +4958,9 @@ TopoShape& TopoShape::makeElementFace(
     }
 
     for (auto& shape : shapes) {
+        if (shape.isNull()) {
+            FC_THROWM(NullShapeException, "Null shape");
+        }
         if (shape.getShape().ShapeType() == TopAbs_COMPOUND) {
             mkFace->useTopoCompound(shape);
         }
@@ -6106,6 +6109,9 @@ TopoShape& TopoShape::makeElementBoolean(
         TopoDS_Shell shell;
         builder.MakeShell(shell);
         for (auto& s : shapes) {
+            if (s.isNull()) {
+                FC_THROWM(NullShapeException, "Null shape");
+            }
             builder.Add(shell, s.getShape());
         }
         setShape(shell);

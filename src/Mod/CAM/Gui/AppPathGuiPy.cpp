@@ -29,6 +29,7 @@
 
 #include <Base/FileInfo.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 #include <Base/Tools.h>
 #include <Gui/Command.h>
 #include <Gui/WaitCursor.h>
@@ -39,11 +40,11 @@
 
 namespace PathGui
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("PathGui")
+        : Base::PyExtensionModule<Module>("PathGui")
     {
         add_varargs_method("open", &Module::open, "open(filename): Opens a GCode file as a new document");
         add_varargs_method(

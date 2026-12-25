@@ -39,6 +39,7 @@
 
 #include <Base/Console.h>
 #include <Base/TimeInfo.h>
+#include <Base/UnhandledException.h>
 #include <App/Document.h>
 #include <Gui/Application.h>
 #include <Gui/BitmapFactory.h>
@@ -60,7 +61,7 @@ LineEdit::LineEdit(QWidget* parentIn)
 {}
 
 void LineEdit::keyPressEvent(QKeyEvent* eventIn)
-{
+try {
     if (eventIn->key() == Qt::Key_Escape) {
         Q_EMIT rejectedSignal();
         eventIn->accept();
@@ -73,6 +74,9 @@ void LineEdit::keyPressEvent(QKeyEvent* eventIn)
     }
 
     QLineEdit::keyPressEvent(eventIn);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 // I don't think I should have to call invalidate
@@ -876,7 +880,7 @@ RectItem* Model::getRectFromPosition(const QPointF& position)
 }
 
 void Model::mouseMoveEvent(QGraphicsSceneMouseEvent* event)
-{
+try {
     auto clearPrehighlight = [this]() {
         if (currentPrehighlight) {
             currentPrehighlight->preHighlightOff();
@@ -901,9 +905,12 @@ void Model::mouseMoveEvent(QGraphicsSceneMouseEvent* event)
 
     QGraphicsScene::mouseMoveEvent(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void Model::mousePressEvent(QGraphicsSceneMouseEvent* event)
-{
+try {
     auto goShiftSelect = [this, event]() {
         QPointF currentPickPoint = event->scenePos();
         QGraphicsLineItem intersectionLine(QLineF(lastPick, currentPickPoint));
@@ -995,9 +1002,12 @@ void Model::mousePressEvent(QGraphicsSceneMouseEvent* event)
 
     QGraphicsScene::mousePressEvent(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void Model::mouseDoubleClickEvent(QGraphicsSceneMouseEvent* event)
-{
+try {
     if (event->button() == Qt::LeftButton) {
         auto selections = getAllSelected();
         if (selections.size() != 1) {
@@ -1013,6 +1023,9 @@ void Model::mouseDoubleClickEvent(QGraphicsSceneMouseEvent* event)
     }
 
     QGraphicsScene::mouseDoubleClickEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 
@@ -1031,7 +1044,7 @@ std::vector<Gui::DAG::Vertex> Model::getAllSelected()
 }
 
 void Model::contextMenuEvent(QGraphicsSceneContextMenuEvent* event)
-{
+try {
     RectItem* rect = getRectFromPosition(event->scenePos());
     if (rect) {
         const GraphLinkRecord& record = findRecord(rect, *graphLink);
@@ -1079,6 +1092,9 @@ void Model::contextMenuEvent(QGraphicsSceneContextMenuEvent* event)
     }
 
     QGraphicsScene::contextMenuEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void Model::onRenameSlot()
@@ -1131,7 +1147,7 @@ void Model::finishRename()
 }
 
 void Model::editingStartSlot()
-{
+try {
     auto action = qobject_cast<QAction*>(sender());
     if (action) {
         int edit = action->data().toInt();
@@ -1145,6 +1161,9 @@ void Model::editingStartSlot()
         }
         doc->setEdit(const_cast<ViewProviderDocumentObject*>(record.VPDObject), edit);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void Model::editingFinishedSlot()

@@ -73,6 +73,10 @@ SurfaceTriangulation::SurfaceTriangulation(const Points::PointKernel& pts, Mesh:
 
 void SurfaceTriangulation::perform(int ksearch)
 {
+    if (myPoints.size() == 0) {
+        throw Base::RuntimeError("There are no points to triangulate");
+    }
+
     PointCloud<PointXYZ>::Ptr cloud(new PointCloud<PointXYZ>);
     PointCloud<PointNormal>::Ptr cloud_with_normals(new PointCloud<PointNormal>);
     search::KdTree<PointXYZ>::Ptr tree;
@@ -133,6 +137,9 @@ void SurfaceTriangulation::perform(int ksearch)
 
 void SurfaceTriangulation::perform(const std::vector<Base::Vector3f>& normals)
 {
+    if (myPoints.size() == 0) {
+        throw Base::RuntimeError("There are no points to triangulate");
+    }
     if (myPoints.size() != normals.size()) {
         throw Base::RuntimeError("Number of points doesn't match with number of normals");
     }
@@ -198,6 +205,10 @@ PoissonReconstruction::PoissonReconstruction(const Points::PointKernel& pts, Mes
 
 void PoissonReconstruction::perform(int ksearch)
 {
+    if (myPoints.size() == 0) {
+        throw Base::RuntimeError("There are no points to triangulate");
+    }
+
     PointCloud<PointXYZ>::Ptr cloud(new PointCloud<PointXYZ>);
     PointCloud<PointNormal>::Ptr cloud_with_normals(new PointCloud<PointNormal>);
     search::KdTree<PointXYZ>::Ptr tree;
@@ -255,6 +266,10 @@ void PoissonReconstruction::perform(int ksearch)
 
 void PoissonReconstruction::perform(const std::vector<Base::Vector3f>& normals)
 {
+    if (myPoints.size() == 0) {
+        throw Base::RuntimeError("There are no points to triangulate");
+    }
+
     if (myPoints.size() != normals.size()) {
         throw Base::RuntimeError("Number of points doesn't match with number of normals");
     }
@@ -316,6 +331,10 @@ GridReconstruction::GridReconstruction(const Points::PointKernel& pts, Mesh::Mes
 
 void GridReconstruction::perform(int ksearch)
 {
+    if (myPoints.size() == 0) {
+        throw Base::RuntimeError("There are no points to triangulate");
+    }
+
     PointCloud<PointXYZ>::Ptr cloud(new PointCloud<PointXYZ>);
     PointCloud<PointNormal>::Ptr cloud_with_normals(new PointCloud<PointNormal>);
     search::KdTree<PointXYZ>::Ptr tree;
@@ -368,6 +387,10 @@ void GridReconstruction::perform(int ksearch)
 
 void GridReconstruction::perform(const std::vector<Base::Vector3f>& normals)
 {
+    if (myPoints.size() == 0) {
+        throw Base::RuntimeError("There are no points to triangulate");
+    }
+
     if (myPoints.size() != normals.size()) {
         throw Base::RuntimeError("Number of points doesn't match with number of normals");
     }
@@ -508,6 +531,10 @@ Reen::MarchingCubesRBF::MarchingCubesRBF(const Points::PointKernel& pts, Mesh::M
 
 void Reen::MarchingCubesRBF::perform(int ksearch)
 {
+    if (myPoints.size() == 0) {
+        throw Base::RuntimeError("There are no points to triangulate");
+    }
+
     PointCloud<PointXYZ>::Ptr cloud(new PointCloud<PointXYZ>);
     PointCloud<PointNormal>::Ptr cloud_with_normals(new PointCloud<PointNormal>);
     search::KdTree<PointXYZ>::Ptr tree;
@@ -561,6 +588,10 @@ void Reen::MarchingCubesRBF::perform(int ksearch)
 
 void Reen::MarchingCubesRBF::perform(const std::vector<Base::Vector3f>& normals)
 {
+    if (myPoints.size() == 0) {
+        throw Base::RuntimeError("There are no points to triangulate");
+    }
+
     if (myPoints.size() != normals.size()) {
         throw Base::RuntimeError("Number of points doesn't match with number of normals");
     }
@@ -619,6 +650,10 @@ Reen::MarchingCubesHoppe::MarchingCubesHoppe(const Points::PointKernel& pts, Mes
 
 void Reen::MarchingCubesHoppe::perform(int ksearch)
 {
+    if (myPoints.size() == 0) {
+        throw Base::RuntimeError("There are no points to triangulate");
+    }
+
     PointCloud<PointXYZ>::Ptr cloud(new PointCloud<PointXYZ>);
     PointCloud<PointNormal>::Ptr cloud_with_normals(new PointCloud<PointNormal>);
     search::KdTree<PointXYZ>::Ptr tree;
@@ -670,6 +705,10 @@ void Reen::MarchingCubesHoppe::perform(int ksearch)
 
 void Reen::MarchingCubesHoppe::perform(const std::vector<Base::Vector3f>& normals)
 {
+    if (myPoints.size() == 0) {
+        throw Base::RuntimeError("There are no points to triangulate");
+    }
+
     if (myPoints.size() != normals.size()) {
         throw Base::RuntimeError("Number of points doesn't match with number of normals");
     }
@@ -724,6 +763,12 @@ void MeshConversion::convert(const pcl::PolygonMesh& pclMesh, Mesh::MeshObject& 
 {
     // number of points
     size_t nr_points = pclMesh.cloud.width * pclMesh.cloud.height;
+    if (nr_points == 0) {
+        // the reconstruction has no result
+        MeshCore::MeshKernel empty;
+        meshObject.swap(empty);
+        return;
+    }
     size_t point_size = pclMesh.cloud.data.size() / nr_points;
     // number of faces for header
     size_t nr_faces = pclMesh.polygons.size();
@@ -761,6 +806,9 @@ void MeshConversion::convert(const pcl::PolygonMesh& pclMesh, Mesh::MeshObject& 
     // get faces
     MeshCore::MeshFacet face;
     for (size_t i = 0; i < nr_faces; i++) {
+        if (pclMesh.polygons[i].vertices.size() < 3) {
+            continue;
+        }
         face._aulPoints[0] = pclMesh.polygons[i].vertices[0];
         face._aulPoints[1] = pclMesh.polygons[i].vertices[1];
         face._aulPoints[2] = pclMesh.polygons[i].vertices[2];

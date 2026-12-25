@@ -51,6 +51,11 @@ public:
      */
     bool notify(QObject* receiver, QEvent* event) override;
 
+    /** Leaves the event loop and lets the application throw the exception again. The widgets of
+     * Qt do not pass on exceptions.
+     */
+    static void quitWithExitCode(const Base::SystemExitException& e);
+
     /// Pointer to exceptions caught in Qt event handler
     std::shared_ptr<Base::SystemExitException> caughtException;
 

@@ -1631,8 +1631,10 @@ void ViewProviderAssembly::clearIsolate()
         else if (auto* vpg = dynamic_cast<Gui::ViewProviderGeometryObject*>(vp)) {
             vpg->Selectable.setValue(state.selectable);
         }
-        Gui::SoSelectionElementAction action(Gui::SoSelectionElementAction::Color, true);
-        action.apply(vp->getRoot());
+        if (vp) {
+            Gui::SoSelectionElementAction action(Gui::SoSelectionElementAction::Color, true);
+            action.apply(vp->getRoot());
+        }
     }
 
     stateBackup.clear();

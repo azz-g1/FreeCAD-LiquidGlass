@@ -28,6 +28,8 @@
 #include <QStyleOption>
 
 #include <App/Application.h>
+#include <Base/UnhandledException.h>
+
 #include "../App/DisplayedFilesModel.h"
 #include <algorithm>
 #include <QAction>
@@ -122,7 +124,7 @@ bool FileCardView::allowsRemoval() const
 }
 
 void FileCardView::contextMenuEvent(QContextMenuEvent* event)
-{
+try {
     if (!m_allowRemoval) {
         QListView::contextMenuEvent(event);
         return;
@@ -146,6 +148,9 @@ void FileCardView::contextMenuEvent(QContextMenuEvent* event)
     if (menu.exec(event->globalPos()) == removeAction) {
         Q_EMIT fileRemovalRequested(filePath);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 }  // namespace StartGui

@@ -46,6 +46,7 @@
 #include <Base/FileInfo.h>
 #include <Base/Tools.h>
 #include <Base/Exception.h>
+#include <Base/UnhandledException.h>
 #include <App/Application.h>
 #include <App/Document.h>
 #include <Gui/Application.h>
@@ -170,7 +171,7 @@ void TaskNewPage::updatePreviewAndPath()
 }
 
 bool TaskNewPage::eventFilter(QObject* watched, QEvent* event)
-{
+try {
     if (watched == ui->svgPreviewWidget && event->type() == QEvent::Paint) {
         QPainter painter(ui->svgPreviewWidget);
         // SVG templates describe ink on paper, independently of the application theme.
@@ -183,6 +184,10 @@ bool TaskNewPage::eventFilter(QObject* watched, QEvent* event)
         updatePreviewSize();
     }
     return QWidget::eventFilter(watched, event);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }
 
 void TaskNewPage::updatePreviewSize()
@@ -246,7 +251,7 @@ bool TaskNewPage::isManualSelection() const
 }
 
 void TaskNewPage::onStandardChanged(int index)
-{
+try {
     Q_UNUSED(index);
     const bool manual = isManualSelection();
     ui->labelSize->setVisible(!manual);
@@ -264,6 +269,9 @@ void TaskNewPage::onStandardChanged(int index)
     else {
         populateSizes();
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void TaskNewPage::populateSizes()
@@ -369,17 +377,23 @@ void TaskNewPage::onOpenTemplateFolderClicked()
 }
 
 void TaskNewPage::onSizeChanged(int index)
-{
+try {
     Q_UNUSED(index);
     updateOrientationAvailability();
     updatePreviewAndPath();
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void TaskNewPage::onOrientationChanged()
-{
+try {
     if (ui->landscapeRadioButton->isChecked() || ui->portraitRadioButton->isChecked()) {
         updatePreviewAndPath();
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 QString TaskNewPage::findTemplateFile(const QString& standard, const QString& size, bool landscape) const

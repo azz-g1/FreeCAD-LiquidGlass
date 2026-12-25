@@ -10,6 +10,8 @@
 #include <QStatusBar>
 #include <QWindow>
 
+#include <Base/UnhandledException.h>
+
 #include "GlassChrome.h"
 #include "StatusBarLabel.h"
 #include "TitleBar.h"
@@ -166,12 +168,16 @@ void TitleBar::arrange()
 }
 
 bool TitleBar::event(QEvent* event)
-{
+try {
     if (event->type() == QEvent::LayoutRequest) {
         // One of the texts or tools has changed.
         arrange();
     }
     return QWidget::event(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return true;
 }
 
 void TitleBar::resizeEvent(QResizeEvent* event)
@@ -181,10 +187,13 @@ void TitleBar::resizeEvent(QResizeEvent* event)
 }
 
 void TitleBar::mousePressEvent(QMouseEvent* event)
-{
+try {
     if (event->button() == Qt::LeftButton) {
         GlassBackdrop::pressTitle(window);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void TitleBar::mouseDoubleClickEvent(QMouseEvent* event)
@@ -193,10 +202,14 @@ void TitleBar::mouseDoubleClickEvent(QMouseEvent* event)
 }
 
 bool TitleBar::eventFilter(QObject* object, QEvent* event)
-{
+try {
     if (object == window
         && (event->type() == QEvent::WindowTitleChange || event->type() == QEvent::ModifiedChange)) {
         updateTitle();
     }
     return QWidget::eventFilter(object, event);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }

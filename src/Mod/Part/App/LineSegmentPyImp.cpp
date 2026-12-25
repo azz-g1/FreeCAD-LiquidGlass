@@ -34,6 +34,7 @@
 #include "LineSegmentPy.cpp"
 #include "LinePy.h"
 #include "OCCError.h"
+#include "ParameterRange.h"
 
 
 using namespace Part;
@@ -184,6 +185,7 @@ PyObject* LineSegmentPy::setParameterRange(PyObject* args)
     try {
         Handle(Geom_TrimmedCurve)
             this_curve = Handle(Geom_TrimmedCurve)::DownCast(this->getGeomLineSegmentPtr()->handle());
+        checkParameterRange(first, last);
         this_curve->SetTrim(first, last);
     }
     catch (Standard_Failure& e) {

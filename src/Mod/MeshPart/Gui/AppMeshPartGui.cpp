@@ -25,6 +25,7 @@
 
 #include <Base/Console.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 #include <Base/PyObjectBase.h>
 #include <Gui/Application.h>
 #include <Gui/Language/Translator.h>
@@ -46,11 +47,11 @@ void loadMeshPartResource()
 
 namespace MeshPartGui
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("MeshPartGui")
+        : Base::PyExtensionModule<Module>("MeshPartGui")
     {
         initialize("This module is the MeshPartGui module.");  // register with Python
     }

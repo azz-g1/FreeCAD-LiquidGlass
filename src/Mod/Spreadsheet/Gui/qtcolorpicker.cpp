@@ -67,6 +67,8 @@
 
 #include <Gui/FileDialog.h>
 
+#include <Base/UnhandledException.h>
+
 #include "qtcolorpicker.h"
 
 // clang-format off
@@ -361,7 +363,7 @@ void QtColorPicker::buttonPressed(bool toggled)
     \internal
 */
 void QtColorPicker::paintEvent(QPaintEvent *e)
-{
+try {
     if (dirty) {
         int iconSize = style()->pixelMetric(QStyle::PM_SmallIconSize);
         QPixmap pix(iconSize, iconSize);
@@ -382,6 +384,9 @@ void QtColorPicker::paintEvent(QPaintEvent *e)
         dirty = false;
     }
     QPushButton::paintEvent(e);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 /*! \internal
@@ -660,12 +665,15 @@ void ColorPickerPopup::getColorFromDialog()
     focusRect and selection rect.
 */
 void ColorPickerPopup::showEvent(QShowEvent *)
-{
+try {
     if (grid->findSelected()){
         grid->setFocus();
     }else {
         resetButton->setFocus();
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 /*! \internal
@@ -817,7 +825,7 @@ void ColorPickerGrid::updateSelected()
     Controls keyboard navigation and selection on the color grid.
 */
 bool ColorPickerGrid::eventFilter(QObject *obj, QEvent *event)
-{
+try {
     if (event->type() == QEvent::KeyPress)
     {
     QKeyEvent *keyEvent = static_cast<QKeyEvent *>(event);
@@ -902,6 +910,10 @@ bool ColorPickerGrid::eventFilter(QObject *obj, QEvent *event)
     return true;
     }
     return QWidget::eventFilter(obj, event);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }
 
 /*! \internal

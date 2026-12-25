@@ -136,6 +136,11 @@ App::DocumentObjectExecReturn* MultiCommon::execute()
         shapes.push_back(sh);
     }
 
+    // The list is empty after all input objects have been deleted
+    if (shapes.empty()) {
+        return new App::DocumentObjectExecReturn("No input shapes");
+    }
+
     TopoShape res;
 
     if (Behavior.getValue() == CommonOfAllShapes) {

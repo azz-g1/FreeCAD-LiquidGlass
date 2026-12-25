@@ -31,6 +31,7 @@
 
 #include <Base/Console.h>
 #include <Base/Stream.h>
+#include <Base/UnhandledException.h>
 
 #include <App/ProjectFile.h>
 
@@ -101,10 +102,14 @@ FcstdInfoSource::FcstdInfoSource(QString filePath)
 {}
 
 void FcstdInfoSource::run()
-{
+try {
     const std::string stdFilePath(_filePath.toStdString());
     App::ProjectFile proj(stdFilePath);
     auto fileStats = getProjectFileInfo(proj);
     auto thumbnail = loadFCStdThumbnail(proj, _filePath);
     Q_EMIT _signals.infoAvailable(_filePath, fileStats, thumbnail);
+}
+catch (...) {
+    // This runs in a thread of its own, e.g. the file may be damaged
+    Base::reportUnhandledException();
 }

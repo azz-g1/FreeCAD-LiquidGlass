@@ -70,7 +70,7 @@ public:
     static const char* BreakTypeEnums[];    // NOLINT
 
     DrawBrokenView();
-    ~DrawBrokenView() override = default;
+    ~DrawBrokenView() override;
 
     App::PropertyLinkList Breaks;   // NOLINT
     App::PropertyLength   Gap;      // NOLINT

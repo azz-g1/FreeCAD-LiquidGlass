@@ -41,6 +41,7 @@
 #include <App/Document.h>
 #include <Base/Console.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 #include <Gui/Command.h>
 #include <Gui/Document.h>
 
@@ -330,7 +331,7 @@ bool PropertyEditor::removeSelectedDynamicProperties()
 }
 
 void PropertyEditor::keyPressEvent(QKeyEvent* event)
-{
+try {
     if (state() == QAbstractItemView::EditingState) {
         QTreeView::keyPressEvent(event);
         return;
@@ -366,6 +367,9 @@ void PropertyEditor::keyPressEvent(QKeyEvent* event)
     }
 
     QTreeView::keyPressEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void PropertyEditor::commitData(QWidget* editor)
@@ -1607,7 +1611,7 @@ void PropertyEditor::contextMenuEvent(QContextMenuEvent*)
 
 
 bool PropertyEditor::eventFilter(QObject* object, QEvent* event)
-{
+try {
     if (object == viewport()) {
         QMouseEvent* mouse_event = dynamic_cast<QMouseEvent*>(event);
         if (mouse_event) {
@@ -1658,6 +1662,10 @@ bool PropertyEditor::eventFilter(QObject* object, QEvent* event)
             }
         }
     }
+    return false;
+}
+catch (...) {
+    Base::reportUnhandledException();
     return false;
 }
 

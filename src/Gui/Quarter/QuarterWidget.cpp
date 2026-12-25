@@ -75,6 +75,8 @@
 #include <Inventor/SoDB.h>
 #include <Inventor/SoEventManager.h>
 #include <Inventor/SoRenderManager.h>
+#include <Inventor/actions/SoHandleEventAction.h>
+#include <Inventor/misc/SoState.h>
 #include <Inventor/nodes/SoCamera.h>
 #include <Inventor/nodes/SoDirectionalLight.h>
 #include <Inventor/nodes/SoNode.h>
@@ -84,6 +86,7 @@
 #include <Inventor/scxml/SoScXMLStateMachine.h>
 
 #include <Base/Profiler.h>
+#include <Base/UnhandledException.h>
 
 #include "QuarterWidget.h"
 #include "InteractionMode.h"
@@ -840,7 +843,7 @@ void QuarterWidget::resizeEvent(QResizeEvent* event)
   Overridden from QGLWidget to render the scenegraph
 */
 void QuarterWidget::paintEvent(QPaintEvent* event)
-{
+try {
     ZoneScoped;
 
     if (updateDevicePixelRatio()) {
@@ -928,6 +931,12 @@ void QuarterWidget::paintEvent(QPaintEvent* event)
     // still outstanding has been satisfied by the render we just did. The
     // frame is timed from before actualRedraw(), not from here.
     PRIVATE(this)->frameRendered();
+}
+catch (...) {
+    PRIVATE(this)->autoredrawenabled = true;
+    PRIVATE(this)->processdelayqueue = true;
+    PRIVATE(this)->frameRendered();
+    Base::reportUnhandledException();
 }
 
 bool QuarterWidget::viewportEvent(QEvent* event)
@@ -1044,10 +1053,23 @@ QuarterWidget::actualRedraw()
 bool
 QuarterWidget::processSoEvent(const SoEvent * event)
 {
-  return
-    event &&
-    PRIVATE(this)->soeventmanager &&
-    PRIVATE(this)->soeventmanager->processEvent(event);
+  SoEventManager * manager = PRIVATE(this)->soeventmanager;
+  if (!event || !manager) {
+    return false;
+  }
+
+  SoState * state = manager->getHandleEventAction()->getState();
+  const int depth = state->getDepth();
+  try {
+    return manager->processEvent(event);
+  }
+  catch (...) {
+    // Otherwise the action still seems to be in use and the view ignores all events from now on
+    while (state->getDepth() > depth) {
+      state->pop();
+    }
+    throw;
+  }
 }
 
 /*!

@@ -58,7 +58,7 @@ class TechDrawExport DrawComplexSection: public DrawViewSection
 
 public:
     DrawComplexSection();
-    ~DrawComplexSection() override = default;
+    ~DrawComplexSection() override;
 
 //NOLINTBEGIN
     App::PropertyLink CuttingToolWireObject;
@@ -119,8 +119,6 @@ public:
 
     bool showSegment(gp_Dir segmentNormal) const;
     bool showSegment(const Base::Vector3d& segmentNormal) const;
-    void waitingForAlign(bool s) { m_waitingForAlign = s; }
-    bool waitingForAlign() const { return m_waitingForAlign; }
 
     TopoDS_Shape getShapeForDetail() const override;
 
@@ -134,9 +132,6 @@ public:
                                            const std::vector<TopoDS_Edge>& segmentEdges);
 
     static bool pointOnFace(Base::Vector3d point, const TopoDS_Face& face);
-
-public Q_SLOTS:
-    void onSectionCutFinished() override;
 
 private:
     bool validateOffsetProfile(const TopoDS_Wire& profile,
@@ -191,11 +186,6 @@ private:
     TopoDS_Shape m_toolFaceShape;
     TopoDS_Shape m_alignResult;
     TopoDS_Shape m_preparedShape;//saved for detail views
-
-    QMetaObject::Connection connectAlignWatcher;
-    QFutureWatcher<void> m_alignWatcher;
-    QFuture<void> m_alignFuture;
-    bool m_waitingForAlign;
 
     static const char* ProjectionStrategyEnums[];       //NOLINT
 };

@@ -28,6 +28,7 @@
 
 #include <App/Application.h>
 #include <Base/Console.h>
+#include <Base/UnhandledException.h>
 
 #include <QClipboard>
 #include <QMimeData>
@@ -279,11 +280,14 @@ QWidget* VectorTableDelegate::
 }
 
 void VectorTableDelegate::setEditorData(QWidget* editor, const QModelIndex& index) const
-{
+try {
     double value = index.model()->data(index, Qt::EditRole).toDouble();
 
     auto spinBox = static_cast<QDoubleSpinBox*>(editor);
     spinBox->setValue(value);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void VectorTableDelegate::setModelData(

@@ -268,6 +268,12 @@ DrawViewSection::DrawViewSection()
 DrawViewSection::~DrawViewSection()
 {
     // don't destroy this object while it has dependent threads running
+    waitForSectionCut();
+    waitForFaceFinding();
+}
+
+void DrawViewSection::waitForSectionCut()
+{
     if (m_cutFuture.isRunning()) {
         m_cutFuture.waitForFinished();
     }
@@ -351,7 +357,7 @@ void DrawViewSection::onChanged(const App::Property* prop)
         }
     }
 
-    if (prop == &SectionLineStretch) {
+    if (prop == &SectionLineStretch && BaseView.getValue()) {
         BaseView.getValue()->touch();
     }
 
@@ -429,7 +435,7 @@ App::DocumentObjectExecReturn* DrawViewSection::execute()
 
     if (!isReallyInBox(gp_Pnt(orgPnt.x, orgPnt.y, orgPnt.z), centerBox)) {
         Base::Console().warning("DVS: SectionOrigin doesn't intersect part in {}\n",
-                                getNameInDocument());
+                                nameForMessage());
     }
 
     // save important info for later use
@@ -472,7 +478,6 @@ void DrawViewSection::sectionExec(TopoDS_Shape& baseShape)
     if (!DU::isGuiUp()) {
         // without the gui we will never be informed of completion of the separate thread
         makeSectionCut(baseShape);
-        waitingForCut(false);
         onSectionCutFinished();
         return;
     }
@@ -490,12 +495,17 @@ void DrawViewSection::sectionExec(TopoDS_Shape& baseShape)
         // We create a lambda closure to hold a copy of baseShape.
         // This is important because this variable might be local to the calling
         // function and might get destructed before the parallel processing finishes.
-        auto lambda = [this, baseShape]{this->makeSectionCut(baseShape);};
+        auto lambda = [this, baseShape]{
+            this->runInWorker([this, &baseShape]{this->makeSectionCut(baseShape);});
+        };
+        // The flag is only used by the main thread. It is cleared in onSectionCutFinished().
+        waitingForCut(true);
         m_cutFuture = QtConcurrent::run(std::move(lambda));
         m_cutWatcher.setFuture(m_cutFuture);
-        waitingForCut(true);
     }
     catch (...) {
+        waitingForCut(false);
+        QObject::disconnect(connectCutWatcher);
         Base::Console().message("DVS::sectionExec - failed to make section cut");
         return;
     }
@@ -503,7 +513,7 @@ void DrawViewSection::sectionExec(TopoDS_Shape& baseShape)
 
 void DrawViewSection::makeSectionCut(const TopoDS_Shape& baseShape)
 {
-    showProgressMessage(getNameInDocument(), "is making section cut");
+    showProgressMessage(nameForMessage(), "is making section cut");
 
     // We need to copy the shape to not modify the BRepstructure
     BRepBuilderAPI_Copy BuilderCopy(baseShape);
@@ -528,7 +538,7 @@ void DrawViewSection::makeSectionCut(const TopoDS_Shape& baseShape)
         const TopoDS_Solid& s = TopoDS::Solid(expl.Current());
         FCBRepAlgoAPI_Cut mkCut(s, m_cuttingTool);
         if (!mkCut.IsDone()) {
-            Base::Console().warning("DVS: Section cut has failed in {}\n", getNameInDocument());
+            Base::Console().warning("DVS: Section cut has failed in {}\n", nameForMessage());
             continue;
         }
         builder.Add(cutPieces, mkCut.Shape());
@@ -560,10 +570,7 @@ void DrawViewSection::makeSectionCut(const TopoDS_Shape& baseShape)
                            // garbage, don't bother.
         Base::Console().warning("DVS::makeSectionCut - prism & input don not intersect - {}\n",
                                 Label.getValue());
-        return;
     }
-
-    waitingForCut(false);
 }
 
 //! position, scale and rotate shape for buildGeometryObject
@@ -604,7 +611,7 @@ TopoDS_Shape DrawViewSection::prepareShape(const TopoDS_Shape& uncenteredCutShap
     }
     catch (Standard_Failure& e1) {
         Base::Console().warning("DVS::prepareShape - failed to build shape {} - {} **\n",
-                                getNameInDocument(),
+                                nameForMessage(),
                                 e1.GetMessageString());
     }
     return preparedShape;
@@ -628,9 +635,10 @@ TopoDS_Shape DrawViewSection::makeCuttingTool(double shapeSize)
 
 void DrawViewSection::onSectionCutFinished()
 {
+    waitingForCut(false);
     if (DU::isGuiUp()) {
         QObject::disconnect(connectCutWatcher);
-        showProgressMessage(getNameInDocument(), "has finished making section cut");
+        showProgressMessage(nameForMessage(), "has finished making section cut");
     }
 
     m_preparedShape = prepareShape(getShapeToPrepare(), m_shapeSize);
@@ -655,7 +663,7 @@ TopoDS_Shape DrawViewSection::getShapeForGeometryBuild() const
 void DrawViewSection::assignFaceRepresentations(const std::vector<TechDraw::FacePtr>& faces,
                                                 const std::vector<TopoDS_Face>& occFaces)
 {
-    showProgressMessage(getNameInDocument(), "is mapping section faces");
+    showProgressMessage(nameForMessage(), "is mapping section faces");
 
     // Take the projector used for HLR when building the geometry
     HLRAlgo_Projector projector = geometryObject->getProjector(getProjectionCS());
@@ -771,7 +779,7 @@ TopoDS_Compound DrawViewSection::findSectionPlaneIntersections(const TopoDS_Shap
         // this shouldn't happen
         Base::Console().warning(
             "DrawViewSection::findSectionPlaneInter - {} - input shape is Null\n",
-            getNameInDocument());
+            nameForMessage());
         return {};
     }
 
@@ -893,7 +901,7 @@ TopoDS_Compound DrawViewSection::mapToPage(const TopoDS_Shape& shapeToAlign)
             // strategies, a profile segment that is parallel to the SectionNormal
             // will not generate a face.
             Base::Console().log("DVS::mapToPage - {} - section face has no valid wires.\n",
-                                getNameInDocument());
+                                nameForMessage());
             continue;
         }
 
@@ -944,7 +952,7 @@ TopoDS_Shape DrawViewSection::makeFaceFromWires(std::vector<TopoDS_Wire>& inWire
 
         if (!mkFace.IsDone()) {
             Base::Console().warning("DVS::makeFaceFromWires - {} - failed to make section face.\n",
-                                    getNameInDocument());
+                                    nameForMessage());
             return {};
         }
         faceToFix = mkFace.Face();
@@ -979,9 +987,9 @@ std::pair<Base::Vector3d, Base::Vector3d> DrawViewSection::sectionLineEnds()
 
     Base::Vector3d dir = getSectionDirectionOnBaseView();
 
-    Base::Vector3d sectionOrg = SectionOrigin.getValue() - getBaseDVP()->getOriginalCentroid();
-    sectionOrg = getBaseDVP()->projectPoint(sectionOrg);// convert to base view CS
-    double halfSize = (getBaseDVP()->getSizeAlongVector(dir) / 2) * SectionLineStretch.getValue();
+    Base::Vector3d sectionOrg = SectionOrigin.getValue() - requireBaseDVP()->getOriginalCentroid();
+    sectionOrg = requireBaseDVP()->projectPoint(sectionOrg);// convert to base view CS
+    double halfSize = (requireBaseDVP()->getSizeAlongVector(dir) / 2) * SectionLineStretch.getValue();
     result.first = sectionOrg + dir * halfSize;
     result.second = sectionOrg - dir * halfSize;
 
@@ -992,10 +1000,10 @@ std::pair<Base::Vector3d, Base::Vector3d> DrawViewSection::sectionLineEnds()
 Base::Vector3d DrawViewSection::getSectionDirectionOnBaseView()
 {
     auto sNorm = SectionNormal.getValue();
-    auto axis = getBaseDVP()->Direction.getValue();
+    auto axis = requireBaseDVP()->Direction.getValue();
     Base::Vector3d sectionLineDir = -axis.Cross(sNorm);
     sectionLineDir.Normalize();
-    sectionLineDir = getBaseDVP()->projectPoint(sectionLineDir);// convert to base view CS
+    sectionLineDir = requireBaseDVP()->projectPoint(sectionLineDir);// convert to base view CS
     sectionLineDir.Normalize();
 
     return sectionLineDir;
@@ -1085,7 +1093,7 @@ void DrawViewSection::setCSFromBase(const std::string& sectionName)
 // set the section CS based on an XY vector in BaseViews CS
 void DrawViewSection::setCSFromBase(const Base::Vector3d& localUnit)
 {
-    gp_Ax2 newSectionCS = getBaseDVP()->localVectorToCS(localUnit);
+    gp_Ax2 newSectionCS = requireBaseDVP()->localVectorToCS(localUnit);
 
     Base::Vector3d vDir(newSectionCS.Direction().X(),
                         newSectionCS.Direction().Y(),
@@ -1116,7 +1124,7 @@ gp_Ax2 DrawViewSection::getCSFromBase(const std::string& sectionName) const
     Base::Vector3d origin(0.0, 0.0, 0.0);
     Base::Vector3d sectOrigin = SectionOrigin.getValue();
 
-    gp_Ax2 dvpCS = getBaseDVP()->getProjectionCS(sectOrigin);
+    gp_Ax2 dvpCS = requireBaseDVP()->getProjectionCS(sectOrigin);
 
     if (debugSection()) {
         DrawUtil::dumpCS("DVS::getCSFromBase - dvp CS", dvpCS);
@@ -1180,7 +1188,7 @@ gp_Ax2 DrawViewSection::getSectionCS() const
     }
     catch (...) {
         Base::Console().error("DVS::getSectionCS - {} - failed to create section CS\n",
-                              getNameInDocument());
+                              nameForMessage());
     }
     return sectionCS;
 }
@@ -1230,10 +1238,20 @@ TechDraw::DrawViewPart* DrawViewSection::getBaseDVP() const
     return nullptr;
 }
 
+TechDraw::DrawViewPart* DrawViewSection::requireBaseDVP() const
+{
+    auto* base = getBaseDVP();
+    if (!base) {
+        throw Base::RuntimeError("Section has no base view");
+    }
+    return base;
+}
+
 // setup / tear down routines
 
 void DrawViewSection::unsetupObject()
 {
+    waitForSectionCut();
     TechDraw::DrawViewPart* base = getBaseDVP();
     if (base) {
         base->touch();
@@ -1323,7 +1341,7 @@ void DrawViewSection::makeLineSets()
     Base::FileInfo fi(fileSpec);
     if (!fi.isReadable()) {
         Base::Console().message("{} can not read hatch file: {}\n",
-                                getNameInDocument(),
+                                nameForMessage(),
                                 fileSpec);
         return;
     }

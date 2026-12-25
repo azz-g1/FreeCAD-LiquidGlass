@@ -60,7 +60,12 @@ PyObject* MeasurementPy::addReference3D(PyObject* args)
     }
 
     // get the target object for the external link
-    App::DocumentObject* Obj = App::GetApplication().getActiveDocument()->getObject(ObjectName);
+    App::Document* doc = App::GetApplication().getActiveDocument();
+    if (!doc) {
+        PyErr_SetString(PyExc_ValueError, "No active document");
+        return nullptr;
+    }
+    App::DocumentObject* Obj = doc->getObject(ObjectName);
     if (!Obj) {
         std::stringstream str;
         str << ObjectName << "does not exist in the document";

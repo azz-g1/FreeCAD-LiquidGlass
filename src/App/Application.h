@@ -1057,8 +1057,8 @@ private:
     std::set<std::string> _recomputeDocumentsInProgress;
     std::condition_variable _recomputeRequestAvailable;
     std::condition_variable _recomputeStateChanged;
-    // Separate from the mutex-protected queue state so shutdown can request a
-    // worker stop and wake waiters without first taking _recomputeMutex.
+    // Set with _recomputeMutex locked, so that the worker cannot miss the signal.
+    // The worker also reads it without the lock.
     std::atomic<bool> _stopRecomputeThread{false};
 
     // Worker thread function that processes _recomputeRequests

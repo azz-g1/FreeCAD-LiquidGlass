@@ -50,6 +50,7 @@
 #include <QtConcurrentMap>
 
 #include <App/GeoFeature.h>
+#include <Base/CountedRead.h>
 #include <Base/Console.h>
 #include <Base/Exception.h>
 #include <Base/Placement.h>
@@ -689,10 +690,13 @@ void PropertyDistanceList::RestoreDocFile(Base::Reader& reader)
     Base::InputStream str(reader);
     uint32_t uCt = 0;
     str >> uCt;
-    std::vector<float> values(uCt);
-    for (float& it : values) {
-        str >> it;
-    }
+    auto values = Base::readCounted<std::vector<float>>(
+        str,
+        uCt,
+        [](Base::InputStream& in, float& it) {
+            in >> it;
+        }
+    );
     setValues(values);
 }
 

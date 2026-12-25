@@ -43,6 +43,8 @@
 #include <Gui/ViewProviderDocumentObject.h>
 #include <Gui/OverlayManager.h>
 
+#include <Base/UnhandledException.h>
+
 #include "TaskView.h"
 #include "TaskDialog.h"
 #include "TaskEditControl.h"
@@ -352,7 +354,7 @@ bool TaskView::event(QEvent* event)
 }
 
 void TaskView::keyPressEvent(QKeyEvent* ke)
-{
+try {
     if (isIndexValid(currentIndex()) && taskInfos[currentIndex()].ActiveCtrl
         && taskInfos[currentIndex()].ActiveDialog) {
         TaskInfo taskInfo = taskInfos[currentIndex()];
@@ -417,6 +419,9 @@ void TaskView::keyPressEvent(QKeyEvent* ke)
     else {
         QWidget::keyPressEvent(ke);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void TaskView::triggerMinimumSizeHint()

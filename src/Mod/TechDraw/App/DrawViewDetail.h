@@ -77,12 +77,15 @@ public:
 
     std::string makeCaption();
 
-    void detailExec(TopoDS_Shape& s,
-                    DrawViewPart* baseView,
-                    DrawViewSection* sectionAlias);
-    void makeDetailShape(const TopoDS_Shape& shape,
-                         DrawViewPart* dvp,
-                         DrawViewSection* dvs);
+    void detailExec(TopoDS_Shape& s, DrawViewPart* baseView);
+    //! baseCS, dirDetail and dirXDetail are the projection CS (at the origin), Direction and
+    //! XDirection of the base view. This runs in a separate thread and the base view can be
+    //! changed or deleted meanwhile.
+    void makeDetailShape(const TopoDS_Shape& shape3d,
+                         const gp_Ax2& baseCS,
+                         const Base::Vector3d& dirDetail,
+                         const Base::Vector3d& dirXDetail,
+                         bool baseIsSection);
     void postHlrTasks(void) override;
     void waitingForDetail(bool s) { m_waitingForDetail = s; }
     bool waitingForDetail(void) const { return m_waitingForDetail; }
@@ -117,9 +120,6 @@ protected:
     bool m_waitingForDetail;
     bool m_scaleAdded = false;
     bool m_refAdded = false;
-
-    DrawViewPart* m_saveDvp;
-    DrawViewSection* m_saveDvs;
 
     TopoDS_Shape m_detailShape;
 };

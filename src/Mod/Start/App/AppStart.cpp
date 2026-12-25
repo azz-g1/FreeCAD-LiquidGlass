@@ -25,6 +25,7 @@
 #include <Base/Interpreter.h>
 #include <Base/Tools.h>
 #include <Base/Console.h>
+#include <Base/PyExtensionModule.h>
 
 #include <Base/PyObjectBase.h>
 
@@ -32,11 +33,11 @@
 
 namespace Start
 {
-class Module: public Py::ExtensionModule<Module>
+class Module: public Base::PyExtensionModule<Module>
 {
 public:
     Module()
-        : Py::ExtensionModule<Module>("Start")
+        : Base::PyExtensionModule<Module>("Start")
     {
         initialize("This module is the Start module.");  // register with Python
     }

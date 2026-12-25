@@ -30,6 +30,7 @@
 #include <Base/Console.h>
 #include <Base/Tools.h>
 #include <Base/Color.h>
+#include <Base/UnhandledException.h>
 
 #include "PrefWidgets.h"
 
@@ -731,7 +732,7 @@ PrefQuantitySpinBox::PrefQuantitySpinBox(QWidget* parent)
 PrefQuantitySpinBox::~PrefQuantitySpinBox() = default;
 
 void PrefQuantitySpinBox::contextMenuEvent(QContextMenuEvent* event)
-{
+try {
     Q_D(PrefQuantitySpinBox);
 
     QMenu* editMenu = lineEdit()->createStandardContextMenu();
@@ -770,6 +771,9 @@ void PrefQuantitySpinBox::contextMenuEvent(QContextMenuEvent* event)
             lineEdit()->setText(prop.toString());
         }
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void PrefQuantitySpinBox::wheelEvent(QWheelEvent* event)

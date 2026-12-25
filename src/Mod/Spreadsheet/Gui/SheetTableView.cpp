@@ -39,6 +39,7 @@
 #include <App/Range.h>
 #include <Base/Reader.h>
 #include <Base/Stream.h>
+#include <Base/UnhandledException.h>
 #include <Base/Writer.h>
 #include <Gui/Application.h>
 #include <Gui/CommandT.h>
@@ -83,7 +84,7 @@ static std::vector<std::pair<int, int>> selectionRanges(
 }
 
 void SheetViewHeader::mouseMoveEvent(QMouseEvent* e)
-{
+try {
     // for some reason QWidget::setCursor() has no effect in QGraphicsView
     // therefore we resort to QGraphicsItem::setCursor
     const QCursor currentCursor = this->cursor();
@@ -93,15 +94,21 @@ void SheetViewHeader::mouseMoveEvent(QMouseEvent* e)
         Q_EMIT cursorChanged(newerCursor);
     }
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void SheetViewHeader::mouseReleaseEvent(QMouseEvent* event)
-{
+try {
     QHeaderView::mouseReleaseEvent(event);
     Q_EMIT resizeFinished();
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 bool SheetViewHeader::viewportEvent(QEvent* e)
-{
+try {
     if (e->type() == QEvent::ContextMenu) {
         auto* ce = static_cast<QContextMenuEvent*>(e);
         int section = logicalIndexAt(ce->pos());
@@ -119,6 +126,10 @@ bool SheetViewHeader::viewportEvent(QEvent* e)
         }
     }
     return QHeaderView::viewportEvent(e);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return true;
 }
 
 SheetTableView::SheetTableView(QWidget* parent)
@@ -452,7 +463,7 @@ bool SheetTableView::edit(const QModelIndex& index, EditTrigger trigger, QEvent*
 }
 
 bool SheetTableView::event(QEvent* event)
-{
+try {
     if (event && event->type() == QEvent::KeyPress && this->hasFocus()) {
         // If this widget has focus, look for keyboard events that represent movement shortcuts
         // and handle them.
@@ -569,6 +580,10 @@ bool SheetTableView::event(QEvent* event)
         actionBind->setText(tr("Bind…"));
     }
     return QTableView::event(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return true;
 }
 
 void SheetTableView::deleteSelection()
@@ -1040,7 +1055,7 @@ void SheetTableView::edit(const QModelIndex& index)
 }
 
 void SheetTableView::contextMenuEvent(QContextMenuEvent*)
-{
+try {
     const QMimeData* mimeData = QApplication::clipboard()->mimeData();
     if (!selectionModel()->hasSelection()) {
         actionCut->setEnabled(false);
@@ -1067,6 +1082,9 @@ void SheetTableView::contextMenuEvent(QContextMenuEvent*)
     actionConf->setEnabled(ranges.size() == 1 && ranges.back().size() > 1);
 
     contextMenu.exec(QCursor::pos());
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 QString SheetTableView::toHtml() const

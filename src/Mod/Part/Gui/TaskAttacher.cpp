@@ -65,6 +65,8 @@
 #include <Mod/Part/Gui/AttacherTexts.h>
 #include <Mod/Part/Gui/TaskAttacher.h>
 
+#include <Base/UnhandledException.h>
+
 #include "TaskAttacher.h"
 #include "ViewProviderDatum.h"
 #include "ViewProvider2DObject.h"
@@ -1359,7 +1361,7 @@ bool TaskAttacher::getFlip() const
 }
 
 void TaskAttacher::changeEvent(QEvent* e)
-{
+try {
     TaskBox::changeEvent(e);
     if (e->type() == QEvent::LanguageChange) {
         ui->checkBoxFlip->blockSignals(true);
@@ -1392,6 +1394,9 @@ void TaskAttacher::changeEvent(QEvent* e)
         ui->buttonRef4->blockSignals(false);
         ui->lineRef4->blockSignals(false);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void TaskAttacher::visibilityAutomation(bool opening_not_closing)

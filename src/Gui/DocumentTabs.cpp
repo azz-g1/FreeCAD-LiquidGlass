@@ -17,6 +17,8 @@
 #include <QTimer>
 #include <QToolButton>
 
+#include <Base/UnhandledException.h>
+
 #include "Application.h"
 #include "Command.h"
 #include "DocumentTabs.h"
@@ -261,7 +263,7 @@ void DocumentTabs::place()
 }
 
 bool DocumentTabs::eventFilter(QObject* object, QEvent* event)
-{
+try {
     switch (event->type()) {
         case QEvent::WindowTitleChange:
         case QEvent::WindowIconChange:
@@ -310,4 +312,8 @@ bool DocumentTabs::eventFilter(QObject* object, QEvent* event)
             break;
     }
     return QFrame::eventFilter(object, event);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }

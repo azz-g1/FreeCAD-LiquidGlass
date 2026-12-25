@@ -29,6 +29,8 @@
 #include <App/DocumentObject.h>
 #include <App/PropertyLinks.h>
 
+#include <Base/UnhandledException.h>
+
 #include "DocumentModel.h"
 #include "Application.h"
 #include "BitmapFactory.h"
@@ -213,13 +215,17 @@ Qt::ItemFlags ApplicationIndex::flags() const
 }
 
 QVariant ApplicationIndex::data(int role) const
-{
+try {
     if (role == Qt::DecorationRole) {
         return qApp->windowIcon();
     }
     else if (role == Qt::DisplayRole) {
         return DocumentModel::tr("Application");
     }
+    return {};
+}
+catch (...) {
+    Base::reportUnhandledException();
     return {};
 }
 
@@ -280,7 +286,7 @@ int DocumentIndex::rowOfViewProvider(const ViewProviderDocumentObject& vp) const
 }
 
 QVariant DocumentIndex::data(int role) const
-{
+try {
     if (role == Qt::DecorationRole) {
         return *documentIcon;
     }
@@ -295,6 +301,10 @@ QVariant DocumentIndex::data(int role) const
         return static_cast<QVariant>(font);
     }
 
+    return {};
+}
+catch (...) {
+    Base::reportUnhandledException();
     return {};
 }
 
@@ -342,7 +352,7 @@ void ViewProviderIndex::findViewProviders(
 }
 
 QVariant ViewProviderIndex::data(int role) const
-{
+try {
     if (role == Qt::DecorationRole) {
         return v.getIcon();
     }
@@ -358,6 +368,10 @@ QVariant ViewProviderIndex::data(int role) const
         return static_cast<QVariant>(font);
     }
 
+    return {};
+}
+catch (...) {
+    Base::reportUnhandledException();
     return {};
 }
 
@@ -652,11 +666,15 @@ int DocumentModel::columnCount(const QModelIndex& /*parent*/) const
 }
 
 QVariant DocumentModel::data(const QModelIndex& index, int role) const
-{
+try {
     if (!index.isValid()) {
         return {};
     }
     return static_cast<DocumentModelIndex*>(index.internalPointer())->data(role);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return {};
 }
 
 bool DocumentModel::setData(const QModelIndex& index, const QVariant& value, int role)

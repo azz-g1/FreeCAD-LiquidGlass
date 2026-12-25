@@ -29,6 +29,7 @@
   #include <QTextDocument>
 
 #include <Base/Console.h>
+#include <Base/UnhandledException.h>
 #include <App/Application.h>
 #include <Gui/MainWindow.h>
 
@@ -78,7 +79,7 @@ void TemplateTextField::mousePressEvent(QGraphicsSceneMouseEvent *event)
 }
 
 void TemplateTextField::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
-{
+try {
     if ( tmplte && m_rect->rect().contains(event->pos()) ) {
         event->accept();
 
@@ -104,6 +105,9 @@ void TemplateTextField::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
     else {
         QGraphicsItemGroup::mouseReleaseEvent(event);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void TemplateTextField::setRectangle(QRectF rect)

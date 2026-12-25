@@ -150,8 +150,7 @@ std::string FileInfo::getTempFileName(const char* FileName, const char* Path)
     /* coverity[secure_temp] mkstemp uses 0600 as the mode and is safe */
     int id = mkstemp(vec.data());
     if (id > -1) {
-        FILE* file = fdopen(id, "w");
-        fclose(file);
+        close(id);
         vec.pop_back();  // remove '\0'
         std::string str(vec.begin(), vec.end());
         buf.swap(str);

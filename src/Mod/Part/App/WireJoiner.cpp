@@ -958,11 +958,15 @@ public:
     }
 
     // This method was originally part of WireJoinerP::join(), split to reduce cognitive complexity
-    void joinMakeWire(const int idx, BRepBuilderAPI_MakeWire& mkWire, const Edges::iterator it, bool& done)
+    void joinMakeWire(
+        const int idx,
+        BRepBuilderAPI_MakeWire& mkWire,
+        gp_Pnt& pstart,
+        gp_Pnt& pend,
+        bool& done
+    )
     {
         double tol = myTol2;
-        gp_Pnt pstart(it->p1);
-        gp_Pnt pend(it->p2);
         while (!edges.empty()) {
             std::vector<VertexInfo> ret;
             ret.reserve(1);
@@ -979,7 +983,7 @@ public:
             bool start = ret[0].start;
             if (dist > Precision::SquareConfusion()) {
                 // insert a filling edge to solve the tolerance problem
-                const gp_Pnt& pt = ret[idx].pt();
+                const gp_Pnt& pt = ret[0].pt();
                 if (idx != 0) {
                     mkWire.Add(BRepBuilderAPI_MakeEdge(pend, pt).Edge());
                 }
@@ -1024,11 +1028,13 @@ public:
             auto it = edges.begin();
             BRepBuilderAPI_MakeWire mkWire;
             mkWire.Add(it->edge);
+            gp_Pnt pstart(it->p1);
+            gp_Pnt pend(it->p2);
             remove(it);
 
             bool done = false;
             for (int idx = 0; !done && idx < 2; ++idx) {
-                joinMakeWire(idx, mkWire, it, done);
+                joinMakeWire(idx, mkWire, pstart, pend, done);
             }
 
             builder.Add(compound, mkWire.Wire());

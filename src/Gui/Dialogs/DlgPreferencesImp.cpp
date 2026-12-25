@@ -65,6 +65,7 @@
 #include <Base/Console.h>
 #include <Base/Exception.h>
 #include <Base/Tools.h>
+#include <Base/UnhandledException.h>
 
 #include "Dialogs/DlgPreferencesImp.h"
 #include "ui_DlgPreferences.h"
@@ -817,9 +818,12 @@ void DlgPreferencesImp::accept()
 }
 
 void DlgPreferencesImp::reject()
-{
+try {
     QDialog::reject();
     restartIfRequired();
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void DlgPreferencesImp::onButtonBoxClicked(QAbstractButton* btn)
@@ -1052,7 +1056,7 @@ void DlgPreferencesImp::restartIfRequired()
 }
 
 void DlgPreferencesImp::showEvent(QShowEvent* ev)
-{
+try {
     QDialog::showEvent(ev);
 
     auto screen = windowHandle()->screen();
@@ -1072,6 +1076,9 @@ void DlgPreferencesImp::showEvent(QShowEvent* ev)
     }
 
     expandToMinimumDialogWidth();
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void DlgPreferencesImp::expandToMinimumDialogWidth()
@@ -1248,7 +1255,7 @@ void DlgPreferencesImp::navigateToSearchResult(const QString& groupName, const Q
 }
 
 void DlgPreferencesImp::changeEvent(QEvent* e)
-{
+try {
     if (e->type() == QEvent::LanguageChange) {
         ui->retranslateUi(this);
 
@@ -1273,6 +1280,9 @@ void DlgPreferencesImp::changeEvent(QEvent* e)
     else {
         QWidget::changeEvent(e);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void DlgPreferencesImp::reload()
@@ -2022,7 +2032,7 @@ bool PreferencesSearchController::isClickOutsidePopup(const QMouseEvent* mouseEv
 }
 
 bool DlgPreferencesImp::eventFilter(QObject* obj, QEvent* event)
-{
+try {
     // Handle search box key presses
     if (obj == ui->searchBox && event->type() == QEvent::KeyPress) {
         auto* keyEvent = static_cast<QKeyEvent*>(event);
@@ -2073,6 +2083,10 @@ bool DlgPreferencesImp::eventFilter(QObject* obj, QEvent* event)
     }
 
     return QDialog::eventFilter(obj, event);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }
 
 #include "moc_DlgPreferencesImp.cpp"

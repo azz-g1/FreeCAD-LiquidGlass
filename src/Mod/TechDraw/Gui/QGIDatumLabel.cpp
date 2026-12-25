@@ -31,6 +31,8 @@
 #include <Mod/TechDraw/App/DrawViewDimension.h>
 #include <Mod/TechDraw/App/Preferences.h>
 
+#include <Base/UnhandledException.h>
+
 #include "PreferencesGui.h"
 #include "QGCustomText.h"
 #include "QGIDatumLabel.h"
@@ -98,7 +100,7 @@ void QGIDatumLabel::setFramed(bool framed)
 }
 
 QVariant QGIDatumLabel::itemChange(GraphicsItemChange change, const QVariant& value)
-{
+try {
     if (change == ItemSelectedHasChanged && scene()) {
         if (isSelected()) {
             setPrettySel();
@@ -127,6 +129,10 @@ QVariant QGIDatumLabel::itemChange(GraphicsItemChange change, const QVariant& va
     }
 
     return QGraphicsItem::itemChange(change, value);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return value;
 }
 
 void QGIDatumLabel::snapPosition(QPointF& pos)
@@ -268,7 +274,7 @@ void QGIDatumLabel::mousePressEvent(QGraphicsSceneMouseEvent* event)
 }
 
 void QGIDatumLabel::mouseReleaseEvent(QGraphicsSceneMouseEvent* event)
-{
+try {
     //    Base::Console().message("QGIDL::mouseReleaseEvent()\n");
     m_ctrl = false;
     if (m_dragState == DragState::Dragging) {
@@ -278,9 +284,12 @@ void QGIDatumLabel::mouseReleaseEvent(QGraphicsSceneMouseEvent* event)
 
     QGraphicsItem::mouseReleaseEvent(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+}
 
 void QGIDatumLabel::mouseDoubleClickEvent(QGraphicsSceneMouseEvent* event)
-{
+try {
     QGIViewDimension* qgivDimension = dynamic_cast<QGIViewDimension*>(parentItem());
     if (!qgivDimension) {
         qWarning() << "QGIDatumLabel::mouseDoubleClickEvent: No parent item";
@@ -296,6 +305,9 @@ void QGIDatumLabel::mouseDoubleClickEvent(QGraphicsSceneMouseEvent* event)
 
     ViewProvider->startDefaultEditMode();
     QGraphicsItem::mouseDoubleClickEvent(event);
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void QGIDatumLabel::hoverEnterEvent(QGraphicsSceneHoverEvent* event)

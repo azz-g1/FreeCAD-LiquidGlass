@@ -2056,6 +2056,47 @@ class DocumentPropertyCases(unittest.TestCase):
         fea = Feature(obj)
         obj.Test = "test"
 
+    def testTextWithoutUtf8(self):
+        # Python uses lone surrogates e.g. for file names with bytes that it cannot decode
+        text = "\udc80"
+        obj = self.Doc.addObject("App::FeaturePython", "Text")
+        values = {
+            "App::PropertyString": text,
+            "App::PropertyStringList": [text],
+            "App::PropertyPath": text,
+            "App::PropertyEnumeration": text,
+            "App::PropertyLength": text,
+            "App::PropertyFileIncluded": text,
+            "App::PropertyMap": {"key": text},
+        }
+        for kind, value in values.items():
+            name = kind.removeprefix("App::")
+            obj.addProperty(kind, name)
+            with self.subTest(kind), self.assertRaises(Exception):
+                setattr(obj, name, value)
+        with self.assertRaises(UnicodeError):
+            getattr(obj, text)
+        with self.assertRaises(UnicodeError):
+            setattr(obj, text, 1)
+        with self.assertRaises(ValueError):
+            obj.setExpression("PropertyString", text)
+
+    def testMovePropertyNeedsObject(self):
+        obj = self.Doc.addObject("App::FeaturePython", "Move")
+        obj.addProperty("App::PropertyInteger", "Number")
+        for target in (None, 1, "Move", self.Doc):
+            with self.assertRaises(TypeError):
+                obj.moveProperty("Number", target)
+
+    def testMapNeedsMapping(self):
+        obj = self.Doc.addObject("App::FeaturePython", "Map")
+        obj.addProperty("App::PropertyMap", "Map")
+        obj.Map = {"key": "value"}
+        for value in ("", "text", [], ["key"], (1, 2), None):
+            with self.subTest(repr(value)), self.assertRaises(TypeError):
+                obj.Map = value
+        self.assertEqual(obj.Map, {"key": "value"})
+
     def tearDown(self):
         # closing doc
         FreeCAD.closeDocument("PropertyTests")

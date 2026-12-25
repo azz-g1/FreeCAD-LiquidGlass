@@ -33,6 +33,8 @@
 #include <QRegularExpression>
 #include <QTimer>
 
+#include <Base/UnhandledException.h>
+
 #include "StatusBarLabel.h"
 #include "MainWindow.h"
 
@@ -182,7 +184,7 @@ void StatusBarLabel::paintEvent(QPaintEvent* event)
 }
 
 void StatusBarLabel::contextMenuEvent(QContextMenuEvent* event)
-{
+try {
     event->accept();
 
     const QPoint globalPos = event->globalPos();
@@ -210,6 +212,9 @@ void StatusBarLabel::contextMenuEvent(QContextMenuEvent* event)
         }
         menu.exec(globalPos);
     });
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void StatusBarLabel::setVisible(bool visible)

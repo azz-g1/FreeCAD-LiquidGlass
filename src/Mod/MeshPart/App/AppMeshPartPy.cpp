@@ -30,6 +30,7 @@
 #include <Base/Converter.h>
 #include <Base/GeometryPyCXX.h>
 #include <Base/Interpreter.h>
+#include <Base/PyExtensionModule.h>
 #include <Base/PyWrapParseTupleAndKeywords.h>
 #include <Base/Vector3D.h>
 #include <Base/VectorPy.h>
@@ -47,10 +48,10 @@
 
 // clang-format off
 namespace MeshPart {
-class Module : public Py::ExtensionModule<Module>
+class Module : public Base::PyExtensionModule<Module>
 {
 public:
-    Module() : Py::ExtensionModule<Module>("MeshPart")
+    Module() : Base::PyExtensionModule<Module>("MeshPart")
     {
         add_varargs_method("loftOnCurve",&Module::loftOnCurve,
             "Creates a mesh loft based on a curve and an up vector\n"
@@ -402,7 +403,11 @@ private:
         std::vector<MeshCore::FacetIndex> segm;
         segm.reserve(list.size());
         for (Py_ssize_t i=0; i<list.size(); i++) {
-            segm.push_back((long)Py::Long(list[i]));
+            MeshCore::FacetIndex index = (long)Py::Long(list[i]);
+            if (index >= mesh->countFacets()) {
+                throw Py::IndexError("Facet index out of range");
+            }
+            segm.push_back(index);
         }
 
         std::list<std::vector<Base::Vector3f> > bounds;

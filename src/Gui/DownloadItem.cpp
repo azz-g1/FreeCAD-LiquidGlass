@@ -38,6 +38,8 @@
 #include <QSettings>
 #include <QStandardPaths>
 
+#include <Base/UnhandledException.h>
+
 #include "DownloadItem.h"
 #include "Application.h"
 #include "Document.h"
@@ -141,13 +143,16 @@ void AutoSaver::changeOccurred()
 }
 
 void AutoSaver::timerEvent(QTimerEvent* event)
-{
+try {
     if (event->timerId() == m_timer.timerId()) {
         saveIfNecessary();
     }
     else {
         QObject::timerEvent(event);
     }
+}
+catch (...) {
+    Base::reportUnhandledException();
 }
 
 void AutoSaver::saveIfNecessary()

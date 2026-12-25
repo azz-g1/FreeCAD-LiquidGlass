@@ -59,6 +59,9 @@ PyObject* FemPostPipelinePy::read(PyObject* args)
                 return nullptr;
             }
             const char* path = PyUnicode_AsUTF8(files);
+            if (!path) {
+                return nullptr;
+            }
             getFemPostPipelinePtr()->read(Base::FileInfo(path));
             Py_Return;
         }

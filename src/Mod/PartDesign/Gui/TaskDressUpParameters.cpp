@@ -38,6 +38,8 @@
 #include <Mod/PartDesign/App/Body.h>
 #include <Mod/PartDesign/Gui/ReferenceSelection.h>
 
+#include <Base/UnhandledException.h>
+
 #include "TaskDressUpParameters.h"
 
 #include "TopExp_Explorer.hxx"
@@ -632,7 +634,7 @@ void TaskDressUpParameters::createDeleteAction(QListWidget* parentList)
 }
 
 bool TaskDressUpParameters::event(QEvent* event)
-{
+try {
     if (event->type() == QEvent::ShortcutOverride) {
         QKeyEvent* kevent = static_cast<QKeyEvent*>(event);  // NOLINT
         if (deleteAction && Gui::QtTools::matches(kevent, deleteAction->shortcut())) {
@@ -647,9 +649,13 @@ bool TaskDressUpParameters::event(QEvent* event)
 
     return TaskBox::event(event);
 }
+catch (...) {
+    Base::reportUnhandledException();
+    return true;
+}
 
 bool TaskDressUpParameters::eventFilter(QObject* watched, QEvent* event)
-{
+try {
     if (event->type() == QEvent::KeyPress) {
         auto* listWidget = qobject_cast<QListWidget*>(watched);
         auto* keyEvent = static_cast<QKeyEvent*>(event);  // NOLINT
@@ -670,6 +676,10 @@ bool TaskDressUpParameters::eventFilter(QObject* watched, QEvent* event)
     }
 
     return TaskFeatureParameters::eventFilter(watched, event);
+}
+catch (...) {
+    Base::reportUnhandledException();
+    return false;
 }
 
 void TaskDressUpParameters::keyPressEvent(QKeyEvent* ke)
